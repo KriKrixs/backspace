@@ -10,6 +10,7 @@ import {
   screen,
   session,
   desktopCapturer,
+  clipboard,
 } from 'electron';
 import path from 'path';
 import fs from 'fs';
@@ -62,6 +63,7 @@ import {
 } from './screenSharePolicy';
 import { getDesktopLanguage, isDesktopLanguage, saveStoredLanguage, translateDesktop } from './l10n';
 import { BADGE_OVERLAY_SIZE, badgeOverlayBitmap, sanitizeBadgeCount, shouldFlashForBadge } from './badgeOverlay';
+import { buildNativeContextMenuTemplate } from './nativeContextMenu';
 
 // Override Electron's package.json-derived app name so userData lives at
 // "<appData>/Backspace" instead of leaking the monorepo's "@backspace/desktop"
@@ -96,7 +98,7 @@ const knownInstanceOrigins = new Set<string>();
 // ─── AGPL-3.0 § 13 source offer ─────────────────────────────────────────────
 // Upstream fallback for the "Source code" menu items and the About panel.
 // Used when the connected instance can't be reached or advertises no source URL.
-const UPSTREAM_SOURCE_URL = 'https://github.com/TheZwiss/backspace';
+const UPSTREAM_SOURCE_URL = 'https://github.com/KriKrixs/backspace';
 
 /**
  * Resolve the Corresponding Source URL for the instance the desktop app is
@@ -476,6 +478,23 @@ function createWindow(): void {
     // and the recovery surface is silently lost.
     recoveryStore.markRecoveryExited();
     recoveryStore.update({ mode: 'normal', reason: null });
+  });
+
+  // The menu a browser would show on a right click the page leaves alone
+  // (text fields, selected text, links, images). Electron shows none on its
+  // own. The web client's own menus cancel the DOM event, so this event never
+  // fires for them. See nativeContextMenu.ts.
+  mainWindow.webContents.on('context-menu', (_event, params) => {
+    const contents = mainWindow?.webContents;
+    if (!mainWindow || !contents) return;
+    const template = buildNativeContextMenuTemplate(params, {
+      replaceMisspelling: (suggestion) => contents.replaceMisspelling(suggestion),
+      addToDictionary: (word) => { contents.session.addWordToSpellCheckerDictionary(word); },
+      copyText: (text) => clipboard.writeText(text),
+      copyImage: () => contents.copyImageAt(params.x, params.y),
+    }, getDesktopLanguage());
+    if (template.length === 0) return;
+    Menu.buildFromTemplate(template).popup({ window: mainWindow, frame: params.frame ?? undefined });
   });
 
   // Window focus IPC for notification suppression

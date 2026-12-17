@@ -1,6 +1,7 @@
 /**
  * The few strings the main process shows on its own: tray and application
- * menu items, update actions, and the recovery and instance-picker pages.
+ * menu items, the native right-click menu, update actions, and the recovery
+ * and instance-picker pages.
  *
  * The renderer owns the language choice and reports it over the
  * `set-language` IPC channel; main remembers it in userData so the tray is
@@ -38,6 +39,16 @@ const en = {
   'update.downloadVersion': 'Download Backspace {version}…',
   'update.download': 'Download the Update…',
   'badge.description': 'Unread notifications: {count}',
+  'context.undo': 'Undo',
+  'context.redo': 'Redo',
+  'context.cut': 'Cut',
+  'context.copy': 'Copy',
+  'context.paste': 'Paste',
+  'context.selectAll': 'Select All',
+  'context.addToDictionary': 'Add to Dictionary',
+  'context.noSuggestions': 'No Spelling Suggestions',
+  'context.copyLink': 'Copy Link',
+  'context.copyImage': 'Copy Image',
 } as const;
 
 export type DesktopStringKey = keyof typeof en;
@@ -62,6 +73,16 @@ const ru: Catalog = {
   'update.downloadVersion': 'Скачать Backspace {version}…',
   'update.download': 'Скачать обновление…',
   'badge.description': 'Непрочитанные уведомления: {count}',
+  'context.undo': 'Отменить',
+  'context.redo': 'Повторить',
+  'context.cut': 'Вырезать',
+  'context.copy': 'Копировать',
+  'context.paste': 'Вставить',
+  'context.selectAll': 'Выделить всё',
+  'context.addToDictionary': 'Добавить в словарь',
+  'context.noSuggestions': 'Нет вариантов написания',
+  'context.copyLink': 'Копировать ссылку',
+  'context.copyImage': 'Копировать изображение',
 };
 
 const de: Catalog = {
@@ -82,6 +103,16 @@ const de: Catalog = {
   'update.downloadVersion': 'Backspace {version} herunterladen…',
   'update.download': 'Update herunterladen…',
   'badge.description': 'Ungelesene Benachrichtigungen: {count}',
+  'context.undo': 'Rückgängig',
+  'context.redo': 'Wiederholen',
+  'context.cut': 'Ausschneiden',
+  'context.copy': 'Kopieren',
+  'context.paste': 'Einfügen',
+  'context.selectAll': 'Alles auswählen',
+  'context.addToDictionary': 'Zum Wörterbuch hinzufügen',
+  'context.noSuggestions': 'Keine Rechtschreibvorschläge',
+  'context.copyLink': 'Link kopieren',
+  'context.copyImage': 'Bild kopieren',
 };
 
 const zh: Catalog = {
@@ -102,6 +133,16 @@ const zh: Catalog = {
   'update.downloadVersion': '下载 Backspace {version}…',
   'update.download': '下载更新…',
   'badge.description': '未读通知：{count}',
+  'context.undo': '撤销',
+  'context.redo': '重做',
+  'context.cut': '剪切',
+  'context.copy': '复制',
+  'context.paste': '粘贴',
+  'context.selectAll': '全选',
+  'context.addToDictionary': '添加到词典',
+  'context.noSuggestions': '无拼写建议',
+  'context.copyLink': '复制链接',
+  'context.copyImage': '复制图片',
 };
 
 const pt: Catalog = {
@@ -122,6 +163,16 @@ const pt: Catalog = {
   'update.downloadVersion': 'Baixar Backspace {version}…',
   'update.download': 'Baixar atualização…',
   'badge.description': 'Notificações não lidas: {count}',
+  'context.undo': 'Desfazer',
+  'context.redo': 'Refazer',
+  'context.cut': 'Recortar',
+  'context.copy': 'Copiar',
+  'context.paste': 'Colar',
+  'context.selectAll': 'Selecionar tudo',
+  'context.addToDictionary': 'Adicionar ao dicionário',
+  'context.noSuggestions': 'Nenhuma sugestão de ortografia',
+  'context.copyLink': 'Copiar link',
+  'context.copyImage': 'Copiar imagem',
 };
 
 export const DESKTOP_CATALOGS: Record<DesktopLanguage, Catalog> = { en, ru, de, pt, zh };
