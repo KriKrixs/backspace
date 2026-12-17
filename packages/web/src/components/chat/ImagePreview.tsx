@@ -1,10 +1,12 @@
 import React, { useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../../stores/uiStore';
 import { menuPositionFor, useContextMenuStore } from '../../stores/contextMenuStore';
 import { saveImage, copyImageToClipboard } from '../../utils/imageActions';
 import { isElectron } from '../../platform/platform';
 import { buildImageMenuItems } from './imageMenuItems';
+import { usePortalContainer } from '../../hooks/usePortalContainer';
 
 export function ImagePreview() {
   const { t } = useTranslation(['chat', 'common']);
@@ -13,6 +15,10 @@ export function ImagePreview() {
   const activeModal = useUIStore((s) => s.activeModal);
   // A press that only dismissed the open menu must not close the preview too.
   const pressClosedMenu = useRef(false);
+  // Portaled like every dialog (see Modal): images open from the call chat
+  // panel, which also shows in the fullscreen voice call, where only the
+  // fullscreen element renders.
+  const portalContainer = usePortalContainer();
 
   if (activeModal !== 'imagePreview' || !imageUrl) return null;
 
@@ -44,7 +50,7 @@ export function ImagePreview() {
   // preview below that native-control area without changing browser layout.
   const topInsetClass = isElectron() ? 'top-[var(--titlebar-inset)]' : 'top-0';
 
-  return (
+  return createPortal(
     <div
       className={`fixed inset-x-0 bottom-0 z-[200] flex items-center justify-center bg-surface-overlay animate-fade-in cursor-pointer ${topInsetClass}`}
       onMouseDown={handleMouseDown}
@@ -122,6 +128,7 @@ export function ImagePreview() {
           openMenu(menuPositionFor(e));
         }}
       />
-    </div>
+    </div>,
+    portalContainer,
   );
 }

@@ -41,19 +41,41 @@ describe('ImagePreview', () => {
   });
 
   it('covers the complete browser viewport', () => {
-    const { container } = render(<ImagePreview />);
+    render(<ImagePreview />);
 
-    expect(container.firstElementChild).toHaveClass('top-0');
-    expect(container.firstElementChild).not.toHaveClass('top-[var(--titlebar-inset)]');
+    expect(overlay()).toHaveClass('top-0');
+    expect(overlay()).not.toHaveClass('top-[var(--titlebar-inset)]');
   });
 
   it('stays below the native window controls in Electron', () => {
     vi.mocked(isElectron).mockReturnValue(true);
 
+    render(<ImagePreview />);
+
+    expect(overlay()).toHaveClass('top-[var(--titlebar-inset)]');
+    expect(overlay()).not.toHaveClass('top-0');
+  });
+
+  it('renders at the document body, not inside the element that mounts it', () => {
     const { container } = render(<ImagePreview />);
 
-    expect(container.firstElementChild).toHaveClass('top-[var(--titlebar-inset)]');
-    expect(container.firstElementChild).not.toHaveClass('top-0');
+    expect(container).not.toContainElement(overlay());
+    expect(overlay().parentElement).toBe(document.body);
+  });
+
+  it('renders into the fullscreen element while one is active', () => {
+    // Images open from the call chat panel, which also shows in the
+    // fullscreen voice call, where only the fullscreen element renders.
+    const stage = document.createElement('div');
+    document.body.appendChild(stage);
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => stage });
+    try {
+      render(<ImagePreview />);
+      expect(overlay().parentElement).toBe(stage);
+    } finally {
+      Reflect.deleteProperty(document, 'fullscreenElement');
+      stage.remove();
+    }
   });
 
   describe('its menu', () => {
@@ -92,8 +114,8 @@ describe('ImagePreview', () => {
     });
 
     it('closes on a press beside it without closing the preview; the next press closes the preview', () => {
-      const { container } = renderPreview();
-      const backdrop = container.firstElementChild!;
+      renderPreview();
+      const backdrop = overlay();
       fireEvent.contextMenu(screen.getByAltText('Image preview'));
 
       fireEvent.mouseDown(backdrop);
@@ -134,3 +156,10 @@ describe('closeImagePreviewOf', () => {
     expect(useUIStore.getState()).toMatchObject({ activeModal: 'userSettings', imagePreviewMenuSource: null });
   });
 });
+
+/** The preview's full-window overlay, wherever it was portaled. */
+function overlay(): HTMLElement {
+  const overlayEl = screen.getByRole('img').closest('.fixed');
+  if (!(overlayEl instanceof HTMLElement)) throw new Error('preview overlay not rendered');
+  return overlayEl;
+}
