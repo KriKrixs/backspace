@@ -30,6 +30,7 @@ import { PictureInPicture } from '../voice/PictureInPicture';
 import { SoundController } from '../voice/SoundController';
 import { GlobalAudioRenderer } from '../voice/GlobalAudioRenderer';
 import { NotificationController } from '../NotificationController';
+import { PushController } from '../PushController';
 import { UserProfilePopoutLayer } from '../ui/UserProfilePopoutLayer';
 import { ToastContainer } from '../ui/ToastContainer';
 import { UpdateToast } from '../ui/UpdateToast';
@@ -443,6 +444,7 @@ export function AppLayout() {
         <SoundController />
         <GlobalAudioRenderer />
         <NotificationController />
+        <PushController />
         <UpdateToast />
         <InstanceUpdateToast />
         <ToastContainer />
@@ -488,6 +490,7 @@ export function AppLayout() {
       <SoundController />
       <GlobalAudioRenderer />
       <NotificationController />
+      <PushController />
       <UpdateToast />
 
       <UserProfilePopoutLayer />

@@ -176,7 +176,9 @@
   },
   "notification": {
     "unknownSender": "Кто-то",
-    "attachmentOnly": "Отправлено вложение"
+    "attachmentOnly": "Отправлено вложение",
+    "spaceMessageTitle": "{{author}} (#{{channel}}, {{space}})",
+    "groupDmTitle": "{{author}} ({{group}})"
   },
   "embed": {
     "loadAction": "Нажмите, чтобы загрузить",
