@@ -9,6 +9,7 @@ import type { ParticipantInfo, GridTile, StreamTile as StreamGridTile } from '..
 import { useTrackStats } from '../../hooks/useTrackStats';
 import { VOICE_CHROME_ATTR } from '../../hooks/usePointerReveal';
 import { toggleStreamFullscreen } from '../../utils/voiceActions';
+import { MAC_FULLSCREEN_CORNER_TOP, useMacFullscreenInset } from '../../hooks/useMacFullscreenInset';
 
 interface VoiceGridProps {
   participants: ParticipantInfo[];
@@ -53,6 +54,8 @@ function FullscreenIcon({ exit, size }: { exit: boolean; size: number }) {
 }
 
 export function VoiceGrid({ participants, fullscreen = false, chromeRevealed = true, streamFullscreen = false }: VoiceGridProps) {
+  // Under the header, itself below macOS's menu bar in fullscreen (useMacFullscreenInset).
+  const clearMacMenuBar = useMacFullscreenInset();
   const { t } = useTranslation(['voice', 'common']);
   const focusedParticipantId = useVoiceStore((s) => s.focusedParticipantId);
   const setFocusedParticipant = useVoiceStore((s) => s.setFocusedParticipant);
@@ -276,7 +279,7 @@ export function VoiceGrid({ participants, fullscreen = false, chromeRevealed = t
           <div
             data-testid="focused-tile-actions"
             {...(fullscreen ? { [VOICE_CHROME_ATTR]: '' } : {})}
-            className={`absolute ${fullscreen ? 'top-14 right-3 z-30' : 'top-4 right-4 z-20'} flex items-center gap-2 transition-opacity duration-300 ease-out ${fullscreen ? fullscreenChromeFade : ''}`}
+            className={`absolute ${fullscreen ? `${clearMacMenuBar ? MAC_FULLSCREEN_CORNER_TOP : 'top-14'} right-3 z-30` : 'top-4 right-4 z-20'} flex items-center gap-2 transition-opacity duration-300 ease-out ${fullscreen ? fullscreenChromeFade : ''}`}
           >
             {focusedFullscreenAction && (
               <button
