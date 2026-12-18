@@ -8,7 +8,7 @@
  * its own version from its package.json rather than holding a copy, and
  * test/version-consistency.test.ts fails if the manifests disagree.
  *
- * Usage: node scripts/bump-version.mjs 1.0.3
+ * Usage: node scripts/bump-version.mjs 1.0.3 (or 1.13.0-rc.1 for a release candidate)
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { readdirSync, existsSync } from 'node:fs';
@@ -45,8 +45,12 @@ export function findVersionedManifests(root = REPO_ROOT) {
   return found.sort();
 }
 
-/** Accepts a plain semver release. Prereleases and build metadata are not used here. */
-const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
+/**
+ * Accepts a semver release, or a numbered alpha, beta or release candidate of
+ * it (`1.13.0-rc.1`), the only prerelease tags this repo cuts. Build metadata is
+ * not used here.
+ */
+const VERSION_PATTERN = /^\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?$/;
 
 async function main() {
   const next = process.argv[2];
@@ -57,7 +61,7 @@ async function main() {
   }
 
   if (!VERSION_PATTERN.test(next)) {
-    console.error(`Not a release version: ${next}. Expected three dot-separated numbers, for example 1.0.3.`);
+    console.error(`Not a release version: ${next}. Expected three dot-separated numbers, for example 1.0.3, or a prerelease such as 1.13.0-rc.1 (alpha, beta or rc).`);
     process.exit(1);
   }
 

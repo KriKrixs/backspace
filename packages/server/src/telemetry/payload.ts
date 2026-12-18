@@ -24,8 +24,10 @@ export interface PayloadContext {
   nodeMajor: number;
 }
 
-// Kept in step with config.ts: an instance whose AGPL section 13 source offer
-// points anywhere else is running a fork, and reports itself as modified.
+// The original Backspace repository, deliberately not config.ts's default
+// (this fork points that at itself): an instance whose AGPL section 13 source
+// offer points anywhere else runs a fork, and reports itself as modified to the
+// upstream receiver, as this fork does.
 const UPSTREAM_SOURCE_URL = 'https://github.com/TheZwiss/backspace';
 
 export function payloadContextFromConfig(

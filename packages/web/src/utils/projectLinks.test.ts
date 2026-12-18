@@ -8,7 +8,7 @@ import {
   type ProjectLinks,
 } from './projectLinks';
 
-const REPO = 'https://github.com/TheZwiss/backspace';
+const REPO = 'https://github.com/KriKrixs/backspace';
 
 /** A well-formed set with both optional targets filled, for the validator's sample cases. */
 function filled(over: Partial<ProjectLinks> = {}): ProjectLinks {
@@ -102,6 +102,10 @@ describe('projectLinksProblems', () => {
 describe('releaseNotesUrl', () => {
   it('links a release version to its tag', () => {
     expect(releaseNotesUrl('1.5.1')).toBe(`${REPO}/releases/tag/v1.5.1`);
+  });
+
+  it('links a release candidate to its tag', () => {
+    expect(releaseNotesUrl('1.13.0-rc.1')).toBe(`${REPO}/releases/tag/v1.13.0-rc.1`);
   });
 
   it.each([
