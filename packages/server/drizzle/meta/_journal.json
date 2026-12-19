@@ -232,6 +232,13 @@
       "when": 1797542771294,
       "tag": "0032_push_notifications_and_dm_pins",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1797681052074,
+      "tag": "0032_channel_webhooks",
+      "breakpoints": true
     }
   ]
 }
