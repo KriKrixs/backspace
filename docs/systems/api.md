@@ -24,6 +24,10 @@ creates and 1000 PATCHes per minute per user), which run inside the tus handler
 after auth, and the sticker upload limit in `routes/stickers.ts` (30 per minute
 per account, also counted after auth).
 
+`PATCH /api/files/:uploadId` has its own HTTP limit of 1000 requests per minute
+per client address. The authenticated per-user check still applies. Upload
+chunks leave the general API budget available for other requests.
+
 Fastify derives the client address by walking from the socket peer toward the
 client. Each trusted hop must match `TRUSTED_PROXY_ADDRESSES` and be within
 `TRUSTED_PROXY_HOPS` (default 1). The first untrusted address is the rate-limit
@@ -92,6 +96,7 @@ POST   /users/@me/verify-password  { password }          → { valid }
 POST   /users/@me/change-password  { currentPassword?, newPassword } → { token }
 DELETE /users/@me             { password, username }      → { success }
 PUT    /users/@me/space-layout { items, folders, updatedAt? } → { items, folders, updatedAt }
+PUT    /users/@me/dm-pins   { pins: string[], updatedAt? } → { pins, updatedAt } (dm-system.md, "Sidebar pins"; 400 validation_failed past 50 keys)
 GET    /users/@me/federation-registry                    → { registry: FederationRegistryEntry[], updatedAt: number }
 PUT    /users/@me/federation-registry { registry, updatedAt } → { ok: true, updatedAt } (409 if not newer)
 POST   /users/@me/federation-credential { origin, markProvisioned? } → { origin, secret, provisioned }
@@ -381,12 +386,16 @@ GET    /directory                        (auth)  ?q=&limit=&offset= → Director
 | PATCH | `/api/files/:uploadId` | JWT (ownership) | Append bytes at offset. |
 | DELETE | `/api/files/:uploadId` | JWT (ownership) | Abort. |
 
-The final PATCH that completes an upload returns the `Attachment` JSON in its response body. See `docs/systems/uploads.md` for the full pipeline (PRE_CREATE / PRE_PATCH / POST_FINISH hooks, storage layout, janitor).
+Intermediate multipart PATCH responses can include `Upload-Storage-Bytes`, the total bytes in parts acknowledged by storage for this attempt. This response header is exposed across origins. The count can reset on retry and cannot be used for resuming. Only `Upload-Offset` determines where to resume the browser upload.
+
+The final PATCH returns an `UploadReceipt`, the usual `Attachment` JSON with an optional `processing` object for queued files. Its `loaded` and `total` count original file bytes, and `retrying` indicates a background retry delay. Wait for confirmation even if the counts match.
+
+`GET /api/files/status?ids=ID,ID` requires a JWT. Pass up to 50 comma-separated attachment IDs. The server returns an uncached array of `{ id, processing }` for the caller's own attachments and omits missing and foreign IDs. A null `processing` confirms publication of the original and any preview. Channel and DM message creation reject pending attachments with `400 attachment_processing`. See [uploads.md](uploads.md).
 
 ### File Serving
-```
-GET  /uploads/:filename  (public, supports Range) → file stream
-```
+
+GET or HEAD `/uploads/:filename` is public. GET streams the file and HEAD returns metadata only. Both support one byte range and return 416 for invalid or unsatisfiable ranges.
+
 Served `Cache-Control: public, max-age=31536000, immutable`: a stored file's name is the snowflake it was given at upload and its bytes are never rewritten, so the name identifies one immutable file for good. The sandboxing headers on the same response (`default-src 'none'` CSP, `nosniff`, `X-Frame-Options: DENY`, `Content-Disposition: attachment` for SVG and non-media) are in [uploads.md](uploads.md) and [web-security.md](web-security.md).
 
 ## Personal stickers (`routes/stickers.ts`)
@@ -464,6 +473,18 @@ The PATCH body changes only the fields it carries, and needs at least one: `leve
 GET lists only rows of spaces the caller is a member of, and channel rows of channels they can see (`VIEW_CHANNEL` or `ADMINISTRATOR`). Rows outlive leaving a space or losing a channel: they come back if the user rejoins or regains it, and go with the user, space or channel row (cascade).
 
 Errors: `400 validation_failed` (no known field, or a value of the wrong kind), `404 space_not_found`, `404 channel_not_found`, `403 not_space_member`, `403 missing_permission` (`{ permission: 'VIEW_CHANNEL' }`) for a channel the caller cannot see.
+
+## Push (`routes/push.ts`) — auth required
+```
+GET    /push/config                                  → { publicKey }   (503 internal_error before the keys exist)
+PUT    /push/subscriptions { endpoint, keys: { p256dh, auth } } → 204  (rate limit: 30/min)
+DELETE /push/subscriptions { endpoint }              → 204
+```
+Web Push registration on **this** instance ([push.md](push.md)). The client calls these on every instance it is connected to, signed in as its account there, so a federated member registers their account on the remote; no global id is involved. `publicKey` is the instance's VAPID key (base64url), which the browser subscribes with.
+
+PUT takes `PushSubscription.toJSON()`: `endpoint` must be an `https:` URL without credentials, at most 2048 characters, that resolves to a public address (`validateExternalUrl`, since the server will POST to it); `p256dh` must decode to 65 bytes and `auth` to 16. The endpoint is the row's key: registering an endpoint already bound to another account moves it to the caller. An account keeps at most 20 endpoints; registering a 21st drops the least recently used. DELETE removes the endpoint only if the caller owns it, and answers 204 either way.
+
+Errors: `400 validation_failed` (`{ field, reason }`).
 
 ## Admin (`routes/admin.ts`) — admin required
 ```

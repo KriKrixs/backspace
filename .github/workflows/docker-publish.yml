@@ -71,19 +71,22 @@ jobs:
         id: docker_meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          # github.repository is "TheZwiss/backspace"; metadata-action lowercases
-          # it → ghcr.io/thezwiss/backspace (GHCR requires lowercase).
+          # github.repository is "KriKrixs/backspace"; metadata-action lowercases
+          # it → ghcr.io/krikrixs/backspace (GHCR requires lowercase).
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            # A prerelease tag (v1.13.0-rc.1) never moves `latest`: only a
+            # plain vX.Y.Z does. type=semver already skips {{major}}.{{minor}}
+            # for a prerelease.
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
             type=sha
             type=raw,value=${{ github.event.inputs.tag }},enable=${{ github.event.inputs.tag != '' }}
           labels: |
             org.opencontainers.image.title=Backspace
             org.opencontainers.image.description=Self-hosted Discord alternative — text, voice, video, and federation.
-            org.opencontainers.image.source=https://github.com/TheZwiss/backspace
+            org.opencontainers.image.source=https://github.com/KriKrixs/backspace
             org.opencontainers.image.licenses=AGPL-3.0-only
             org.opencontainers.image.revision=${{ github.sha }}
 

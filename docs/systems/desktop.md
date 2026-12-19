@@ -95,7 +95,7 @@ the native controls at every scale. See `design-system.md` → Interface scale.
 
 ### Focus Tracking
 
-Window `focus`/`blur` events send `window-focus-changed` (boolean) to the renderer via IPC. The web client uses this for notification suppression (no desktop notifications when the window is focused).
+Window `focus`/`blur` events send `window-focus-changed` (boolean) to the renderer via IPC. The web client uses this for notification suppression (no desktop notifications when the window is focused). `focus` also stops a taskbar flash ("App badge").
 
 ### External Links
 
@@ -124,7 +124,7 @@ After navigation (both to an instance URL and back to the picker), the main proc
 
 ### Non-destructive "Change Instance" navigation
 
-The tray menu, macOS app menu, and recovery surface all include a "Change Instance" option. This navigation is **non-destructive**: the saved instance URL is preserved when navigating to the picker. The picker's `init()` function reads the current saved URL via `getInstanceUrl()` IPC and, if one exists:
+The tray menu, macOS app menu, and recovery surface all include a "Change Instance" option. In the desktop app the web client's login page also shows "Current instance: <host>"; clicking the host calls `openInstancePicker()` (`packages/web/src/platform/platform.ts`), which sends the same `change-instance` recovery action, so it works with any desktop build that has the recovery bridge. This navigation is **non-destructive**: the saved instance URL is preserved when navigating to the picker. The picker's `init()` function reads the current saved URL via `getInstanceUrl()` IPC and, if one exists:
 
 - Pre-fills the URL input with the current value.
 - Shows a Cancel button (hidden by default; only shown when a saved URL exists).
@@ -774,7 +774,29 @@ chat screen to the top when the URL already points at that chat.
 
 Do Not Disturb and the badge: see sounds.md ("Do Not Disturb").
 
-Badge count: `set-badge-count` IPC calls `app.setBadgeCount()` (macOS dock badge, Windows taskbar overlay).
+### App badge
+
+What the number counts is decided by the renderer (sounds.md, "App badge"); the
+main process only shows it. `set-badge-count` is accepted from the main window
+only, and its value is made a whole number from 0 (`sanitizeBadgeCount`,
+`badgeOverlay.ts`).
+
+- **macOS and Linux:** `app.setBadgeCount(count)`: the dock badge on macOS, and
+  the launcher count on Linux desktops that implement it (Unity's launcher API,
+  e.g. KDE Plasma and Ubuntu's dock with the `.desktop` file installed).
+- **Windows:** `app.setBadgeCount` does nothing there, so the taskbar gets an
+  overlay icon (`setOverlayIcon`): a dot in the notification colour, drawn in
+  code as a 16×16 BGRA bitmap (`badgeOverlayBitmap`), with "Unread
+  notifications: N" (desktop catalog key `badge.description`) as its
+  accessible description. Zero removes it.
+- **Taskbar flash:** when the count rises while the window is not focused
+  (`shouldFlashForBadge`), the main process calls `flashFrame(true)`; the
+  window's `focus` event stops it. Windows flashes the taskbar entry; Linux
+  window managers that support urgency hints mark the window urgent; macOS
+  bounces the dock icon once.
+
+The renderer feature-detects `setBadgeCount`, so a newer web client in an
+older desktop build shows no badge rather than failing.
 
 **Win32 attribution:** `app.setAppUserModelId('com.backspace.desktop')` set early in startup so notifications attribute to "Backspace" in Windows Action Center.
 
@@ -792,6 +814,22 @@ Full menu bar with:
 ### Windows/Linux
 
 Hidden menu bar (frameless window), but an Edit menu is still registered so keyboard accelerators (Ctrl+C/V/X/Z/A) work.
+
+### Native right-click menu (`nativeContextMenu.ts`)
+
+A browser shows its own menu on a right click the page does not claim; Electron shows nothing unless the app builds it. `main.ts` listens to `webContents` `context-menu` and pops a native `Menu` built by `buildNativeContextMenuTemplate(params, actions, language)`, a pure function tested in Node. It covers every page of the window: the instance, the picker and the recovery page.
+
+| Where the click lands | Items |
+|-----------------------|-------|
+| Misspelled word in a field | Up to 5 `dictionarySuggestions` (`webContents.replaceMisspelling`), or a disabled "No Spelling Suggestions"; then "Add to Dictionary" (`session.addWordToSpellCheckerDictionary`) |
+| Text field (`isEditable`) | Undo, Redo, Cut, Copy, Paste, Select All: Electron roles with localized labels, each enabled from `editFlags` |
+| Selected page text, outside a field | Copy |
+| `http:`/`https:`/`mailto:` link | Copy Link (`clipboard.writeText`) |
+| Loaded image (`mediaType === 'image'`, `hasImageContents`) | Copy Image (`webContents.copyImageAt`) |
+
+The groups are separated by separators, in that order; an empty template opens no menu. Labels are the `context.*` keys of `l10n.ts`, read in the current desktop language at each click. Paste is the native role, so pasting a file or an image reaches the web client's own `paste` handler exactly as Ctrl+V does.
+
+**Division of labour with the web client.** The web client opens its own menus (messages, members, channels, voice tiles…) by cancelling the DOM `contextmenu` event. Chromium then never asks for a native menu and `context-menu` is not emitted, so the two never stack (verified on Electron 43 with real input events). A web wrapper that can contain a text field must let a right click on that field through without `preventDefault`, or the field loses this menu (and the browser's, on the web): `isEditableTarget(e.target)` in `packages/web/src/utils/editableTarget.ts`, used by `Message.tsx` (edit field) and `MobileFolderSheet.tsx` (rename field). In a browser nothing changes: the browser's own menu answers.
 
 ---
 
@@ -887,7 +925,7 @@ All handlers registered in `main.ts:registerIpcHandlers()`.
 |---------|-----------|---------|--------|
 | `show-notification` | R->M | `{ title, body, options?: { channelId?, spaceId?, userId? } }` | Show native notification with optional chat target |
 | `notification-click` | M->R | `{ channelId?, spaceId?, userId? }` | Open the notification's chat in the originating session |
-| `set-badge-count` | R->M | `number` | Set dock/taskbar badge |
+| `set-badge-count` | R->M | `number` | Set dock/launcher badge, Windows overlay, flash on rise ("App badge") |
 | `minimize-window` | R->M | — | Minimize window |
 | `maximize-window` | R->M | — | Toggle maximize/unmaximize |
 | `close-window` | R->M | — | Close (hides to tray) |

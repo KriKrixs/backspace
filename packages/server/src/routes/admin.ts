@@ -11,6 +11,7 @@ import { deleteUploadFile } from '../utils/fileCleanup.js';
 import { sanitizeUser } from '../utils/sanitize.js';
 import { sendError, ERROR_MESSAGES } from '../utils/httpErrors.js';
 import type { AdminUser, AdminUserListResponse, AdminResetPasswordResponse } from '@backspace/shared';
+import { deleteAllPushSubscriptions } from '../push/subscriptions.js';
 
 function reasonOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -37,7 +38,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   // GET /api/admin/storage/stats — storage overview
   app.get('/api/admin/storage/stats', { preHandler: [authenticate, requireAdmin] }, async (_request, reply) => {
     try {
-      const stats = getStorageStats();
+      const stats = await getStorageStats();
       return reply.code(200).send(stats);
     } catch (err: unknown) {
       return sendError(reply, 500, 'storage_stats_failed', { reason: reasonOf(err) });
@@ -47,7 +48,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   // GET /api/admin/storage/orphans — list orphaned files
   app.get('/api/admin/storage/orphans', { preHandler: [authenticate, requireAdmin] }, async (_request, reply) => {
     try {
-      const orphans = getOrphanedFiles();
+      const orphans = await getOrphanedFiles();
       return reply.code(200).send({ orphans });
     } catch (err: unknown) {
       return sendError(reply, 500, 'storage_orphans_failed', { reason: reasonOf(err) });
@@ -58,7 +59,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Body: { dryRun?: boolean } }>('/api/admin/storage/cleanup', { preHandler: [authenticate, requireAdmin] }, async (request, reply) => {
     try {
       const dryRun = request.body?.dryRun ?? false;
-      const result = cleanupStorage(dryRun);
+      const result = await cleanupStorage(dryRun);
       return reply.code(200).send(result);
     } catch (err: unknown) {
       return sendError(reply, 500, 'storage_cleanup_failed', { reason: reasonOf(err) });
@@ -73,7 +74,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         return sendError(reply, 400, 'cleanup_age_invalid', { field: 'maxAgeDays' });
       }
       const dryRun = request.body?.dryRun ?? false;
-      const result = cleanupOldMedia(maxAgeDays, dryRun);
+      const result = await cleanupOldMedia(maxAgeDays, dryRun);
       return reply.code(200).send(result);
     } catch (err: unknown) {
       return sendError(reply, 500, 'media_cleanup_failed', { reason: reasonOf(err) });
@@ -300,6 +301,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         .set({ passwordHash: hash, passwordChangedAt: Date.now() })
         .where(eq(schema.users.id, targetId))
         .run();
+      deleteAllPushSubscriptions(targetId);
 
       // Force re-auth by disconnecting all sessions
       connectionManager.forceDisconnectUser(targetId);

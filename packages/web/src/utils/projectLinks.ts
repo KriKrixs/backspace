@@ -37,7 +37,7 @@ export interface ProjectLinks {
   community: CommunityTarget | null;
 }
 
-const REPOSITORY = 'https://github.com/TheZwiss/backspace';
+const REPOSITORY = 'https://github.com/KriKrixs/backspace';
 
 export const PROJECT_LINKS: ProjectLinks = {
   repository: REPOSITORY,
@@ -51,8 +51,8 @@ export const PROJECT_LINKS: ProjectLinks = {
   community: null,
 };
 
-/** Release tags are `v1.5.1` form; only a plain three-part version has one. */
-const RELEASE_VERSION = /^\d+\.\d+\.\d+$/;
+/** Release tags are `v1.5.1`, or `v1.13.0-rc.1` for a numbered alpha, beta or release candidate. */
+const RELEASE_VERSION = /^\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?$/;
 
 /**
  * The release page for `version`, or the release list when the version has no

@@ -7,6 +7,7 @@ import { SpaceSidebar } from './SpaceSidebar';
 import { ChannelSidebar } from './ChannelSidebar';
 import { MainContent } from './MainContent';
 import { RightPanel } from './RightPanel';
+import { useFullscreenElement } from '../../hooks/usePortalContainer';
 import { MobileShell } from './MobileShell';
 import { ImagePreview } from '../chat/ImagePreview';
 import { CreateSpaceModal } from '../modals/CreateSpace';
@@ -29,6 +30,7 @@ import { PictureInPicture } from '../voice/PictureInPicture';
 import { SoundController } from '../voice/SoundController';
 import { GlobalAudioRenderer } from '../voice/GlobalAudioRenderer';
 import { NotificationController } from '../NotificationController';
+import { PushController } from '../PushController';
 import { UserProfilePopoutLayer } from '../ui/UserProfilePopoutLayer';
 import { ToastContainer } from '../ui/ToastContainer';
 import { UpdateToast } from '../ui/UpdateToast';
@@ -53,6 +55,9 @@ export function AppLayout() {
   const { t } = useTranslation('common');
   const { spaceId, channelId } = useParams<{ spaceId?: string; channelId?: string }>();
   const navigate = useNavigate();
+  // In browser fullscreen only the fullscreen element renders, so this column
+  // would be out of sight; the fullscreen voice call mounts its own instead.
+  const fullscreenElement = useFullscreenElement();
   
   // Global interaction handler to resume AudioContext
   useEffect(() => {
@@ -439,6 +444,7 @@ export function AppLayout() {
         <SoundController />
         <GlobalAudioRenderer />
         <NotificationController />
+        <PushController />
         <UpdateToast />
         <InstanceUpdateToast />
         <ToastContainer />
@@ -459,7 +465,7 @@ export function AppLayout() {
       {/* Main content area */}
       <div className="flex-1 flex min-w-0 min-h-0 bg-surface-chat relative">
         <MainContent />
-        <RightPanel />
+        {!fullscreenElement && <RightPanel />}
       </div>
 
       {/* Modals */}
@@ -484,6 +490,7 @@ export function AppLayout() {
       <SoundController />
       <GlobalAudioRenderer />
       <NotificationController />
+      <PushController />
       <UpdateToast />
 
       <UserProfilePopoutLayer />

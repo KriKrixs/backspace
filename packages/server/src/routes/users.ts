@@ -17,9 +17,10 @@ import { queueOutboxEvent, isFederationRelayEnabled, appendMutationLog } from '.
 import { generateSnowflake } from '../utils/snowflake.js';
 import { federationFetch } from '../utils/federationFetch.js';
 import { resizeProfileImage } from '../utils/thumbnail.js';
-import { config } from '../config.js';
 import { buildFederationHeaders, getOurOrigin, normalizeOriginForCompare, canonicalizeHomeInstance } from '../utils/federationAuth.js';
 import { extractDomain } from './federation.js';
+import { parseDmSidebarPins, writeDmSidebarPins } from '../utils/dmSidebarPins.js';
+import { deleteAllPushSubscriptions } from '../push/subscriptions.js';
 import path from 'path';
 
 /**
@@ -121,6 +122,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
 
     const newHash = await hashPassword(newPassword);
     db.update(schema.users).set({ passwordHash: newHash, passwordChangedAt: Date.now() }).where(eq(schema.users.id, request.userId)).run();
+    // Changing the password signs out every other session; their browsers
+    // stop receiving pushes too. This session's client registers again.
+    deleteAllPushSubscriptions(request.userId);
 
     // Issue fresh JWT
     const token = signJwt({ userId: user.id, username: user.username });
@@ -522,12 +526,10 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
 
     // Resize profile images to optimal dimensions (safety net for federation, API clients, etc.)
     if (avatar && typeof avatar === 'string' && !avatar.startsWith('http')) {
-      const filePath = path.join(config.uploadDir, path.basename(avatar));
-      await resizeProfileImage(filePath, 'avatar');
+      await resizeProfileImage(path.basename(avatar), 'avatar');
     }
     if (updateData.banner && typeof updateData.banner === 'string' && !updateData.banner.startsWith('http')) {
-      const filePath = path.join(config.uploadDir, path.basename(updateData.banner));
-      await resizeProfileImage(filePath, 'banner');
+      await resizeProfileImage(path.basename(updateData.banner), 'banner');
     }
 
     const updatedUser = db.select().from(schema.users).where(eq(schema.users.id, request.userId)).get();
@@ -1142,6 +1144,25 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     });
 
     return reply.code(200).send({ items: finalItems, folders: responseFolders, updatedAt: layoutUpdatedAt });
+  });
+
+  // PUT /api/users/@me/dm-pins — the DM conversations pinned to the space
+  // sidebar (dm-system.md, "Sidebar pins"). Last-writer-wins on updatedAt.
+  app.put<{ Body: { pins?: unknown; updatedAt?: unknown } }>(
+    '/api/users/@me/dm-pins', { preHandler: authenticate }, async (request, reply) => {
+    const pins = parseDmSidebarPins(request.body?.pins);
+    if (!pins) {
+      return sendError(reply, 400, 'validation_failed', { field: 'pins', reason: 'must be an array of at most 50 conversation keys' });
+    }
+    const rawTs = request.body?.updatedAt;
+    if (rawTs !== undefined && (typeof rawTs !== 'number' || !Number.isFinite(rawTs) || rawTs < 0)) {
+      return sendError(reply, 400, 'validation_failed', { field: 'updatedAt', reason: 'must be a timestamp' });
+    }
+    const { state, applied } = writeDmSidebarPins(request.userId, pins, rawTs as number | undefined);
+    if (applied) {
+      connectionManager.sendToUser(request.userId, { type: 'dm_pins_updated', pins: state.pins, updatedAt: state.updatedAt });
+    }
+    return reply.code(200).send(state);
   });
 
   app.get<{ Params: { id: string } }>('/api/users/:id', { preHandler: authenticate }, async (request, reply) => {

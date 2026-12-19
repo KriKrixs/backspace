@@ -10,6 +10,7 @@ import {
   screen,
   session,
   desktopCapturer,
+  clipboard,
 } from 'electron';
 import path from 'path';
 import fs from 'fs';
@@ -61,6 +62,8 @@ import {
   type ScreenSharePickerMode,
 } from './screenSharePolicy';
 import { getDesktopLanguage, isDesktopLanguage, saveStoredLanguage, translateDesktop } from './l10n';
+import { BADGE_OVERLAY_SIZE, badgeOverlayBitmap, sanitizeBadgeCount, shouldFlashForBadge } from './badgeOverlay';
+import { buildNativeContextMenuTemplate } from './nativeContextMenu';
 
 // Override Electron's package.json-derived app name so userData lives at
 // "<appData>/Backspace" instead of leaking the monorepo's "@backspace/desktop"
@@ -95,7 +98,7 @@ const knownInstanceOrigins = new Set<string>();
 // ─── AGPL-3.0 § 13 source offer ─────────────────────────────────────────────
 // Upstream fallback for the "Source code" menu items and the About panel.
 // Used when the connected instance can't be reached or advertises no source URL.
-const UPSTREAM_SOURCE_URL = 'https://github.com/TheZwiss/backspace';
+const UPSTREAM_SOURCE_URL = 'https://github.com/KriKrixs/backspace';
 
 /**
  * Resolve the Corresponding Source URL for the instance the desktop app is
@@ -477,8 +480,26 @@ function createWindow(): void {
     recoveryStore.update({ mode: 'normal', reason: null });
   });
 
+  // The menu a browser would show on a right click the page leaves alone
+  // (text fields, selected text, links, images). Electron shows none on its
+  // own. The web client's own menus cancel the DOM event, so this event never
+  // fires for them. See nativeContextMenu.ts.
+  mainWindow.webContents.on('context-menu', (_event, params) => {
+    const contents = mainWindow?.webContents;
+    if (!mainWindow || !contents) return;
+    const template = buildNativeContextMenuTemplate(params, {
+      replaceMisspelling: (suggestion) => contents.replaceMisspelling(suggestion),
+      addToDictionary: (word) => { contents.session.addWordToSpellCheckerDictionary(word); },
+      copyText: (text) => clipboard.writeText(text),
+      copyImage: () => contents.copyImageAt(params.x, params.y),
+    }, getDesktopLanguage());
+    if (template.length === 0) return;
+    Menu.buildFromTemplate(template).popup({ window: mainWindow, frame: params.frame ?? undefined });
+  });
+
   // Window focus IPC for notification suppression
   mainWindow.on('focus', () => {
+    mainWindow?.flashFrame(false);
     mainWindow?.webContents.send('window-focus-changed', true);
   });
   mainWindow.on('blur', () => {
@@ -543,6 +564,16 @@ function createTray(): void {
 }
 
 // ─── Notifications ──────────────────────────────────────────────────────────
+
+/** The badge count the renderer last reported, so a rise can flash the taskbar. */
+let lastBadgeCount = 0;
+let cachedBadgeOverlay: Electron.NativeImage | null = null;
+
+/** The Windows taskbar overlay dot (badgeOverlay.ts). */
+function badgeOverlayImage(): Electron.NativeImage {
+  cachedBadgeOverlay ??= nativeImage.createFromBitmap(badgeOverlayBitmap(), { width: BADGE_OVERLAY_SIZE, height: BADGE_OVERLAY_SIZE });
+  return cachedBadgeOverlay;
+}
 
 /**
  * Every shown notification stays referenced until it is clicked, closed or
@@ -650,10 +681,23 @@ function registerIpcHandlers(): void {
     });
   });
 
-  ipcMain.on('set-badge-count', (_event, count: number) => {
-    if (app.setBadgeCount) {
-      app.setBadgeCount(count);
+  ipcMain.on('set-badge-count', (event, value: unknown) => {
+    if (event.sender !== mainWindow?.webContents) return;
+    const count = sanitizeBadgeCount(value);
+    const previous = lastBadgeCount;
+    lastBadgeCount = count;
+    // macOS dock and Linux launchers that support it; a no-op on Windows.
+    app.setBadgeCount(count);
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (process.platform === 'win32') {
+      mainWindow.setOverlayIcon(
+        count > 0 ? badgeOverlayImage() : null,
+        count > 0 ? translateDesktop(getDesktopLanguage(), 'badge.description', { count: String(count) }) : '',
+      );
     }
+    // Something new arrived while the user looks elsewhere: draw the eye to
+    // the taskbar entry (Windows, and Linux desktops that support it).
+    if (shouldFlashForBadge(previous, count, mainWindow.isFocused())) mainWindow.flashFrame(true);
   });
 
   ipcMain.on('minimize-window', () => {

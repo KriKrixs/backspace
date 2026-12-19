@@ -98,7 +98,14 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 # Runtime deps only: ffmpeg (media processing) + gosu (drop to non-root in the
 # entrypoint). No C toolchain. The native modules come from `deps` as prebuilt
 # binaries and are copied in below.
+#
+# `apt-get upgrade` first: the base is pinned by digest, and Debian publishes
+# security fixes (glibc, PAM, util-linux, zlib...) long before the official
+# node image is rebuilt with them. Without it the image ships, and the Trivy
+# gate in docker-publish.yml refuses, packages whose fixes already exist. It
+# only takes updates of the Debian release the pin is on.
 RUN apt-get update && \
+    apt-get upgrade -y --no-install-recommends && \
     apt-get install -y --no-install-recommends ffmpeg gosu && \
     rm -rf /var/lib/apt/lists/*
 

@@ -1,8 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { VoiceGrid } from './VoiceGrid';
+import { FOCUSED_STREAM_CLICK_DELAY_MS, VoiceGrid } from './VoiceGrid';
 import { useVoiceStore } from '../../stores/voiceStore';
+import { useUIStore } from '../../stores/uiStore';
+import { useContextMenuStore } from '../../stores/contextMenuStore';
+import { useSpaceStore } from '../../stores/spaceStore';
+import { toggleStreamFullscreen } from '../../utils/voiceActions';
+import { deriveGridTiles, findFocusedTile } from '../../hooks/useLiveKit';
 
 vi.mock('../../audio/AudioManager', () => ({
   AudioManager: { getInstance: () => ({}) },
@@ -78,11 +83,14 @@ describe('VoiceGrid participant strip', () => {
     expect(focusedContainer.className).not.toContain('p-2');
     expect(focusedContainer).not.toHaveAttribute('title');
 
-    // Grid button clears the h-12 fullscreen voice header overlay and uses focus-within reveal
+    // The corner actions (Grid button) clear the h-12 fullscreen voice header overlay and use focus-within reveal
     const gridBtn = screen.getByRole('button', { name: /grid/i });
-    expect(gridBtn.className).toContain('top-14');
-    expect(gridBtn.className).toContain('z-30');
-    expect(gridBtn.className).toContain('focus-within:opacity-100');
+    const cornerActions = screen.getByTestId('focused-tile-actions');
+    expect(cornerActions).toContainElement(gridBtn);
+    expect(cornerActions.className).toContain('top-14');
+    expect(cornerActions.className).toContain('z-30');
+    expect(cornerActions.className).toContain('focus-within:opacity-100');
+    expect(cornerActions).toHaveAttribute('data-voice-chrome');
 
     // Entering fullscreen defaults the member strip to hidden and auto-hides the toggle when chrome is idle
     const overlay = screen.getByTestId('fullscreen-members-overlay');
@@ -123,5 +131,436 @@ describe('VoiceGrid participant strip', () => {
     expect(screen.getByTestId('fullscreen-members-overlay')).toBeInTheDocument();
     expect(screen.queryByTestId('members-strip')).not.toBeInTheDocument();
     expect(document.activeElement).toBe(toggleBtn);
+  });
+});
+
+function streamer(identity: string, isLocal: boolean) {
+  return {
+    ...participant(identity, isLocal),
+    isScreenSharing: true,
+    screenTrack: {
+      readyState: 'live',
+      getSettings: () => ({ height: 1080, frameRate: 60 }),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    },
+    lkScreenTrack: { attach: vi.fn(), detach: vi.fn() },
+  };
+}
+
+describe('VoiceGrid per-stream fullscreen', () => {
+  const enterLabel = /^fullscreen$/i;
+  const exitLabel = /exit fullscreen/i;
+
+  beforeEach(() => {
+    useVoiceStore.setState({ focusedParticipantId: null, watchingStreams: new Set(['bob']) });
+    useUIStore.setState({ voiceFullscreen: false });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function gridCell(name: RegExp) {
+    // The cell is the clickable wrapper around the tile that carries the button.
+    return screen.getByRole('button', { name }).parentElement as HTMLElement;
+  }
+
+  it('offers the corner button only on a watched remote stream, and only when enabled', () => {
+    const { rerender } = render(
+      <VoiceGrid participants={[streamer('ada', true), streamer('bob', false), streamer('cy', false)]} streamFullscreen />,
+    );
+    // bob is watched and remote; ada is our own stream; cy is not watched yet.
+    expect(screen.getAllByRole('button', { name: enterLabel })).toHaveLength(1);
+    // The watched stream's badges clear the button; the other streams' keep the corner.
+    expect(within(gridCell(enterLabel)).getByTestId('stream-tile-top-row').className).toContain('right-10');
+    const topRows = screen.getAllByTestId('stream-tile-top-row');
+    expect(topRows).toHaveLength(3);
+    expect(topRows.filter((el) => el.className.includes('right-2'))).toHaveLength(2);
+
+    // Mobile renders VoiceGrid without the option: no button at all.
+    rerender(<VoiceGrid participants={[streamer('ada', true), streamer('bob', false), streamer('cy', false)]} />);
+    expect(screen.queryByRole('button', { name: enterLabel })).not.toBeInTheDocument();
+  });
+
+  it('hides the button once the stream video has ended', () => {
+    const bob = streamer('bob', false);
+    bob.screenTrack.readyState = 'ended';
+    render(<VoiceGrid participants={[bob]} streamFullscreen />);
+    expect(screen.queryByRole('button', { name: enterLabel })).not.toBeInTheDocument();
+  });
+
+  it('focuses the stream and enters fullscreen from the grid button', () => {
+    render(<VoiceGrid participants={[streamer('ada', true), streamer('bob', false)]} streamFullscreen />);
+
+    fireEvent.click(screen.getByRole('button', { name: enterLabel }), { detail: 1 });
+
+    expect(useVoiceStore.getState().focusedParticipantId).toBe('bob:stream');
+    expect(useUIStore.getState().voiceFullscreen).toBe(true);
+  });
+
+  it('enters fullscreen on a double-click in the grid', () => {
+    const { rerender } = render(<VoiceGrid participants={[streamer('ada', true), streamer('bob', false)]} streamFullscreen />);
+
+    // First click: the existing single-click focus, immediately.
+    fireEvent.click(gridCell(enterLabel), { detail: 1 });
+    expect(useVoiceStore.getState().focusedParticipantId).toBe('bob:stream');
+    expect(useUIStore.getState().voiceFullscreen).toBe(false);
+
+    // Second click lands on the focused view the first one opened.
+    fireEvent.click(screen.getByTestId('focused-tile-container'), { detail: 2 });
+    expect(useUIStore.getState().voiceFullscreen).toBe(true);
+    expect(useVoiceStore.getState().focusedParticipantId).toBe('bob:stream');
+
+    rerender(<VoiceGrid participants={[streamer('ada', true), streamer('bob', false)]} streamFullscreen fullscreen />);
+    expect(screen.getByRole('button', { name: exitLabel })).toBeInTheDocument();
+  });
+
+  it('leaves fullscreen on a double-click and keeps the stream focused, without returning to the grid', () => {
+    vi.useFakeTimers();
+    useVoiceStore.setState({ focusedParticipantId: 'bob:stream' });
+    useUIStore.setState({ voiceFullscreen: true });
+    render(<VoiceGrid participants={[streamer('ada', true), streamer('bob', false)]} streamFullscreen fullscreen />);
+
+    const focused = screen.getByTestId('focused-tile-container');
+    fireEvent.click(focused, { detail: 1 });
+    fireEvent.click(focused, { detail: 2 });
+    act(() => { vi.advanceTimersByTime(FOCUSED_STREAM_CLICK_DELAY_MS * 2); });
+
+    expect(useUIStore.getState().voiceFullscreen).toBe(false);
+    expect(useVoiceStore.getState().focusedParticipantId).toBe('bob:stream');
+  });
+
+  it('returns to the grid after the double-click window on a single click', () => {
+    vi.useFakeTimers();
+    useVoiceStore.setState({ focusedParticipantId: 'bob:stream' });
+    render(<VoiceGrid participants={[streamer('ada', true), streamer('bob', false)]} streamFullscreen />);
+
+    fireEvent.click(screen.getByTestId('focused-tile-container'), { detail: 1 });
+    act(() => { vi.advanceTimersByTime(FOCUSED_STREAM_CLICK_DELAY_MS - 1); });
+    expect(useVoiceStore.getState().focusedParticipantId).toBe('bob:stream');
+
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(useVoiceStore.getState().focusedParticipantId).toBeNull();
+    expect(useUIStore.getState().voiceFullscreen).toBe(false);
+  });
+
+  it('drops a pending return to the grid when the focus changes first', () => {
+    vi.useFakeTimers();
+    useVoiceStore.setState({ focusedParticipantId: 'bob:stream' });
+    render(<VoiceGrid participants={[streamer('ada', true), streamer('bob', false)]} streamFullscreen />);
+
+    fireEvent.click(screen.getByTestId('focused-tile-container'), { detail: 1 });
+    act(() => { useVoiceStore.getState().setFocusedParticipant('ada:stream'); });
+    act(() => { vi.advanceTimersByTime(FOCUSED_STREAM_CLICK_DELAY_MS * 2); });
+
+    expect(useVoiceStore.getState().focusedParticipantId).toBe('ada:stream');
+  });
+
+  it('does not toggle back when a button press is followed by a second click on the tile', () => {
+    vi.useFakeTimers();
+    useVoiceStore.setState({ focusedParticipantId: 'bob:stream' });
+    render(<VoiceGrid participants={[streamer('ada', true), streamer('bob', false)]} streamFullscreen />);
+
+    fireEvent.click(screen.getByRole('button', { name: enterLabel }), { detail: 1 });
+    expect(useUIStore.getState().voiceFullscreen).toBe(true);
+
+    fireEvent.click(screen.getByTestId('focused-tile-container'), { detail: 2 });
+    act(() => { vi.advanceTimersByTime(FOCUSED_STREAM_CLICK_DELAY_MS * 2); });
+
+    expect(useUIStore.getState().voiceFullscreen).toBe(true);
+    expect(useVoiceStore.getState().focusedParticipantId).toBe('bob:stream');
+  });
+
+  it('ignores the second click of a double-click on the button itself', () => {
+    useVoiceStore.setState({ focusedParticipantId: 'bob:stream' });
+    render(<VoiceGrid participants={[streamer('ada', true), streamer('bob', false)]} streamFullscreen />);
+
+    const button = screen.getByRole('button', { name: enterLabel });
+    fireEvent.click(button, { detail: 1 });
+    fireEvent.click(button, { detail: 2 });
+
+    expect(useUIStore.getState().voiceFullscreen).toBe(true);
+  });
+
+  it('places the focused-view button beside Grid and clears the status badges from both', () => {
+    useVoiceStore.setState({ focusedParticipantId: 'bob:stream' });
+    render(<VoiceGrid participants={[streamer('ada', true), streamer('bob', false)]} streamFullscreen />);
+
+    const actions = screen.getByTestId('focused-tile-actions');
+    expect(within(actions).getByRole('button', { name: enterLabel })).toBeInTheDocument();
+    expect(within(actions).getByRole('button', { name: /grid/i })).toBeInTheDocument();
+    const focused = screen.getByTestId('focused-tile-container');
+    expect(within(focused).getAllByTestId('stream-tile-top-row')[0].className).toContain('right-36');
+  });
+
+  it('keeps the immediate return to the grid for tiles that cannot go fullscreen', () => {
+    useVoiceStore.setState({ focusedParticipantId: 'ada:stream' });
+    render(<VoiceGrid participants={[streamer('ada', true), streamer('bob', false)]} streamFullscreen />);
+
+    expect(within(screen.getByTestId('focused-tile-actions')).queryByRole('button', { name: enterLabel })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('focused-tile-container'), { detail: 1 });
+    expect(useVoiceStore.getState().focusedParticipantId).toBeNull();
+  });
+
+  it('keeps the immediate return to the grid when the option is off', () => {
+    useVoiceStore.setState({ focusedParticipantId: 'bob:stream' });
+    render(<VoiceGrid participants={[streamer('ada', true), streamer('bob', false)]} />);
+
+    fireEvent.click(screen.getByTestId('focused-tile-container'), { detail: 2 });
+    expect(useVoiceStore.getState().focusedParticipantId).toBeNull();
+    expect(useUIStore.getState().voiceFullscreen).toBe(false);
+  });
+});
+
+describe('toggleStreamFullscreen', () => {
+  beforeEach(() => {
+    useVoiceStore.setState({ focusedParticipantId: null });
+    useUIStore.setState({ voiceFullscreen: false });
+  });
+
+  it('focuses the tile and enters fullscreen', () => {
+    toggleStreamFullscreen('bob:stream');
+    expect(useVoiceStore.getState().focusedParticipantId).toBe('bob:stream');
+    expect(useUIStore.getState().voiceFullscreen).toBe(true);
+  });
+
+  it('moves the fullscreen view to another stream instead of leaving it', () => {
+    useVoiceStore.setState({ focusedParticipantId: 'ada:stream' });
+    useUIStore.setState({ voiceFullscreen: true });
+    toggleStreamFullscreen('bob:stream');
+    expect(useVoiceStore.getState().focusedParticipantId).toBe('bob:stream');
+    expect(useUIStore.getState().voiceFullscreen).toBe(true);
+  });
+
+  it('leaves fullscreen on the fullscreen stream and keeps it focused', () => {
+    useVoiceStore.setState({ focusedParticipantId: 'bob:stream' });
+    useUIStore.setState({ voiceFullscreen: true });
+    toggleStreamFullscreen('bob:stream');
+    expect(useVoiceStore.getState().focusedParticipantId).toBe('bob:stream');
+    expect(useUIStore.getState().voiceFullscreen).toBe(false);
+  });
+});
+
+function liveTrack() {
+  return {
+    readyState: 'live',
+    getSettings: () => ({ height: 720, frameRate: 30 }),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  };
+}
+
+function withCamera<T extends ReturnType<typeof participant>>(p: T): T {
+  return { ...p, isCameraOn: true, videoTrack: liveTrack(), lkVideoTrack: { attach: vi.fn(), detach: vi.fn() } };
+}
+
+describe('deriveGridTiles', () => {
+  it('gives a participant who is not sharing their own tile only', () => {
+    const tiles = deriveGridTiles([participant('ada', false)]);
+    expect(tiles.map((t) => t.key)).toEqual(['ada']);
+  });
+
+  it('merges a sharer with the camera off into their stream tile', () => {
+    const tiles = deriveGridTiles([participant('ada', true), streamer('bob', false)]);
+    expect(tiles.map((t) => t.key)).toEqual(['ada', 'bob:stream']);
+    const stream = tiles[1];
+    expect(stream.kind === 'stream' && stream.representsParticipant).toBe(true);
+  });
+
+  it('keeps a camera tile beside the stream tile when the camera is on', () => {
+    const tiles = deriveGridTiles([withCamera(streamer('bob', false))]);
+    expect(tiles.map((t) => t.key)).toEqual(['bob', 'bob:stream']);
+    const stream = tiles[1];
+    expect(stream.kind === 'stream' && stream.representsParticipant).toBe(false);
+  });
+
+  it('keeps two tiles for a camera that is on but not received (unwatched or subscribing)', () => {
+    const bob = { ...streamer('bob', false), isCameraOn: true };
+    const tiles = deriveGridTiles([bob]);
+    expect(tiles.map((t) => t.key)).toEqual(['bob', 'bob:stream']);
+    expect(tiles[0].kind === 'user' && tiles[0].videoTrack).toBeNull();
+  });
+});
+
+describe('findFocusedTile', () => {
+  const tiles = deriveGridTiles([participant('ada', true), streamer('bob', false), withCamera(streamer('cy', false))]);
+
+  it('finds a tile by its key', () => {
+    expect(findFocusedTile(tiles, 'ada')?.key).toBe('ada');
+    expect(findFocusedTile(tiles, 'cy')?.key).toBe('cy');
+    expect(findFocusedTile(tiles, 'cy:stream')?.key).toBe('cy:stream');
+  });
+
+  it("resolves a participant's key to the stream tile standing for them", () => {
+    expect(findFocusedTile(tiles, 'bob')?.key).toBe('bob:stream');
+  });
+
+  it('finds nothing for no focus or an unknown key', () => {
+    expect(findFocusedTile(tiles, null)).toBeNull();
+    expect(findFocusedTile(tiles, 'dee')).toBeNull();
+    expect(findFocusedTile(tiles, 'dee:stream')).toBeNull();
+  });
+});
+
+describe('VoiceGrid merged sharer tile', () => {
+  beforeEach(() => {
+    useVoiceStore.setState({
+      focusedParticipantId: null,
+      watchingStreams: new Set(),
+      participants: [],
+    });
+    useContextMenuStore.setState({ menu: null });
+  });
+
+  function tileCount(container: HTMLElement) {
+    return container.querySelectorAll('[data-context-menu]').length;
+  }
+
+  it('shows one tile for a sharer with the camera off, two with it on', () => {
+    const { container, rerender } = render(<VoiceGrid participants={[participant('ada', true), streamer('bob', false)]} />);
+    expect(tileCount(container)).toBe(2);
+
+    rerender(<VoiceGrid participants={[participant('ada', true), withCamera(streamer('bob', false))]} />);
+    expect(tileCount(container)).toBe(3);
+  });
+
+  it('rings the merged tile while its sharer speaks, but not a stream beside a camera tile', () => {
+    useVoiceStore.setState({ speakingParticipantIds: new Set(['bob', 'cy']), watchingStreams: new Set(['bob', 'cy']) });
+    const { container } = render(<VoiceGrid participants={[streamer('bob', false), withCamera(streamer('cy', false))]} />);
+
+    const streamTiles = Array.from(container.querySelectorAll('[data-context-menu]'))
+      .filter((el) => el.querySelector('[data-testid="stream-tile-caption"]'));
+    expect(streamTiles).toHaveLength(2);
+    const [bobStream, cyStream] = streamTiles;
+    expect(bobStream.className).toContain('ring-status-online');
+    expect(cyStream.className).not.toContain('ring-status-online');
+  });
+
+  it('rings the avatar of a merged placeholder while its sharer speaks', () => {
+    useVoiceStore.setState({ speakingParticipantIds: new Set(['bob']) });
+    render(<VoiceGrid participants={[streamer('bob', false)]} />);
+    expect(screen.getByTestId('stream-tile-placeholder')).toBeInTheDocument();
+    expect(screen.getByTestId('stream-tile-speaking-ring')).toBeInTheDocument();
+  });
+
+  it('shows the voice badges in the status row of the placeholder, and in the caption over the video', () => {
+    const bob = { ...streamer('bob', false), isMuted: true, isDeafened: true };
+    const { rerender } = render(<VoiceGrid participants={[bob]} />);
+
+    const statusBadges = screen.getByTestId('stream-tile-voice-badges');
+    expect(within(statusBadges).getByTestId('voice-badge-muted')).toBeInTheDocument();
+    expect(within(statusBadges).getByTestId('voice-badge-deafened')).toBeInTheDocument();
+    expect(screen.queryByTestId('stream-tile-caption')).not.toBeInTheDocument();
+
+    act(() => { useVoiceStore.setState({ watchingStreams: new Set(['bob']) }); });
+    rerender(<VoiceGrid participants={[bob]} />);
+    expect(screen.queryByTestId('stream-tile-voice-badges')).not.toBeInTheDocument();
+    const captionBadges = screen.getByTestId('stream-tile-caption-badges');
+    expect(within(captionBadges).getByTestId('voice-badge-muted')).toBeInTheDocument();
+    expect(within(captionBadges).getByTestId('voice-badge-deafened')).toBeInTheDocument();
+  });
+
+  it('shows space-enforced badges in amber and the locally-muted badge', () => {
+    useVoiceStore.setState({
+      currentVoiceChannelId: 'voice-1',
+      spaceMutedUserIds: new Set(['space-1:bob']),
+      participantMutes: new Map([['bob', true]]),
+    });
+    const spaceMap = new Map([['voice-1', 'space-1']]);
+    const prevMap = useSpaceStore.getState().channelToSpaceMap;
+    useSpaceStore.setState({ channelToSpaceMap: spaceMap });
+    try {
+      render(<VoiceGrid participants={[streamer('bob', false)]} />);
+      const badges = screen.getByTestId('stream-tile-voice-badges');
+      expect(within(badges).getByTestId('voice-badge-muted').className).toContain('bg-accent-amber');
+      expect(within(badges).getByTestId('voice-badge-locally-muted')).toBeInTheDocument();
+    } finally {
+      useSpaceStore.setState({ channelToSpaceMap: prevMap });
+    }
+  });
+
+  it('puts no voice badges on a stream beside a camera tile', () => {
+    const bob = { ...withCamera(streamer('bob', false)), isMuted: true };
+    render(<VoiceGrid participants={[bob]} />);
+    expect(screen.queryByTestId('stream-tile-voice-badges')).not.toBeInTheDocument();
+    // The camera tile keeps them.
+    expect(screen.getByTestId('voice-badge-muted')).toBeInTheDocument();
+  });
+
+  it("opens the participant's menu above the stream items on a remote merged tile", () => {
+    render(<VoiceGrid participants={[streamer('bob', false)]} />);
+    fireEvent.contextMenu(screen.getByTestId('stream-tile-placeholder'));
+
+    const keys = useContextMenuStore.getState().menu?.items.map((i) => i.key) ?? [];
+    expect(keys).toEqual([
+      'mute-user', 'vol-sep', 'volume',
+      'participant-end-sep',
+      'watch-stream', 'watch-sep', 'mute-stream', 'stream-vol-sep', 'stream-volume', 'attenuation-sep', 'stream-attenuation',
+    ]);
+  });
+
+  it('keeps the stream items only on a stream beside a camera tile', () => {
+    const { container } = render(<VoiceGrid participants={[withCamera(streamer('bob', false))]} />);
+    fireEvent.contextMenu(container.querySelector('[data-testid="stream-tile-placeholder"]') as HTMLElement);
+
+    const keys = useContextMenuStore.getState().menu?.items.map((i) => i.key) ?? [];
+    expect(keys).not.toContain('mute-user');
+    expect(keys[0]).toBe('watch-stream');
+  });
+
+  it('keeps the own-stream items only on our own merged tile', () => {
+    useVoiceStore.setState({ watchingStreams: new Set(['ada']) });
+    render(<VoiceGrid participants={[streamer('ada', true)]} />);
+    fireEvent.contextMenu(screen.getByTestId('stream-tile-caption'));
+
+    const keys = useContextMenuStore.getState().menu?.items.map((i) => i.key) ?? [];
+    expect(keys).toEqual(['stop-streaming', 'change-stream', 'quality-sep', 'stream-quality']);
+  });
+
+  it('leaves the participant items out of a merged tile outside a voice channel (DM call)', () => {
+    useVoiceStore.setState({ currentVoiceChannelId: null });
+    render(<VoiceGrid participants={[streamer('bob', false)]} />);
+    fireEvent.contextMenu(screen.getByTestId('stream-tile-placeholder'));
+
+    const keys = useContextMenuStore.getState().menu?.items.map((i) => i.key) ?? [];
+    expect(keys).not.toContain('mute-user');
+    expect(keys[0]).toBe('watch-stream');
+  });
+
+  it('moves the focus to the stream tile when the focused participant starts sharing with the camera off', () => {
+    useVoiceStore.setState({ focusedParticipantId: 'bob', watchingStreams: new Set(['bob']) });
+    const { rerender } = render(<VoiceGrid participants={[participant('ada', true), participant('bob', false)]} />);
+    expect(screen.getByTestId('focused-tile-container')).toBeInTheDocument();
+
+    rerender(<VoiceGrid participants={[participant('ada', true), streamer('bob', false)]} />);
+    expect(useVoiceStore.getState().focusedParticipantId).toBe('bob:stream');
+    expect(within(screen.getByTestId('focused-tile-container')).getByTestId('stream-tile-caption')).toBeInTheDocument();
+  });
+
+  it('keeps a merged stream focused while it is not watched, showing its placeholder', () => {
+    useVoiceStore.setState({ focusedParticipantId: 'bob:stream' });
+    const bob = { ...streamer('bob', false), screenTrack: null, lkScreenTrack: null };
+    render(<VoiceGrid participants={[participant('ada', true), bob]} />);
+
+    expect(useVoiceStore.getState().focusedParticipantId).toBe('bob:stream');
+    expect(within(screen.getByTestId('focused-tile-container')).getByTestId('stream-tile-placeholder')).toBeInTheDocument();
+  });
+
+  it('still drops the focus on a stream beside a camera tile when its video is not live', () => {
+    useVoiceStore.setState({ focusedParticipantId: 'bob:stream' });
+    const bob = { ...withCamera(streamer('bob', false)), screenTrack: null, lkScreenTrack: null };
+    render(<VoiceGrid participants={[participant('ada', true), bob]} />);
+
+    expect(useVoiceStore.getState().focusedParticipantId).toBeNull();
+  });
+
+  it('drops the focus when the focused merged share ends', () => {
+    useVoiceStore.setState({ focusedParticipantId: 'bob:stream', watchingStreams: new Set(['bob']) });
+    const { rerender } = render(<VoiceGrid participants={[participant('ada', true), streamer('bob', false)]} />);
+    expect(useVoiceStore.getState().focusedParticipantId).toBe('bob:stream');
+
+    rerender(<VoiceGrid participants={[participant('ada', true), participant('bob', false)]} />);
+    expect(useVoiceStore.getState().focusedParticipantId).toBeNull();
   });
 });

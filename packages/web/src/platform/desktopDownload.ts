@@ -54,9 +54,9 @@ export interface NavigatorLike {
 }
 
 /** The release listing, not `releases/latest`: filenames carry the version, so there is no fixed-name asset. */
-export const RELEASES_URL = 'https://github.com/TheZwiss/backspace/releases';
+export const RELEASES_URL = 'https://github.com/KriKrixs/backspace/releases';
 
-const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
+const VERSION_PATTERN = /^\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?$/;
 
 interface BuildSpec {
   os: Exclude<DesktopOs, 'other'>;

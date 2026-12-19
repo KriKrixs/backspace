@@ -5,8 +5,10 @@ import rateLimit from '@fastify/rate-limit';
 import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
 import { config } from './config.js';
+import { startUploadQueue, stopUploadQueue } from './storage/index.js';
 import { getDb, getRawDb, closeDatabase } from './db/index.js';
 import { checkFfmpeg } from './utils/thumbnail.js';
+import { drainUploadDeletions } from './utils/fileCleanup.js';
 import { authRoutes } from './routes/auth.js';
 import { userRoutes } from './routes/users.js';
 import { spaceRoutes } from './routes/spaces.js';
@@ -21,6 +23,7 @@ import { livekitRoutes } from './routes/livekit.js';
 import { socialRoutes } from './routes/social.js';
 import { settingsRoutes } from './routes/settings.js';
 import { notificationSettingsRoutes } from './routes/notificationSettings.js';
+import { pushRoutes } from './routes/push.js';
 import { utilRoutes } from './routes/utils.js';
 import { instanceRoutes } from './routes/instance.js';
 import { invitesRoutes } from './routes/invites.js';
@@ -230,6 +233,7 @@ async function main(): Promise<void> {
   await app.register(socialRoutes);
   await app.register(settingsRoutes);
   await app.register(notificationSettingsRoutes);
+  await app.register(pushRoutes);
   await app.register(utilRoutes);
   await app.register(instanceRoutes);
   await app.register(invitesRoutes);
@@ -261,6 +265,7 @@ async function main(): Promise<void> {
   });
 
   try {
+    startUploadQueue();
     await app.listen({ port: config.port, host: config.host });
     console.log(`Backspace server running at http://${config.host}:${config.port}`);
   } catch (err) {
@@ -304,6 +309,11 @@ async function main(): Promise<void> {
     stopDirectoryPinger();
     stopBackupWorker();
     await app.close();
+    // Bound shutdown on an S3 outage. Local queue files survive a restart.
+    await Promise.race([
+      Promise.all([drainUploadDeletions(), stopUploadQueue()]),
+      new Promise<void>(resolve => setTimeout(resolve, 5_000).unref()),
+    ]);
     closeDatabase(); // checkpoints WAL — leaves a complete on-disk file
     process.exit(0);
   };

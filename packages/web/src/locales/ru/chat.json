@@ -149,7 +149,14 @@
   "preview": {
     "save": "Сохранить изображение",
     "copy": "Копировать изображение",
+    "more": "Другие действия",
     "alt": "Просмотр изображения"
+  },
+  "imageClipboard": {
+    "copied": "Изображение скопировано",
+    "gifLinkCopied": "Ссылка на GIF скопирована",
+    "linkCopied": "Ссылка на изображение скопирована",
+    "failed": "Не удалось скопировать изображение"
   },
   "invite": {
     "sentBy": "Приглашение от {{name}}",
@@ -170,7 +177,9 @@
   },
   "notification": {
     "unknownSender": "Кто-то",
-    "attachmentOnly": "Отправлено вложение"
+    "attachmentOnly": "Отправлено вложение",
+    "spaceMessageTitle": "{{author}} (#{{channel}}, {{space}})",
+    "groupDmTitle": "{{author}} ({{group}})"
   },
   "embed": {
     "loadAction": "Нажмите, чтобы загрузить",
