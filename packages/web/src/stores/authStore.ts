@@ -15,6 +15,7 @@ import { useExploreStore } from './exploreStore';
 import { useDirectoryStore } from './directoryStore';
 import { useNotificationSettingsStore } from './notificationSettingsStore';
 import { useDmSidebarPinStore } from './dmSidebarPinStore';
+import { useSpaceVoiceRosterStore } from './spaceVoiceRosterStore';
 import { deleteAccountOnRemotes } from '../utils/federationOps';
 import { revokePushOnSignOut } from '../platform/webPush';
 import { homeHostOf, homeIdentityOf, isMine, ownRowAt, selfIdentityOf, type IdentityFields, type SelfIdentity } from '../utils/identity';
@@ -90,6 +91,7 @@ function resetUserStores() {
   useDirectoryStore.getState().reset();
   useNotificationSettingsStore.getState().reset();
   useDmSidebarPinStore.getState().reset();
+  useSpaceVoiceRosterStore.getState().reset();
   useSettingsStore.getState().resetUpdateState();
 }
 
