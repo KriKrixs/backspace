@@ -9,7 +9,9 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    # Fork: `dev` is the RC branch where features land and RC bumps are pushed
+    # directly; `main` only receives releases promoted from `dev`.
+    branches: [main, dev]
 
 permissions:
   contents: read
