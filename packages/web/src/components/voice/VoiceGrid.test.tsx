@@ -173,10 +173,10 @@ describe('VoiceGrid per-stream fullscreen', () => {
     // bob is watched and remote; ada is our own stream; cy is not watched yet.
     expect(screen.getAllByRole('button', { name: enterLabel })).toHaveLength(1);
     // The watched stream's badges clear the button; the other streams' keep the corner.
-    expect(within(gridCell(enterLabel)).getByTestId('stream-tile-status').className).toContain('right-10');
-    const statuses = screen.getAllByTestId('stream-tile-status');
-    expect(statuses).toHaveLength(3);
-    expect(statuses.filter((el) => el.className.includes('right-2'))).toHaveLength(2);
+    expect(within(gridCell(enterLabel)).getByTestId('stream-tile-top-row').className).toContain('right-10');
+    const topRows = screen.getAllByTestId('stream-tile-top-row');
+    expect(topRows).toHaveLength(3);
+    expect(topRows.filter((el) => el.className.includes('right-2'))).toHaveLength(2);
 
     // Mobile renders VoiceGrid without the option: no button at all.
     rerender(<VoiceGrid participants={[streamer('ada', true), streamer('bob', false), streamer('cy', false)]} />);
@@ -291,7 +291,7 @@ describe('VoiceGrid per-stream fullscreen', () => {
     expect(within(actions).getByRole('button', { name: enterLabel })).toBeInTheDocument();
     expect(within(actions).getByRole('button', { name: /grid/i })).toBeInTheDocument();
     const focused = screen.getByTestId('focused-tile-container');
-    expect(within(focused).getAllByTestId('stream-tile-status')[0].className).toContain('right-36');
+    expect(within(focused).getAllByTestId('stream-tile-top-row')[0].className).toContain('right-36');
   });
 
   it('keeps the immediate return to the grid for tiles that cannot go fullscreen', () => {
