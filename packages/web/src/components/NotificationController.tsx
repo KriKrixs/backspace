@@ -4,10 +4,10 @@ import type { PushPayload } from '@backspace/shared';
 import { useChatStore, addedRealtimeMessageEvents } from '../stores/chatStore';
 import { useVoiceStore } from '../stores/voiceStore';
 import { useAuthStore, getMyUserIdForOrigin } from '../stores/authStore';
-import { isElectron } from '../platform/platform';
 import { onNotificationClick, updateBadgeCount, type NotificationOptions } from '../platform/notifications';
 import { originForScope } from '../platform/webPush';
 import { messageAlertsUser, showAlertNotification } from '../utils/alerts';
+import { hasWindowAttention, trackWindowAttention } from '../utils/windowAttention';
 import i18n from '../i18n';
 import { getChannelOrigin, resolveDmChannelId, useSpaceStore } from '../stores/spaceStore';
 import { useSocialStore, isIncomingRequest } from '../stores/socialStore';
@@ -74,7 +74,8 @@ function localClickTarget({ channelId, spaceId, userId }: NotificationOptions): 
  * notification goes through `showAlertNotification`, which applies Do Not
  * Disturb, the device's notification setting, and leaves to the push worker
  * what an instance pushes to this browser. The badge applies none of those,
- * because it is silent (sounds.md).
+ * because it is silent (sounds.md). No notification is raised while the
+ * window has the user's attention (`hasWindowAttention`).
  *
  * Clicks arrive from three places and are handled alike: the desktop app's
  * notification, a browser notification this page raised, and the push worker
@@ -84,7 +85,6 @@ export function NotificationController() {
   const navigate = useNavigate();
   const currentUser = useAuthStore((s) => s.user);
   const isInitialMount = useRef(true);
-  const windowFocused = useRef(true);
 
   // ─── Clicks ──────────────────────────────────────────────────────────────
 
@@ -177,33 +177,8 @@ export function NotificationController() {
 
   // ─── Window focus ────────────────────────────────────────────────────────
 
-  useEffect(() => {
-    if (isElectron() && window.backspace) {
-      window.backspace.onWindowFocusChange((focused) => {
-        windowFocused.current = focused;
-      });
-    }
-
-    // Browser fallback focus tracking
-    const onFocus = () => { windowFocused.current = true; };
-    const onBlur = () => { windowFocused.current = false; };
-    const onVisibility = () => {
-      windowFocused.current = document.visibilityState === 'visible' && document.hasFocus();
-    };
-
-    window.addEventListener('focus', onFocus);
-    window.addEventListener('blur', onBlur);
-    document.addEventListener('visibilitychange', onVisibility);
-
-    // Sync initial state
-    windowFocused.current = document.hasFocus();
-
-    return () => {
-      window.removeEventListener('focus', onFocus);
-      window.removeEventListener('blur', onBlur);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, []);
+  // Window focus and visibility, shared with the message alert rule.
+  useEffect(() => trackWindowAttention(), []);
 
   // ─── Badge ───────────────────────────────────────────────────────────────
 
@@ -250,7 +225,7 @@ export function NotificationController() {
       if (isInitialMount.current) return;
       if (state.realtimeMessageEvents === prevState.realtimeMessageEvents) return;
 
-      if (windowFocused.current) return;
+      if (hasWindowAttention()) return;
       const newEvents = addedRealtimeMessageEvents(prevState.realtimeMessageEvents, state.realtimeMessageEvents);
       // One notification per batch: the first message that alerts the user.
       const alert = newEvents.find((event) => messageAlertsUser(event));
@@ -298,7 +273,7 @@ export function NotificationController() {
       const added = state.requests.find((request) =>
         request.status === 'pending' && isIncomingRequest(request) && !seen.has(`${request._instanceOrigin}|${request.id}`));
       known = incomingIds();
-      if (!added || windowFocused.current) return;
+      if (!added || hasWindowAttention()) return;
       const name = added.user?.displayName || added.user?.username || i18n.t('chat:notification.unknownSender');
       showAlertNotification(
         'friend_request',
@@ -321,7 +296,7 @@ export function NotificationController() {
     let prevIncoming: { dmChannelId: string | null; callerId: string; callerName: string } | null = null;
 
     const unsubscribe = useVoiceStore.subscribe((state) => {
-      if (state.incomingCall && !prevIncoming && !windowFocused.current) {
+      if (state.incomingCall && !prevIncoming && !hasWindowAttention()) {
         const dmChannelId = state.incomingCall.dmChannelId;
         showAlertNotification(
           'incoming_call',
