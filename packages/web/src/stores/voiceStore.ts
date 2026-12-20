@@ -309,12 +309,12 @@ export function selectIsLocalScreenSharePaused(state: VoiceState): boolean {
 
 /**
  * Resume the media paused by the AFK button (no-op when there is no active
- * room or nothing was paused). Called at every place the AFK state is exited.
+ * room or nothing was paused). Called when returning to the active room.
  *
  * The static import is safe despite the voiceStore ↔ voiceActions cycle:
  * `resumeAfkMedia` is a hoisted function declaration that only reads the
  * store at call time, and every call site here runs on user-initiated exits
- * (clicks, keybinds, disconnects) — long after both modules have evaluated.
+ * (clicks, keybinds) — long after both modules have evaluated.
  */
 function resumePausedAfkMedia(): void {
   try {
@@ -557,20 +557,11 @@ export const useVoiceStore = create<VoiceState>()(
         });
       },
 
-      setCurrentVoiceChannel: (channelId) => {
-        if (channelId) {
-          set((state) => ({ currentVoiceChannelId: channelId, activeDmCall: null }));
-          return;
-        }
-        // Leaving the channel ends AFK; resume any paused media.
-        const exitedAfk = get().afkPreviousAudio !== null;
-        set({
-          afkPreviousAudio: null,
-          currentVoiceChannelId: null,
-          activeDmCall: null,
-        });
-        if (exitedAfk) resumePausedAfkMedia();
-      },
+      setCurrentVoiceChannel: (channelId) => set((state) => ({
+        ...(!channelId && { ...state.afkPreviousAudio, afkPreviousAudio: null }),
+        currentVoiceChannelId: channelId,
+        activeDmCall: null,
+      })),
 
       setParticipants: (participants) => set({ participants }),
       setSpeakingParticipants: (ids) => {
@@ -765,11 +756,7 @@ export const useVoiceStore = create<VoiceState>()(
         voiceUserStates: new Map(),
       }),
 
-      resetSession: () => {
-        // Sign-out wipes AFK state too; resume is a no-op there (no room), but
-        // keeps the "every afkPreviousAudio clear site fires" invariant true.
-        const exitedAfk = get().afkPreviousAudio !== null;
-        set({
+      resetSession: () => set({
         // Connection state
         voiceUsers: new Map(),
         voiceChannelElapsedSeconds: new Map(),
@@ -805,9 +792,7 @@ export const useVoiceStore = create<VoiceState>()(
         permissionMutedUserIds: new Set(),
         // Mic permission gate
         micPermissionDenied: false,
-      });
-        if (exitedAfk) resumePausedAfkMedia();
-      },
+      }),
 
       clearVoiceUsersForOrigin: (origin: string) => {
         const { channelOriginMap } = useSpaceStore.getState();
@@ -828,7 +813,6 @@ export const useVoiceStore = create<VoiceState>()(
       leaveVoice: () => {
         const channelId = get().currentVoiceChannelId;
         const myId = channelId ? getMyUserIdForOrigin(getChannelOrigin(channelId)) : undefined;
-        const exitedAfk = get().afkPreviousAudio !== null;
 
         set((state) => {
           // Optimistic: immediately remove self from the channel's voice users
@@ -876,7 +860,6 @@ export const useVoiceStore = create<VoiceState>()(
             micPermissionDenied: false,
           };
         });
-        if (exitedAfk) resumePausedAfkMedia();
       },
 
       // Gesture-aware connect/disconnect refs — set by AppLayout, read by click handlers
@@ -891,9 +874,7 @@ export const useVoiceStore = create<VoiceState>()(
       // Force disconnect: clear local connection state but do NOT touch voiceUsers.
       // Used for involuntary disconnects (identity collision, server shutdown, etc.)
       // where the server is the authority on who's actually in voice.
-      handleForceDisconnect: () => {
-        const exitedAfk = get().afkPreviousAudio !== null;
-        set({
+      handleForceDisconnect: () => set({
           currentVoiceChannelId: null,
           ...get().afkPreviousAudio,
           afkPreviousAudio: null,
@@ -918,13 +899,9 @@ export const useVoiceStore = create<VoiceState>()(
           unwatchedCameras: new Set(),
           streamWatchers: new Map(),
           micPermissionDenied: false,
-        });
-        if (exitedAfk) resumePausedAfkMedia();
-      },
+      }),
 
-      reset: () => {
-        const exitedAfk = get().afkPreviousAudio !== null;
-        set({
+      reset: () => set({
         voiceUsers: new Map(),
         voiceChannelElapsedSeconds: new Map(),
         currentVoiceChannelId: null,
@@ -963,9 +940,7 @@ export const useVoiceStore = create<VoiceState>()(
         spaceDeafenedUserIds: new Set(),
         permissionMutedUserIds: new Set(),
         micPermissionDenied: false,
-      });
-        if (exitedAfk) resumePausedAfkMedia();
-      },
+      }),
     }),
     {
       name: 'backspace-voice-settings',

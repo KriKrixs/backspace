@@ -34,6 +34,24 @@ function enterAfk(): void {
 }
 
 describe('AFK-exit media resume', () => {
+  it.each([
+    ['clearing the channel', () => useVoiceStore.getState().setCurrentVoiceChannel(null)],
+    ['leaving voice', () => useVoiceStore.getState().leaveVoice()],
+    ['force disconnect', () => useVoiceStore.getState().handleForceDisconnect()],
+    ['resetting the session', () => useVoiceStore.getState().resetSession()],
+  ])('restores audio intent without resuming media when %s', (_label, disconnect) => {
+    useVoiceStore.getState().setMuted(true);
+    enterAfk();
+    disconnect();
+    expect(useVoiceStore.getState()).toMatchObject({
+      currentVoiceChannelId: null,
+      afkPreviousAudio: null,
+      isMuted: true,
+      isDeafened: false,
+    });
+    expect(resumeAfkMedia).not.toHaveBeenCalled();
+  });
+
   it('resumes paused media when setMuted(false) exits AFK', () => {
     enterAfk();
     expect(useVoiceStore.getState().afkPreviousAudio).not.toBeNull();
