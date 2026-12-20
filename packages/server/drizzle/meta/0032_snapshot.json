@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "3409bba4-c1ca-4ce8-84b9-96607297862f",
+  "id": "184fbaa9-6efa-4c75-a48b-118d79d7f2f5",
   "prevId": "0cf99238-d919-4d8d-b37a-0fed9aa5a205",
   "tables": {
     "attachments": {
@@ -2997,13 +2997,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "webhook": {
-          "name": "webhook",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "reply_to_id": {
           "name": "reply_to_id",
           "type": "text",
@@ -4848,100 +4841,6 @@
           "name": "voice_restrictions_space_id_user_id_restriction_type_pk"
         }
       },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "webhooks": {
-      "name": "webhooks",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "channel_id": {
-          "name": "channel_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "issuer_id": {
-          "name": "issuer_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "avatar_url": {
-          "name": "avatar_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "idx_webhooks_channel_id": {
-          "name": "idx_webhooks_channel_id",
-          "columns": [
-            "channel_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "webhooks_channel_id_channels_id_fk": {
-          "name": "webhooks_channel_id_channels_id_fk",
-          "tableFrom": "webhooks",
-          "tableTo": "channels",
-          "columnsFrom": [
-            "channel_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "webhooks_issuer_id_users_id_fk": {
-          "name": "webhooks_issuer_id_users_id_fk",
-          "tableFrom": "webhooks",
-          "tableTo": "users",
-          "columnsFrom": [
-            "issuer_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
     }
