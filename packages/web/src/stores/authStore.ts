@@ -1,4 +1,5 @@
 import { useChannelPokeStore } from './channelPokeStore';
+import { usePinStore } from './pinStore';
 import { useUnreadCountStore } from './unreadCountStore';
 import { useMemo } from 'react';
 import { create } from 'zustand';
@@ -15,6 +16,7 @@ import { useExploreStore } from './exploreStore';
 import { useDirectoryStore } from './directoryStore';
 import { useNotificationSettingsStore } from './notificationSettingsStore';
 import { useDmSidebarPinStore } from './dmSidebarPinStore';
+import { useSpaceVoiceRosterStore } from './spaceVoiceRosterStore';
 import { deleteAccountOnRemotes } from '../utils/federationOps';
 import { revokePushOnSignOut } from '../platform/webPush';
 import { homeHostOf, homeIdentityOf, isMine, ownRowAt, selfIdentityOf, type IdentityFields, type SelfIdentity } from '../utils/identity';
@@ -81,6 +83,7 @@ function resetUserStores() {
   useChatStore.getState().clearAllMessages();
   useSpaceStore.getState().reset();
   useChannelPokeStore.getState().reset();
+  usePinStore.getState().reset();
   useUnreadCountStore.getState().reset();
   useSocialStore.getState().reset();
   useVoiceStore.getState().resetSession();
@@ -90,6 +93,7 @@ function resetUserStores() {
   useDirectoryStore.getState().reset();
   useNotificationSettingsStore.getState().reset();
   useDmSidebarPinStore.getState().reset();
+  useSpaceVoiceRosterStore.getState().reset();
   useSettingsStore.getState().resetUpdateState();
 }
 

@@ -119,6 +119,28 @@ afterEach(() => {
   try { testRawDb.close(); } catch { /* noop */ }
 });
 
+it('keeps webhook avatar files while settings or historical messages reference them', async () => {
+  const { cleanupStorage } = await import('./storageJanitor.js');
+  const avatarUrl = '/api/uploads/123.png';
+  const file = writeFile('123.png');
+  testDb.insert(schema.users).values({ id: 'owner', username: 'owner', passwordHash: '', createdAt: 1 }).run();
+  testDb.insert(schema.spaces).values({ id: 'space', name: 'Space', ownerId: 'owner', createdAt: 1 }).run();
+  testDb.insert(schema.channels).values({ id: 'channel', spaceId: 'space', name: 'general', type: 'text', createdAt: 1 }).run();
+  testDb.insert(schema.webhooks).values({ id: 'hook', channelId: 'channel', issuerId: 'owner', name: 'Builds', avatarUrl, tokenSeed: '', createdAt: 1 }).run();
+  await cleanupStorage(false);
+  expect(fs.existsSync(file)).toBe(true);
+  testDb.insert(schema.messages).values({
+    id: 'message', channelId: 'channel', userId: null, content: 'Build', createdAt: 1,
+    webhook: { id: 'hook', name: 'Builds', avatarUrl, embeds: [] },
+  }).run();
+  testRawDb.exec("DELETE FROM webhooks WHERE id = 'hook'");
+  await cleanupStorage(false);
+  expect(fs.existsSync(file)).toBe(true);
+  testRawDb.exec("DELETE FROM messages WHERE id = 'message'");
+  await cleanupStorage(false);
+  expect(fs.existsSync(file)).toBe(false);
+});
+
 describe('cleanupStorage — dm_channels.icon protection', () => {
   it('preserves a receiver-side dm_channels.icon file (no attachment row)', async () => {
     // Receiver-instance scenario: a federated icon was downloaded directly to
@@ -131,7 +153,7 @@ describe('cleanupStorage — dm_channels.icon protection', () => {
     writeFile(filename);
     insertDmChannel({ id: 'dm-1', icon: filename });
 
-    const result = cleanupStorage(false);
+    const result = await cleanupStorage(false);
 
     expect(fs.existsSync(path.join(tmpUploadDir, filename))).toBe(true);
     expect(result.deletedFiles).toBe(0);
@@ -150,7 +172,7 @@ describe('cleanupStorage — dm_channels.icon protection', () => {
     insertDmChannel({ id: 'dm-2', icon: filename });
     insertAttachment({ id: 'att-1', filename });
 
-    const result = cleanupStorage(false);
+    const result = await cleanupStorage(false);
 
     // File must remain — referenced by dm_channels.icon (the bug fix)
     expect(fs.existsSync(path.join(tmpUploadDir, filename))).toBe(true);
@@ -170,7 +192,7 @@ describe('cleanupStorage — dm_channels.icon protection', () => {
     writeFile(filename);
     // No dm_channels.icon, no attachments row — pure orphan.
 
-    const result = cleanupStorage(false);
+    const result = await cleanupStorage(false);
 
     expect(fs.existsSync(path.join(tmpUploadDir, filename))).toBe(false);
     expect(result.deletedFiles).toBe(1);
@@ -186,7 +208,7 @@ describe('cleanupStorage — dm_channels.icon protection', () => {
     writeFile(filename);
     insertDmChannel({ id: 'dm-3', icon: filename, deletedAt: Date.now() - 60_000 });
 
-    const result = cleanupStorage(false);
+    const result = await cleanupStorage(false);
 
     expect(fs.existsSync(path.join(tmpUploadDir, filename))).toBe(false);
     expect(result.deletedFiles).toBe(1);
@@ -204,7 +226,7 @@ describe('cleanupStorage — dm_channels.icon protection', () => {
     const orphan = 'unrelated-orphan.png';
     writeFile(orphan);
 
-    const result = cleanupStorage(false);
+    const result = await cleanupStorage(false);
 
     expect(fs.existsSync(path.join(tmpUploadDir, orphan))).toBe(false);
     expect(result.deletedFiles).toBe(1);

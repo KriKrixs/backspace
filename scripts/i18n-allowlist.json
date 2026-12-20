@@ -19,6 +19,7 @@
   "{{value}} MB/s",
   "{{value}} kbps",
   "{{value}} Mbps",
+  "{{value}} dB",
   "kbps",
   "Alt",
   "Cmd",
@@ -45,6 +46,7 @@
   "Standard",
   "Gaming",
   "LIVE",
+  "AFK",
   "{{value}} fps",
   "https://instance.example.com",
   "Windows",
@@ -71,5 +73,7 @@
   "Emoji",
   "Spaces",
   "commit {{commit}} · ",
+  "Webhook",
+  "Webhooks",
   "Sticker"
 ]

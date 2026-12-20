@@ -118,6 +118,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   content_too_long: 'Message content must be {{max}} characters or less',
   reply_target_invalid: 'Invalid reply target',
   attachment_invalid: 'Invalid or already-used attachment',
+  attachment_processing: 'Wait for the attachment to finish processing before sending.',
   message_create_failed: 'Failed to create message',
   message_update_failed: 'Failed to update message',
   message_not_found: 'Message not found',
@@ -183,6 +184,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   sticker_name_invalid: 'Sticker names can be 1 to {{max}} characters on one line, with at least one visible character and no control characters.',
   // spaces
   space_owner_title_invalid: 'Owner titles can be 1 to {{max}} characters on one line, with at least one visible character and no control characters.',
+  space_owner_display_invalid: 'Owner display settings take true or false for each switch, and a #rrggbb colour or null for the colour.',
   member_nickname_invalid: 'Nicknames can be at most {{max}} characters on one line, with at least one visible character and no control characters.',
   space_name_required: 'Space name is required',
   space_name_length: 'Space name must be between {{min}} and {{max}} characters',
@@ -200,6 +202,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   member_not_found: 'Member not found',
   role_not_in_space: 'Role {{roleId}} does not belong to this space',
   everyone_role_not_assignable: '@everyone role is implicit and cannot be assigned',
+  everyone_role_not_mentionable: '@everyone is mentioned by keyword and cannot be marked mentionable',
+  everyone_role_not_hoistable: '@everyone holds every member and cannot be listed as a separate group',
   member_update_failed: 'Failed to update member',
   space_owner_cannot_leave: 'Space owner cannot leave. Transfer ownership or delete the space.',
   cannot_target_owner: 'The space owner cannot be removed or banned',
@@ -240,6 +244,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   message_edit_not_author: 'You can only edit your own messages',
   message_delete_forbidden: 'You cannot delete this message',
   poke_target_no_access: 'That member cannot see this channel',
+  message_not_pinnable: 'System messages cannot be pinned',
+  pin_limit_reached: 'This channel already has {{max}} pinned messages',
   paging_cursor_conflict: 'Use either before or after, not both',
   internal_error: 'Something went wrong on the server',
   // misc

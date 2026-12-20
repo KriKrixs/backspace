@@ -14,7 +14,8 @@
     "files_one": "📎 {{count}} arquivo",
     "files_many": "📎 {{count}} arquivos",
     "files_other": "📎 {{count}} arquivos",
-    "withSender": "{{name}}: {{text}}"
+    "withSender": "{{name}}: {{text}}",
+    "fromYou": "Você: {{text}}"
   },
   "system": {
     "spaceInviteNamed": "📨 Enviou convite para {{spaceName}}",
@@ -28,7 +29,8 @@
     "renamedTo": "{{actor}} renomeou o grupo para \"{{name}}\"",
     "nameCleared": "{{actor}} apagou o nome do grupo",
     "iconChanged": "{{actor}} atualizou o ícone do grupo",
-    "generic": "Mensagem do sistema"
+    "generic": "Mensagem do sistema",
+    "messagePinned": "{{actor}} fixou uma mensagem"
   },
   "deletedNotice": {
     "accountDeleted": "A conta deste usuário foi excluída"

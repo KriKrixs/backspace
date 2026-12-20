@@ -4,12 +4,14 @@
     "close": "Закрыть чат"
   },
   "badges": {
+    "afk": "AFK",
     "mutedNoPermission": "Микрофон отключён (нет права говорить)",
     "spaceMuted": "Микрофон отключён в пространстве",
     "mutedSpaceDeafened": "Микрофон отключён (звук отключён в пространстве)",
     "spaceDeafened": "Звук отключён в пространстве",
     "locallyMuted": "Звук отключён локально",
     "live": "В ЭФИРЕ",
+    "paused": "Пауза",
     "you": "(вы)"
   },
   "moderation": {
@@ -163,7 +165,18 @@
     "watch": "Смотреть трансляцию",
     "watchShort": "Смотреть",
     "mute": "Заглушить трансляцию",
-    "isStreaming": "{{name}} ведёт трансляцию"
+    "isStreaming": "{{name}} ведёт трансляцию",
+    "paused": "Демонстрация экрана приостановлена",
+    "watchersLabel_one": "Вашу трансляцию смотрит {{count}} человек",
+    "watchersLabel_few": "Вашу трансляцию смотрят {{count}} человека",
+    "watchersLabel_many": "Вашу трансляцию смотрят {{count}} человек",
+    "watchersLabel_other": "Вашу трансляцию смотрят {{count}} человека",
+    "watchersTitle": "Кто смотрит",
+    "watchersHeading_one": "Зрители — {{count}}",
+    "watchersHeading_few": "Зрители — {{count}}",
+    "watchersHeading_many": "Зрители — {{count}}",
+    "watchersHeading_other": "Зрители — {{count}}",
+    "watchersEmpty": "Пока никто не смотрит"
   },
   "streamDiagnostics": {
     "publisherNetwork": "Нестабильная сеть у транслирующего",
@@ -179,6 +192,10 @@
   },
   "channelDuration": "Канал активен {{duration}}",
   "controls": {
+    "goAfk": "Включить режим AFK",
+    "leaveAfk": "Выйти из режима AFK",
+    "cameraAfkDisabled": "Выйдите из AFK, чтобы включить камеру",
+    "screenAfkDisabled": "Выйдите из AFK, чтобы начать трансляцию экрана",
     "spaceMutedSelfMuted": "Микрофон отключён в пространстве и у вас",
     "unmuteShortcut": "Включить микрофон (M)",
     "muteShortcut": "Отключить микрофон (M)",
@@ -191,9 +208,12 @@
     "cameraOff": "Выключить камеру",
     "cameraOn": "Включить камеру",
     "stopSharing": "Завершить демонстрацию",
+    "pauseSharing": "Приостановить демонстрацию",
+    "resumeSharing": "Возобновить демонстрацию",
     "shareScreen": "Демонстрировать экран",
     "shareOptions": "Параметры демонстрации экрана",
     "toggleChat": "Показать или скрыть чат",
+    "toggleChatUnread": "Показать или скрыть чат (есть непрочитанные сообщения)",
     "exitFullscreen": "Выйти из полноэкранного режима (Esc)",
     "fullscreen": "Полноэкранный режим",
     "disconnect": "Отключиться",
@@ -214,6 +234,11 @@
     "retry": "Повторить"
   },
   "camera": {
+    "options": "Настройки камеры",
+    "pause": "Приостановить камеру",
+    "resume": "Возобновить камеру",
+    "paused": "Камера приостановлена",
+    "pauseChangeFailed": "Не удалось изменить состояние паузы камеры.",
     "auto": "Авто",
     "autoSystemDefault": "Авто (по умолчанию в системе)",
     "selected": "Выбранная камера",
@@ -248,6 +273,13 @@
     "muteMicrophone": "Отключить микрофон",
     "switchChannel": "Сменить канал",
     "join": "Подключиться"
+  },
+  "joinConfirm": {
+    "title": "Подключиться к {{channel}}?",
+    "description": "Вы подключитесь к этому голосовому каналу.",
+    "leaveCurrentChannel": "Вы покинете текущий голосовой канал и подключитесь к этому.",
+    "leaveCall": "Вы завершите текущий звонок и подключитесь к этому голосовому каналу.",
+    "confirm": "Подключиться"
   },
   "mobileCall": {
     "collapse": "Свернуть звонок",

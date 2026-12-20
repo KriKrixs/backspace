@@ -25,6 +25,11 @@
       "volume": {
         "label": "Volume de entrada"
       },
+      "gate": {
+        "label": "Ativação por voz",
+        "description": "Só envia sua voz quando ela está mais alta que o limiar. Arraste o marcador no medidor para ajustá-lo.",
+        "thresholdLabel": "Limiar de ativação por voz"
+      },
       "meter": {
         "hint": "O medidor de nível é ativado quando você entra em um canal de voz."
       }
@@ -100,6 +105,17 @@
       "showOnSwitch": {
         "label": "Mostrar janela flutuante durante chamadas",
         "description": "Enquanto você estiver em um canal de voz ou chamada e olhar para outra coisa, uma pequena janela mantém a chamada à vista."
+      }
+    },
+    "joinConfirm": {
+      "sectionTitle": "Canais de voz",
+      "enabled": {
+        "label": "Confirmar antes de entrar",
+        "description": "Um clique simples em um canal de voz pede confirmação antes de conectar. Um clique duplo entra na hora."
+      },
+      "clickDelay": {
+        "label": "Intervalo do clique duplo",
+        "description": "Quanto tempo um primeiro clique espera por um segundo antes de pedir confirmação. Aumente se seus cliques duplos abrirem a confirmação."
       }
     },
     "processing": {

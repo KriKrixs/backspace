@@ -8,6 +8,7 @@ export interface VoiceUserRowProps {
   avatarColor?: string;
   isMuted?: boolean;
   isDeafened?: boolean;
+  isAfk?: boolean;
   isCameraOn?: boolean;
   isUnwatchedCamera?: boolean;
   isScreenSharing?: boolean;
@@ -28,6 +29,7 @@ export function VoiceUserRow({
   avatarColor,
   isMuted,
   isDeafened,
+  isAfk,
   isCameraOn,
   isUnwatchedCamera,
   isScreenSharing,
@@ -66,6 +68,11 @@ export function VoiceUserRow({
       </span>
       {/* Status badges */}
       <div className="flex items-center gap-1 flex-shrink-0">
+        {isAfk && (
+          <span className="rounded bg-accent-amber/20 px-1 text-[9px] font-bold leading-[14px] text-accent-amber">
+            {t('voice:badges.afk')}
+          </span>
+        )}
         {connectionWarning && (
           <span
             className="w-4 h-4 rounded-full bg-status-idle/15 text-status-idle flex items-center justify-center"
@@ -120,7 +127,7 @@ export function VoiceUserRow({
           </svg>
         )}
         {/* Camera active */}
-        {isCameraOn && (
+        {isCameraOn && !isAfk && (
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="text-txt-tertiary">
             <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z" />
             {isUnwatchedCamera && (
@@ -129,7 +136,7 @@ export function VoiceUserRow({
           </svg>
         )}
         {/* Screen sharing LIVE badge */}
-        {isScreenSharing && (
+        {isScreenSharing && !isAfk && (
           <span className="bg-accent-rose text-white text-[9px] font-bold px-1 rounded leading-[14px]">{t('voice:badges.live')}</span>
         )}
         {/* Locally muted — volume X icon */}

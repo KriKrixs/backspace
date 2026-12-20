@@ -46,9 +46,38 @@ export interface ProfileMemberContext {
   userId: string;
 }
 
+/** What the desktop profile card offers beyond the profile itself. */
+export interface ProfileCardOptions {
+  /**
+   * Let the signed-in user change their status from the card. Only the user
+   * area at the bottom of the channel sidebar asks for it; the card shows it
+   * only when it depicts the signed-in user. The mobile profile screen has no
+   * picker (the status is changed in settings there).
+   */
+  statusPicker?: boolean;
+}
+
 interface MobileStackEntry {
   screen: string;
   params?: Record<string, string>;
+}
+
+export interface MobileNavigationState {
+  mobileScreen: 'spaces' | 'dms' | 'you';
+  mobileStack: MobileStackEntry[];
+}
+
+interface MobileNavigation {
+  open: (state: MobileNavigationState, to?: string) => void;
+  back: () => void;
+}
+
+let mobileNavigation: MobileNavigation | undefined;
+
+/** Connect store actions to the router while the mobile shell is mounted. */
+export function bindMobileNavigation(navigation: MobileNavigation) {
+  mobileNavigation = navigation;
+  return () => { mobileNavigation = undefined; };
 }
 
 export interface ToastAction {
@@ -63,7 +92,7 @@ interface Toast {
   action?: ToastAction;
 }
 
-interface UIState {
+interface UIState extends MobileNavigationState {
   sidebarOpen: boolean;
   memberListOpen: boolean;
   activeModal: ModalType;
@@ -82,6 +111,8 @@ interface UIState {
     anchor: AnchorRect | null;
     placement: Placement;
     member: ProfileMemberContext | null;
+    /** Offer the status picker on the card (`ProfileCardOptions`). */
+    statusPicker: boolean;
   };
   toasts: Toast[];
   toggleSidebar: () => void;
@@ -102,7 +133,7 @@ interface UIState {
    * Show `user`'s profile: `origin` is the instance that issued the row, which
    * every lookup and request the profile makes goes to or is keyed by.
    */
-  openUserProfile: (user: User, origin: string, anchor: AnchorRect, placement?: Placement, member?: ProfileMemberContext) => void;
+  openUserProfile: (user: User, origin: string, anchor: AnchorRect, placement?: Placement, member?: ProfileMemberContext, options?: ProfileCardOptions) => void;
   closeUserProfile: () => void;
   addToast: (message: string, type?: 'info' | 'warning' | 'success', duration?: number, action?: ToastAction) => void;
   removeToast: (id: string) => void;
@@ -119,9 +150,7 @@ interface UIState {
   setFloatingPanelHeight: (height: number) => void;
 
   // Mobile navigation
-  mobileScreen: 'spaces' | 'dms' | 'you';
-  mobileStack: MobileStackEntry[];
-  setMobileTab: (tab: 'spaces' | 'dms' | 'you') => void;
+  setMobileTab: (tab: MobileNavigationState['mobileScreen'], to?: string) => void;
   pushMobileScreen: (screen: string, params?: Record<string, string>) => void;
   popMobileScreen: () => void;
 
@@ -149,6 +178,7 @@ export const useUIStore = create<UIState>()(
         anchor: null,
         placement: 'right',
         member: null,
+        statusPicker: false,
       },
       toasts: [],
 
@@ -189,7 +219,7 @@ export const useUIStore = create<UIState>()(
         });
       },
 
-      openUserProfile: (user, origin, anchor, placement = 'right', member) => {
+      openUserProfile: (user, origin, anchor, placement = 'right', member, options) => {
         if (get().isMobile) {
           // On mobile, push a full-screen user profile instead of a positioned popout
           const params: Record<string, string> = { userId: user.id, origin };
@@ -197,16 +227,13 @@ export const useUIStore = create<UIState>()(
             params.spaceId = member.spaceId;
             params.memberUserId = member.userId;
           }
-          set((state) => ({
-            mobileStack: [...state.mobileStack, { screen: 'user-profile', params }],
-          }));
-          history.pushState({ mobileScreen: 'user-profile' }, '');
+          get().pushMobileScreen('user-profile', params);
         } else {
-          set({ userProfilePopout: { user, origin, anchor, placement, member: member ?? null } });
+          set({ userProfilePopout: { user, origin, anchor, placement, member: member ?? null, statusPicker: options?.statusPicker ?? false } });
         }
       },
       closeUserProfile: () => set({
-        userProfilePopout: { user: null, origin: '', anchor: null, placement: 'right', member: null }
+        userProfilePopout: { user: null, origin: '', anchor: null, placement: 'right', member: null, statusPicker: false }
       }),
 
       addToast: (message, type = 'info', duration = 5000, action) => {
@@ -242,22 +269,34 @@ export const useUIStore = create<UIState>()(
       mobileScreen: 'spaces',
       mobileStack: [],
 
-      setMobileTab: (tab) => set({ mobileScreen: tab, mobileStack: [] }),
+      setMobileTab: (tab, to) => {
+        const { mobileScreen, mobileStack } = get();
+        if (tab === mobileScreen && mobileStack.length === 0 && !to) return;
+        const next = { mobileScreen: tab, mobileStack: [] };
+        if (mobileNavigation) mobileNavigation.open(next, to);
+        else set(next);
+      },
 
       pushMobileScreen: (screen, params) => {
-        set((state) => ({
-          mobileStack: [...state.mobileStack, { screen, params }],
-        }));
-        // Sync with browser history so hardware back button works
-        history.pushState({ mobileScreen: screen }, '');
+        const { mobileScreen, mobileStack } = get();
+        const top = mobileStack.at(-1);
+        if (top?.screen === screen &&
+          Object.keys(top.params ?? {}).length === Object.keys(params ?? {}).length &&
+          Object.entries(params ?? {}).every(([key, value]) => top.params?.[key] === value)
+        ) return;
+        const next = { mobileScreen, mobileStack: [...mobileStack, { screen, params }] };
+        const to = screen === 'channel-chat' && params?.spaceId && params.channelId
+          ? `/channels/${params.spaceId === '@me' ? '@me' : encodeURIComponent(params.spaceId)}/${encodeURIComponent(params.channelId)}`
+          : undefined;
+        if (mobileNavigation) mobileNavigation.open(next, to);
+        else set(next);
       },
 
       popMobileScreen: () => {
         const state = get();
         if (state.mobileStack.length === 0) return;
-        set({ mobileStack: state.mobileStack.slice(0, -1) });
-        // Note: do NOT call history.back() here if triggered by popstate event.
-        // The MobileShell popstate handler manages this — see Task 5.
+        if (mobileNavigation) mobileNavigation.back();
+        else set({ mobileStack: state.mobileStack.slice(0, -1) });
       },
 
       federationApprovalCount: 0,

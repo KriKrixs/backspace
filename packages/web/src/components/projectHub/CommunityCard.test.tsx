@@ -446,16 +446,16 @@ describe('CommunityCard', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('switches to the Spaces tab before landing on mobile', () => {
+  it('opens the destination on the mobile Spaces tab', () => {
     useUIStore.setState({ isMobile: true });
     useSpaceStore.setState({ spaces: [taggedSpace('space-1', REMOTE)] });
     render(<CommunityCard target={remoteTarget} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Open' }));
 
-    expect(setMobileTab).toHaveBeenCalledWith('spaces');
+    expect(setMobileTab).toHaveBeenCalledWith('spaces', '/channels/space-1');
     expect(setCurrentSpace.mock.invocationCallOrder[0]).toBeLessThan(setMobileTab.mock.invocationCallOrder[0]);
-    expect(setMobileTab.mock.invocationCallOrder[0]).toBeLessThan(mockNavigate.mock.invocationCallOrder[0]);
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it('joins a public home space through useSpaceJoin and lands in it', async () => {

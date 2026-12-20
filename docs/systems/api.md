@@ -1,6 +1,6 @@
 # REST API Reference
 
-Base: `/api`. Auth via `Authorization: Bearer <jwt>`. All responses JSON.
+Base: `/api`. Auth via `Authorization: Bearer <jwt>`. Responses are JSON unless specified otherwise.
 Source files: `packages/server/src/routes/*.ts`
 
 ---
@@ -24,6 +24,10 @@ creates and 1000 PATCHes per minute per user), which run inside the tus handler
 after auth, and the sticker upload limit in `routes/stickers.ts` (30 per minute
 per account, also counted after auth).
 
+`PATCH /api/files/:uploadId` has its own HTTP limit of 1000 requests per minute
+per client address. The authenticated per-user check still applies. Upload
+chunks leave the general API budget available for other requests.
+
 Fastify derives the client address by walking from the socket peer toward the
 client. Each trusted hop must match `TRUSTED_PROXY_ADDRESSES` and be within
 `TRUSTED_PROXY_HOPS` (default 1). The first untrusted address is the rate-limit
@@ -39,7 +43,7 @@ in the app: give such a deployment its own address, or raise the limit.
 
 Routes may tighten the limit for themselves with `config.rateLimit`; those
 overrides sit with their routes (`routes/auth.ts`, `routes/directory.ts`,
-`routes/explore.ts`, `routes/messages.ts`, `routes/dm.ts`, `routes/gif.ts`,
+`routes/explore.ts`, `routes/messages.ts`, `routes/webhooks.ts`, `routes/dm.ts`, `routes/gif.ts`,
 `routes/users.ts`, `routes/social.ts`), and they are keyed the same way, per
 address, for the same reason. The WebSocket `dm_message_create` event applies
 the DM create route's limit to the socket's address in a counter of its own
@@ -119,7 +123,7 @@ GET    /users/:id/mutuals     ?homeUserId=               → { mutualFriends[], 
 GET    /spaces                                                                 → { spaces[] }
 POST   /spaces                { name, icon?, description? }                    → { space }
 GET    /spaces/:id                                                             → { space, channels[], members[], roles[] }
-PATCH  /spaces/:id            { name?, icon?, banner?, description?, visibility?, avatarColor?, directoryListed?, ownerTitle? } → { space }   [MANAGE_SPACE; ownerTitle: owner]
+PATCH  /spaces/:id            { name?, icon?, banner?, description?, visibility?, avatarColor?, directoryListed?, ownerTitle?, ownerDisplay? } → { space }   [MANAGE_SPACE; ownerTitle, ownerDisplay: owner]
 DELETE /spaces/:id                                                             → { success }  [owner]
 POST   /spaces/:id/invite                                                      → { inviteCode }  [CREATE_INVITE]
 POST   /spaces/:id/join       { inviteCode }                                   → { space }
@@ -130,6 +134,8 @@ PATCH  /spaces/:id/transfer-ownership  { newOwnerId }                          �
 `POST /spaces/:id/invite` answers every visibility, `request` included (up to 1.9.0 it refused a request space with `403 space_uses_join_requests`). The two join routes never admit anyone to a `request` space: after the code matches they answer `403 user_banned`, `409 already_member`, then, for a request space, `409 join_request_pending` when the caller's request is waiting and otherwise `403 join_request_required` with `details: { spaceId }`, the id for `POST /spaces/:id/request-join`. They read the space's visibility on each call, so a code follows the space when its visibility changes. `InvitePreview` carries `visibility` (absent from an instance up to 1.9.0). See [spaces.md](spaces.md), "Join by Invite Code".
 `directoryListed` must be a boolean (`400 field_not_boolean`), is refused with `400 directory_private_space` when the resulting visibility is `private`, and is cleared in the same write when a listed space is switched to `private`. `Space.directoryListed` is carried on every space response and in the WebSocket ready payload. A change to the flag, to a served field (`name`, `description`, `icon`, `banner`, `avatarColor`, `visibility`) of a listed space, or a `DELETE` of a listed space marks the directory dirty so the pinger tells the hub. See [directory.md](directory.md).
 `ownerTitle` (a string, or `null` to reset) is accepted from the space's owner only: anyone else who sends it gets `403 space_owner_only` and nothing in the body is written, whatever role they hold. The owner is compared by the caller's row on this instance (`request.userId === spaces.owner_id`), so a federated owner sets it through their replicated row here. The value goes through `normalizeOwnerTitle` (`packages/shared/src/constants.ts`): `null` resets; a string is trimmed and refused with `400 space_owner_title_invalid` (`details: { max }`) when it trims to nothing, is longer than `MAX_OWNER_TITLE_LENGTH` (32 UTF-16 code units), holds a control character, a line or paragraph separator or a bidirectional control, or has no visible character. A blank string does not reset, unlike a nickname. `Space.ownerTitle` is carried on every space response and in the ready payload, `null` when unset. `PATCH /spaces/:id/transfer-ownership` clears it. Instances up to 1.10.0 omit the field and ignore it in a PATCH (`200`, nothing written).
+
+`ownerDisplay` (`OwnerDisplay` in `packages/shared/src/types.ts`, spaces.md "Owner display") follows the same owner-only rule as `ownerTitle`, in the same request or alone. It is an object with any of `hoisted`, `colorOverridesRoles`, `crown`, `mentionable` (booleans) and `color` (`#rrggbb`, stored lowercase, or `null` for the default); fields left out keep their value. An empty object, an unknown field, a non-boolean switch or another colour form answers `400 space_owner_display_invalid` and nothing is written (`normalizeOwnerDisplayPatch` in `constants.ts`). `Space.ownerDisplay` is carried on every space response, `space_updated` and the ready payload; `PATCH /spaces/:id/transfer-ownership` resets it to `DEFAULT_OWNER_DISPLAY`. Instances before the setting omit it and ignore it in a PATCH.
 
 ### Members
 ```
@@ -148,13 +154,13 @@ DELETE /spaces/:id/bans/:uid                             → { success }  [BAN_M
 
 ### Roles
 ```
-POST   /spaces/:id/roles              { name, color?, permissions? }              → { role }  [MANAGE_ROLES]
-PATCH  /spaces/:id/roles/:rid         { name?, color?, position?, above?, below?, permissions?, permissionsVersion? }  → { role }  [MANAGE_ROLES]
+POST   /spaces/:id/roles              { name, color?, permissions?, mentionable?, hoisted? }              → { role }  [MANAGE_ROLES]
+PATCH  /spaces/:id/roles/:rid         { name?, color?, position?, above?, below?, permissions?, permissionsVersion?, mentionable?, hoisted? }  → { role }  [MANAGE_ROLES]
 DELETE /spaces/:id/roles/:rid                                                     → { success }  [MANAGE_ROLES]
 POST   /spaces/:id/members/:uid/roles { roleId }                                 → { success }  [MANAGE_ROLES]
 DELETE /spaces/:id/members/:uid/roles/:rid                                        → { success }  [MANAGE_ROLES]
 ```
-Kick, ban, the member role routes and the role routes also enforce the role hierarchy, answering `403 role_hierarchy` (permissions.md, "Role hierarchy"). `POST` and `PATCH /roles` also apply the held-bits rule (permissions.md, "Held-bits rule"): switching on a bit the actor does not hold answers `403 cannot_grant_unowned_permissions`, switching one off `403 cannot_change_unowned_permissions`; `DELETE /roles/:rid` of a role carrying a bit the actor does not hold answers `403 cannot_change_unowned_permissions`, and giving a member such a role (`PATCH /members/:uid`, `POST /members/:uid/roles`) `403 cannot_grant_unowned_permissions`; a `permissions` value that is not a canonical non-negative decimal string answers `400 permissions_invalid` (permissions.md, "Stored form"). `PATCH /roles/:rid` with `permissions` also takes `permissionsVersion`, the `rolePermissionsVersion` of the permissions the editor loaded: when the role's stored permissions have another version by then, the whole request answers `409 role_permissions_conflict` and nothing changes; a `permissionsVersion` that is not a non-empty string answers `400 validation_failed`. Without it (clients from before the check, 1.9.x and older) the write is not compared, and without `permissions` it is ignored (permissions.md, "Concurrent edits"). Editing a role below the actor is allowed whoever holds it, members ranked above the actor included (permissions.md, "Lower roles held by senior members"). `PATCH /members/:uid` takes `roleIds`, the member's whole role set: a list of distinct role id strings, else `400 role_ids_invalid`. Every write in this section is followed by `space_access_changed` to the space's connected members (websocket.md). `PATCH /roles/:rid` answers `404 role_not_in_space` for a role of another space. `PATCH /roles/:rid { position }` moves the role to that position (1 = just above @everyone) and renumbers the others; `{ above: roleId }` or `{ below: roleId }` instead moves it directly next to that role of the space and the request's `position` is then ignored (permissions.md, "Setting the order"): naming both, the role itself, @everyone with `below`, or a non-string answers `400 validation_failed`, a role of another space `400 role_not_in_space`. A new role is created at 1. The single-role routes refuse a role of another space with `400 role_not_in_space`.
+Kick, ban, the member role routes and the role routes also enforce the role hierarchy, answering `403 role_hierarchy` (permissions.md, "Role hierarchy"). `POST` and `PATCH /roles` also apply the held-bits rule (permissions.md, "Held-bits rule"): switching on a bit the actor does not hold answers `403 cannot_grant_unowned_permissions`, switching one off `403 cannot_change_unowned_permissions`; `DELETE /roles/:rid` of a role carrying a bit the actor does not hold answers `403 cannot_change_unowned_permissions`, and giving a member such a role (`PATCH /members/:uid`, `POST /members/:uid/roles`) `403 cannot_grant_unowned_permissions`; a `permissions` value that is not a canonical non-negative decimal string answers `400 permissions_invalid` (permissions.md, "Stored form"). `PATCH /roles/:rid` with `permissions` also takes `permissionsVersion`, the `rolePermissionsVersion` of the permissions the editor loaded: when the role's stored permissions have another version by then, the whole request answers `409 role_permissions_conflict` and nothing changes; a `permissionsVersion` that is not a non-empty string answers `400 validation_failed`. Without it (clients from before the check, 1.9.x and older) the write is not compared, and without `permissions` it is ignored (permissions.md, "Concurrent edits"). Editing a role below the actor is allowed whoever holds it, members ranked above the actor included (permissions.md, "Lower roles held by senior members"). `PATCH /members/:uid` takes `roleIds`, the member's whole role set: a list of distinct role id strings, else `400 role_ids_invalid`. Every write in this section is followed by `space_access_changed` to the space's connected members (websocket.md). `PATCH /roles/:rid` answers `404 role_not_in_space` for a role of another space. `PATCH /roles/:rid { position }` moves the role to that position (1 = just above @everyone) and renumbers the others; `{ above: roleId }` or `{ below: roleId }` instead moves it directly next to that role of the space and the request's `position` is then ignored (permissions.md, "Setting the order"): naming both, the role itself, @everyone with `below`, or a non-string answers `400 validation_failed`, a role of another space `400 role_not_in_space`. A new role is created at 1. The single-role routes refuse a role of another space with `400 role_not_in_space`. `mentionable` (boolean, else `400 field_not_boolean` with `details.field`) lets any member mention the role (permissions.md, "Mass mentions"); `true` on @everyone answers `400 everyone_role_not_mentionable`. `Role.mentionable` is served to every viewer, managers or not, since the composer's picker needs it. `hoisted` (boolean, else `400 field_not_boolean`) lists the role's holders in their own member list group (spaces.md, "Role groups"); a new role starts at `false` unless the request says `true`; `true` on @everyone answers `400 everyone_role_not_hoistable`. `Role.hoisted` is on every role, member rows included, since the member list groups by it. The member role routes and `PATCH /members/:uid` take the owner as a target for roles (any `MANAGE_ROLES` holder, roles below their rank) and the owner as their own target; anyone else changing their own roles answers `400 cannot_change_own_roles` (permissions.md, "The owner's roles").
 
 A role in any answer carries `permissions` only for a viewer who holds `MANAGE_ROLES` in the space: `GET /spaces/:id` lists every role with its display fields for every member and with its bits for managers, member rows (`GET /spaces/:id/members`, `PATCH /members/:uid`, `members[]` of the detail) list roles with display fields only, and the `POST`/`PATCH /roles` answers are shaped for what the actor holds after the change (permissions.md, "Who receives role and override data").
 
@@ -191,6 +197,61 @@ PUT    /categories/:id/overrides     { targetType, targetId, allow, deny, versio
 DELETE /categories/:id/overrides/:tt/:tid  ?version=        → { success }  [MANAGE_ROLES]
 ```
 
+## Incoming webhooks (`routes/webhooks.ts`)
+
+In a text channel, open **Channel Settings → Webhooks → Create webhook**.
+Use **Copy Discord URL** or **Copy Slack URL** on a webhook row at any time. Both contain the same
+secret. Keep them out of source control and redact `/api/webhooks/*` in
+reverse proxy access logs. **Reset URLs** replaces both links at once.
+Deleting the webhook stops delivery and keeps its existing messages.
+
+Use the base URL for [Discord webhook JSON](https://docs.discord.com/developers/resources/webhook#execute-webhook).
+Append `/slack` for [Slack incoming webhook payloads](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/).
+Set `WEBHOOK_URL` to the copied **Discord URL** for both examples.
+
+```sh
+curl -H 'Content-Type: application/json' --data '{"content":"Build passed","embeds":[{"title":"Tests","description":"All checks passed","color":3066993}]}' "$WEBHOOK_URL"
+curl -H 'Content-Type: application/json' --data '{"text":"Build passed","attachments":[{"color":"good","text":"All checks passed"}]}' "$WEBHOOK_URL/slack"
+```
+
+| POST path | Accepted input | Success |
+|---|---|---|
+| `/webhooks/:id/:token` | `content`, `username`, `avatar_url`, `embeds`, `allowed_mentions` | 204 by default. Add `?wait=true` to get a Discord-shaped message with its ID. |
+| `/webhooks/:id/:token/slack` | `text`, `username`, `icon_url`, text from `blocks` and legacy `attachments`. Also accepts form-encoded `payload=<JSON>`. | 200 with plain text `ok`, or 204 with `?wait=false`. |
+
+The token alone authorizes delivery to the configured channel. A payload cannot
+redirect it. The issuer must still be active and have all three permissions
+listed below. Invalid or revoked tokens return 404. Each POST route permits
+five requests per five seconds per client address, with a 128 KiB body limit.
+
+Provide text (up to 4,000 characters), a card, or both. Up to ten cards can
+share 6,000 characters of text. Discord cards support title, URL, description,
+integer color, author name, footer text, fields, image and thumbnail. Use HTTPS
+URLs for links on cards, images and avatars. Slack attachment fields use
+`title`, `value` and `short`. Slack colors can be hex or `good`, `warning` and
+`danger`. File uploads, interactive components, polls and thread routing are
+unsupported. URLs in content receive asynchronous link previews alongside any
+supplied cards. Mass mentions (`@everyone`, `@here`, and role mentions) are
+refused even if the issuer has `MENTION_EVERYONE`; `allowed_mentions.parse`
+cannot override this restriction. Use `"allowed_mentions":{"parse":[]}`
+to make Discord mentions inert, including individual mentions.
+
+### Management
+
+Management uses the usual bearer JWT on the space's host. Every operation
+requires `VIEW_CHANNEL` and `MANAGE_WEBHOOKS` in the channel. Creating, copying and rotating URLs additionally require `SEND_MESSAGES`.
+Creating or rotating makes the caller the issuer.
+A channel can have 15 webhooks. Names are 1–80 visible, single-line characters.
+
+| Method and path | Body | Response |
+|---|---|---|
+| `GET /channels/:channelId/webhooks` | | Array of `{ id, channelId, name, avatarUrl, createdAt }` |
+| `POST /channels/:channelId/webhooks` | `{ name, avatarUrl? }` | 201 with metadata and `token` |
+| `PATCH /channels/:channelId/webhooks/:id` | `{ name?, avatarUrl? }` (null clears avatar) | Updated metadata |
+| `POST /channels/:channelId/webhooks/:id/token` | | Current copyable `{ token }` |
+| `POST /channels/:channelId/webhooks/:id/rotate` | | Metadata and replacement `token` |
+| `DELETE /channels/:channelId/webhooks/:id` | | `{ success: true }` |
+
 ## Messages (`routes/messages.ts`) — auth required
 ```
 GET    /channels/:id/messages  ?before=|after=&limit=50 (1-100) → MessageWithUser[]  [VIEW_CHANNEL+READ_MESSAGE_HISTORY]
@@ -202,7 +263,7 @@ DELETE /messages/:id                                      → { success }  [auth
 
 Content with `@everyone`, `@here` or a role token (`<@&roleId>`) outside code needs MENTION_EVERYONE on the channel: without it POST answers `403 missing_permission` (`details.permission` = `MENTION_EVERYONE`) and nothing is stored. PATCH refuses the same way only when the edit adds a mass mention the stored message did not have. Every channel message the server returns or broadcasts carries `mentionEveryone: boolean` and `mentionRoleIds: string[]`, read from its content; a system message carries `false` and `[]` whatever its content holds. See permissions.md, "Mass mentions".
 
-Every channel message also carries `type`: `user`, or `system` for a row the instance wrote (a poke; websocket.md, "Channel pokes"). History and messages-around return system rows in place; a 1.10.0 or older server sends no `type` and has no channel system rows. A system row is never created over REST. PATCH on one answers `403 system_message_immutable`, its author included, before the author check. A POST whose `replyToId` names a system row is `400 reply_target_invalid`. Channel search (below) leaves system rows out of its results and its count.
+Every channel message also carries `type`: `user`, or `system` for a row the instance wrote (a poke, websocket.md "Channel pokes", or a pin, "Pinned messages" below). History and messages-around return system rows in place; a 1.10.0 or older server sends no `type` and has no channel system rows. A system row is never created over REST. PATCH on one answers `403 system_message_immutable`, its author included, before the author check. A POST whose `replyToId` names a system row is `400 reply_target_invalid`. Channel search (below) leaves system rows out of its results and its count.
 
 ### Message history paging
 
@@ -220,6 +281,26 @@ Every channel message also carries `type`: `user`, or `system` for a row the ins
 - **Next forward cursor:** the greatest id in the page, not the last element. A relayed DM message keeps its sender's `createdAt` but gets a local id on arrival, so it can sort earlier in the page than its id says. Cutting at the greatest id never skips or repeats a row.
 - **End of history:** a forward page shorter than `limit` reached the newest message at the time of the request; an empty forward page means nothing is newer than the cursor.
 - **Signal:** a response that honoured `after` carries `X-Backspace-Paging: after` (`MESSAGE_PAGING_HEADER` / `MESSAGE_PAGING_AFTER` in `@backspace/shared`), the empty page included. Backward, newest and error responses never carry it. A server that predates forward paging ignores `after` and answers with the newest page and no header, so a client that sent `after` and finds no header must treat the body as the newest page, not as the page after its cursor. The header is in the CORS `exposedHeaders`, so a browser on another instance can read it (web-security.md, section 6).
+
+## Pinned messages (`routes/pins.ts`) — auth required
+```
+GET    /channels/:id/pins                   → MessageWithUser[]                      [VIEW_CHANNEL+READ_MESSAGE_HISTORY]
+PUT    /channels/:id/pins/:messageId         → { messageId, pinnedAt, lastPinAt }     [VIEW_CHANNEL, PIN_MESSAGES]
+DELETE /channels/:id/pins/:messageId         → { messageId, pinnedAt: null, lastPinAt } [VIEW_CHANNEL, PIN_MESSAGES]
+POST   /channels/:id/pins/ack                → { seenAt }                             [VIEW_CHANNEL]
+GET    /dm/:id/pins                          → DmMessageWithUser[]                    [member]
+PUT    /dm/:id/pins/:messageId               → { messageId, pinnedAt, lastPinAt }     [member; not a 1-on-1 whose partner was deleted]
+DELETE /dm/:id/pins/:messageId               → { messageId, pinnedAt: null, lastPinAt } [member; not a 1-on-1 whose partner was deleted]
+POST   /dm/:id/pins/ack                      → { seenAt }                             [member]
+```
+A message is pinned in the channel or DM it belongs to, like on Discord. Every message the server returns or broadcasts carries `pinnedAt` (epoch ms, null when not pinned; absent from servers before pins).
+
+- **Lists** answer the pinned messages, newest pin first (`pinnedAt`, then id), hydrated like history, at most `MAX_PINS_PER_CHANNEL`.
+- **Pin and unpin** answer the message's pin after the request and `lastPinAt`, the channel's newest pin after it (null when none is left). Pinning a pinned message, or unpinning one that is not pinned, changes nothing and answers the same way, so a retry is harmless. A space channel the caller cannot see answers `404 channel_not_found`; without PIN_MESSAGES `403 missing_permission` (`details.permission` = `PIN_MESSAGES`); a message that is not in that channel or DM `404 message_not_found`; a system message `400 message_not_pinnable`; a pin past `MAX_PINS_PER_CHANNEL` (250) `400 pin_limit_reached` (`details.max`). In a DM: `403 not_dm_member`, `403 recipient_deleted`. Each of the four write routes allows 10 requests per 10 seconds per client address.
+- **A pin writes a system message** in the channel or DM (`{ event: 'message_pinned', messageId }`, `channelSystemEvents.ts` / `dmSystemEvents.ts`), whose author is the pinner. An unpin writes none, and the system message stays when the message is unpinned or deleted. Deleting a message removes its pin with it.
+- **Who pins has seen the pin:** the route records the pinner's pin read state at the pin time (`pins_ack` to their sessions).
+- **Ack** records that the caller opened the pinned messages, at the later of now and `lastPinAt`, and answers the stored time; it only moves forward. See websocket.md, "Pinned messages", for the dot and the events.
+- **Federation.** A space channel's pins live on the instance hosting the space and are never relayed. A DM pin or unpin is relayed to every other instance hosting a member as `pin_add` / `pin_remove` (federation.md, "Pin Relay"); the pin limit is checked only where the member acts.
 
 ## DMs (`routes/dm.ts`) — auth required
 ```
@@ -330,12 +411,16 @@ GET    /directory                        (auth)  ?q=&limit=&offset= → Director
 | PATCH | `/api/files/:uploadId` | JWT (ownership) | Append bytes at offset. |
 | DELETE | `/api/files/:uploadId` | JWT (ownership) | Abort. |
 
-The final PATCH that completes an upload returns the `Attachment` JSON in its response body. See `docs/systems/uploads.md` for the full pipeline (PRE_CREATE / PRE_PATCH / POST_FINISH hooks, storage layout, janitor).
+Intermediate multipart PATCH responses can include `Upload-Storage-Bytes`, the total bytes in parts acknowledged by storage for this attempt. This response header is exposed across origins. The count can reset on retry and cannot be used for resuming. Only `Upload-Offset` determines where to resume the browser upload.
+
+The final PATCH returns an `UploadReceipt`, the usual `Attachment` JSON with an optional `processing` object for queued files. Its `loaded` and `total` count original file bytes, and `retrying` indicates a background retry delay. Wait for confirmation even if the counts match.
+
+`GET /api/files/status?ids=ID,ID` requires a JWT. Pass up to 50 comma-separated attachment IDs. The server returns an uncached array of `{ id, processing }` for the caller's own attachments and omits missing and foreign IDs. A null `processing` confirms publication of the original and any preview. Channel and DM message creation reject pending attachments with `400 attachment_processing`. See [uploads.md](uploads.md).
 
 ### File Serving
-```
-GET  /uploads/:filename  (public, supports Range) → file stream
-```
+
+GET or HEAD `/uploads/:filename` is public. GET streams the file and HEAD returns metadata only. Both support one byte range and return 416 for invalid or unsatisfiable ranges.
+
 Served `Cache-Control: public, max-age=31536000, immutable`: a stored file's name is the snowflake it was given at upload and its bytes are never rewritten, so the name identifies one immutable file for good. The sandboxing headers on the same response (`default-src 'none'` CSP, `nosniff`, `X-Frame-Options: DENY`, `Content-Disposition: attachment` for SVG and non-media) are in [uploads.md](uploads.md) and [web-security.md](web-security.md).
 
 ## Personal stickers (`routes/stickers.ts`)

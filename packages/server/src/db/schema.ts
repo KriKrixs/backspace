@@ -1,4 +1,5 @@
-import { sqliteTable, text, integer, primaryKey, foreignKey, real, unique, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, primaryKey, foreignKey, real, unique, index, uniqueIndex, check } from 'drizzle-orm/sqlite-core';
+import type { WebhookSnapshot } from '@backspace/shared';
 import { sql } from 'drizzle-orm';
 
 export const users = sqliteTable('users', {
@@ -72,6 +73,13 @@ export const spaces = sqliteTable('spaces', {
   avatarColor: text('avatar_color'),
   ownerId: text('owner_id').notNull().references(() => users.id),
   ownerTitle: text('owner_title'),
+  // Owner display (OwnerDisplay in shared/src/types.ts), set by the owner
+  // alone and reset to these defaults on an ownership transfer.
+  ownerHoisted: integer('owner_hoisted').notNull().default(1),
+  ownerColor: text('owner_color'),
+  ownerColorOverride: integer('owner_color_override').notNull().default(0),
+  ownerCrown: integer('owner_crown').notNull().default(0),
+  ownerMentionable: integer('owner_mentionable').notNull().default(0),
   inviteCode: text('invite_code').unique(),
   visibility: text('visibility').default('private'),
   directoryListed: integer('directory_listed').notNull().default(0),
@@ -112,16 +120,33 @@ export const channels = sqliteTable('channels', {
   spaceIdx: index('idx_channels_space_id').on(table.spaceId),
 }));
 
+export const webhooks = sqliteTable('webhooks', {
+  id: text('id').primaryKey(),
+  channelId: text('channel_id').notNull().references(() => channels.id, { onDelete: 'cascade' }),
+  issuerId: text('issuer_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  avatarUrl: text('avatar_url'),
+  tokenSeed: text('token_seed').notNull(),
+  createdAt: integer('created_at').notNull(),
+}, (table) => ({
+  channelIdx: index('idx_webhooks_channel_id').on(table.channelId),
+}));
+
 export const messages = sqliteTable('messages', {
   id: text('id').primaryKey(),
   channelId: text('channel_id').notNull().references(() => channels.id, { onDelete: 'cascade' }),
-  userId: text('user_id').notNull().references(() => users.id),
+  userId: text('user_id').references(() => users.id),
+  webhook: text('webhook', { mode: 'json' }).$type<WebhookSnapshot>(),
   replyToId: text('reply_to_id'),
   content: text('content'),
   type: text('type', { enum: ['user', 'system'] }).notNull().default('user'),
   editedAt: integer('edited_at'),
   createdAt: integer('created_at').notNull(),
+  // When the message was pinned in its channel; NULL when it is not pinned.
+  // Migration 0034_pinned_messages.
+  pinnedAt: integer('pinned_at'),
 }, (table) => ({
+  authorCheck: check('messages_author_check', sql`(${table.userId} IS NOT NULL AND ${table.webhook} IS NULL) OR (${table.userId} IS NULL AND ${table.webhook} IS NOT NULL AND ${table.type} = 'user')`),
   replyToFk: foreignKey({
     columns: [table.replyToId],
     foreignColumns: [table.id],
@@ -135,6 +160,8 @@ export const messages = sqliteTable('messages', {
   // qualified column in an index expression, and the query must spell it
   // `CAST(... AS INTEGER)` in this case for the planner to match it.
   unreadIdx: index('idx_messages_channel_unread').on(table.channelId, sql`CAST(id AS INTEGER)`, table.userId, table.type),
+  // A channel's pins, newest first, and its newest pin time, from the index.
+  pinnedIdx: index('idx_messages_channel_pinned').on(table.channelId, table.pinnedAt).where(sql`pinned_at IS NOT NULL`),
 }));
 
 export const attachments = sqliteTable('attachments', {
@@ -226,6 +253,12 @@ export const dmMessages = sqliteTable('dm_messages', {
   sourceMessageId: text('source_message_id'),
   encryptionVersion: integer('encryption_version').default(0),
   createdAt: integer('created_at').notNull(),
+  // When the message was pinned in its conversation; NULL when it is not.
+  pinnedAt: integer('pinned_at'),
+  // When the pin state last changed (pin or unpin), here or on the instance
+  // that relayed it: relayed pin events apply last-writer-wins on it
+  // (federation.md, "Pin Relay"). 0 = never pinned.
+  pinChangedAt: integer('pin_changed_at').notNull().default(0),
 }, (table) => ({
   replyToFk: foreignKey({
     columns: [table.replyToId],
@@ -238,6 +271,7 @@ export const dmMessages = sqliteTable('dm_messages', {
   sourceUniqueIdx: uniqueIndex('idx_dm_messages_source_unique')
     .on(table.sourceInstance, table.sourceMessageId)
     .where(sql`source_instance IS NOT NULL`),
+  pinnedIdx: index('idx_dm_messages_channel_pinned').on(table.dmChannelId, table.pinnedAt).where(sql`pinned_at IS NOT NULL`),
 }));
 
 export const friends = sqliteTable('friends', {
@@ -294,6 +328,12 @@ export const roles = sqliteTable('roles', {
   color: text('color').default('#b9bbbe'),
   position: integer('position').default(0),
   permissions: text('permissions'), // JSON string of permission keys
+  // Any member may mention the role; otherwise only MENTION_EVERYONE holders.
+  mentionable: integer('mentionable').notNull().default(0),
+  // Its holders get their own group in the member list. The column default
+  // keeps the roles that existed before the setting shown; a role created
+  // through the API starts hidden (POST /api/spaces/:id/roles writes 0).
+  hoisted: integer('hoisted').notNull().default(1),
   createdAt: integer('created_at').notNull(),
 }, (table) => ({
   spaceIdx: index('idx_roles_space_id').on(table.spaceId),
@@ -328,6 +368,20 @@ export const categoryOverrides = sqliteTable('category_overrides', {
 }, (table) => ({
   pk: primaryKey({ columns: [table.categoryId, table.targetType, table.targetId] }),
   categoryIdx: index('idx_category_overrides_category_id').on(table.categoryId),
+}));
+
+/**
+ * When a user last opened the pinned messages of a space channel or DM
+ * (`channel_id` is either id, as in read_states). Keyed by the user's row on
+ * this instance. The pin button's dot compares it with the channel's newest
+ * pin (websocket.md, "Pinned messages"). Migration 0034_pinned_messages.
+ */
+export const pinReadStates = sqliteTable('pin_read_states', {
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  channelId: text('channel_id').notNull(),
+  seenAt: integer('seen_at').notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.userId, table.channelId] }),
 }));
 
 export const readStates = sqliteTable('read_states', {

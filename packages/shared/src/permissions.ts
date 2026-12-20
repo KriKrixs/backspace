@@ -16,10 +16,17 @@ export const PermissionBits = {
   ATTACH_FILES:         1n << 12n,
   READ_MESSAGE_HISTORY: 1n << 13n,
   ADD_REACTIONS:        1n << 14n,
-  // Lets `@everyone`, `@here` and role mentions be sent. Without it the server
-  // rejects such a message (see shared/src/mentions.ts). Deliberately not in
+  // Lets `@everyone`, `@here` and mentions of any role be sent. Without it the
+  // server rejects such a message, except for a role (or the owner group)
+  // marked mentionable (see `requiresMentionEveryone` in
+  // shared/src/mentions.ts). Deliberately not in
   // DEFAULT_EVERYONE_PERMISSIONS: mass pings are granted per role.
   MENTION_EVERYONE:     1n << 15n,
+  MANAGE_WEBHOOKS:      1n << 16n,
+  // Pin and unpin messages in a channel (permissions.md, "Pinned messages").
+  // Migration 0034 gave it to every role and override that held
+  // MANAGE_MESSAGES, which granted pinning before the bit existed.
+  PIN_MESSAGES:         1n << 17n,
   CONNECT:              1n << 20n,
   SPEAK:                1n << 21n,
   MUTE_MEMBERS:         1n << 22n,
@@ -138,7 +145,8 @@ export function topRolePosition(roles: readonly { id: string; position: number }
 
 /**
  * Whether `actor` may moderate `target` (kick, ban, voice mute/deafen, move,
- * disconnect, change their roles). Nobody acts on the owner; the owner and
+ * disconnect, and change their roles, which `canEditRolesOf` opens up for the
+ * owner). Nobody acts on the owner; the owner and
  * instance admins act on everyone else; anyone else needs a strictly higher
  * top role than the target.
  */
@@ -153,6 +161,21 @@ export function canActOnMember(actor: HierarchyStanding, target: HierarchyStandi
  * at `rolePosition` (or move one to it): only below their own top role,
  * unless they own the space or administer the instance.
  */
+/**
+ * Whether `actor` may change `target`'s roles at all; which roles they may
+ * add or remove is `canManageRoleAt`, per role. Their own roles: only the
+ * owner, since a role changes none of the owner's permissions, while anyone
+ * else could raise themselves. The owner's roles: any MANAGE_ROLES holder,
+ * for the same reason (they only name and colour the owner). Anyone else's:
+ * the hierarchy rule of `canActOnMember`. See docs/systems/permissions.md,
+ * "Role hierarchy".
+ */
+export function canEditRolesOf(actor: HierarchyStanding, target: HierarchyStanding, self: boolean): boolean {
+  if (self) return actor.isOwner;
+  if (target.isOwner) return true;
+  return canActOnMember(actor, target);
+}
+
 export function canManageRoleAt(actor: HierarchyStanding, rolePosition: number): boolean {
   if (actor.isOwner || actor.isInstanceAdmin) return true;
   return rolePosition < actor.topPosition;

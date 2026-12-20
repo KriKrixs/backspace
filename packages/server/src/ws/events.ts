@@ -1,6 +1,5 @@
 import { handleChannelPoke } from './channelPoke.js';
 import type { WebSocket } from 'ws';
-import { addsMassMention, hasMassMention } from '@backspace/shared/src/mentions.js';
 import { eq, inArray, and } from 'drizzle-orm';
 import { getDb, schema } from '../db/index.js';
 import { generateSnowflake } from '../utils/snowflake.js';
@@ -8,8 +7,9 @@ import { connectionManager, getVoiceRoomElapsedSeconds } from './handler.js';
 import type { VoiceRoom, DmRoomMeta, SpaceRoomMeta, FederatedCallEntry } from './handler.js';
 import { isMember, getChannelSpaceId, isDmMember, isDeadOneOnOne, hasPermission, computePermissions, PermissionBits } from '../utils/permissions.js';
 import { broadcastDmMessage, getDmMessageWithUser, reopenForClosedMembers } from '../routes/dm.js';
-import { fetchReplyToMessages, isReplyTargetInChannel, storedMassMentionFields } from '../routes/messages.js';
-import { MAX_MESSAGE_LENGTH, isChosenUserStatus, type MessageWithUser, type Attachment, type DmMessageWithUser, type Embed, type ServerEvent, type DmCallUndeliverableFailure, type DmCallUndeliverableReason } from '@backspace/shared';
+import { hydrateChannelMessages, isReplyTargetInChannel } from '../routes/messages.js';
+import { massMentionRefused } from '../utils/massMentionGate.js';
+import { MAX_MESSAGE_LENGTH, isChosenUserStatus, type MessageWithUser, type DmMessageWithUser, type Embed, type ServerEvent, type DmCallUndeliverableFailure, type DmCallUndeliverableReason } from '@backspace/shared';
 import type { CallRelayResult, CallFanoutFailure } from '../utils/federationOutbox.js';
 import { mapCallReasonToEventReason } from '../utils/federationOutbox.js';
 import { callRelayActor, fanOutCallEvent, relayCallEvent, userRelayIdentity, type CallRelayEventType } from '../utils/callFanout.js';
@@ -18,7 +18,7 @@ import { collectProfileBroadcastTargetIds } from '../utils/userDeletion.js';
 import { applyChosenStatus } from './presence.js';
 import { presenceUpdateFor, validateActivities } from './presenceEvent.js';
 import { deleteAttachmentFiles } from '../utils/fileCleanup.js';
-import { resolveEmbeds, reResolveEmbeds, embedRowToEmbed } from '../utils/embedResolver.js';
+import { resolveEmbeds } from '../utils/embedResolver.js';
 import { appendMutationLog, dmMessageFederationRef, dmMessageMutationTarget, queueOutboxEvent, queueDmRelay, queueDmMessageDeleteRelay, getGroupDmTargetOrigins, sendCallRelay, sendTypingRelay, queueReadStateRelay } from '../utils/federationOutbox.js';
 import { canonicalizeHomeInstance, getOurOrigin, normalizeOriginForCompare } from '../utils/federationAuth.js';
 import { generateFederatedCallToken } from '../routes/livekit.js';
@@ -67,71 +67,7 @@ function getMessageWithUser(messageId: string): MessageWithUser | null {
   const message = db.select().from(schema.messages).where(eq(schema.messages.id, messageId)).get();
   if (!message) return null;
 
-  const user = db.select().from(schema.users).where(eq(schema.users.id, message.userId)).get();
-  if (!user) return null;
-
-  const attachmentRows = db.select()
-    .from(schema.attachments)
-    .where(eq(schema.attachments.messageId, messageId))
-    .all();
-
-  const attachments: Attachment[] = attachmentRows.map(a => ({
-    id: a.id,
-    messageId: a.messageId ?? messageId,
-    filename: a.filename,
-    originalName: a.originalName,
-    mimetype: a.mimetype,
-    size: a.size,
-    thumbnailFilename: a.thumbnailFilename ?? null,
-    width: a.width ?? null,
-    height: a.height ?? null,
-    duration: a.duration ?? null,
-    playable: a.playable ?? null,
-    createdAt: a.createdAt,
-  }));
-
-  const reactionRows = db.select()
-    .from(schema.reactions)
-    .where(eq(schema.reactions.messageId, messageId))
-    .all();
-
-  const reactions = reactionRows.map(r => ({
-    id: r.id,
-    messageId: r.messageId,
-    userId: r.userId,
-    emoji: r.emoji,
-    createdAt: r.createdAt,
-  }));
-
-  const embedRows = db.select()
-    .from(schema.embeds)
-    .where(eq(schema.embeds.messageId, messageId))
-    .all();
-
-  // Reply targets are confined to the message's own channel. This is the same
-  // helper the REST read paths use, so both stay on one rule.
-  let replyTo: MessageWithUser | null = null;
-  if (message.replyToId) {
-    const replyToMap = fetchReplyToMessages(message.channelId, [message]);
-    replyTo = replyToMap.get(message.replyToId) ?? null;
-  }
-
-  return {
-    id: message.id,
-    channelId: message.channelId,
-    userId: message.userId,
-    replyToId: message.replyToId,
-    content: message.content,
-    type: message.type,
-    editedAt: message.editedAt,
-    createdAt: message.createdAt,
-    ...storedMassMentionFields(message),
-    user: sanitizeUser(user),
-    attachments,
-    embeds: embedRows.map(e => embedRowToEmbed(e)),
-    reactions,
-    replyTo,
-  };
+  return hydrateChannelMessages(message.channelId, [message])[0] ?? null;
 }
 
 // Typing timeout tracking (capped to prevent unbounded growth)
@@ -279,7 +215,7 @@ function handleMessageCreate(event: Record<string, unknown>, userId: string): vo
     return;
   }
 
-  if (hasMassMention(content) && !hasPermission(userId, spaceId, PermissionBits.MENTION_EVERYONE, channelId)) {
+  if (massMentionRefused(userId, spaceId, channelId, content)) {
     sendMissingMentionEveryone(userId);
     return;
   }
@@ -357,9 +293,9 @@ function handleMessageEdit(event: Record<string, unknown>, userId: string): void
   }
 
   // The same rule as PATCH /api/messages/:id: adding a mass mention needs
-  // MENTION_EVERYONE, keeping one the message already has does not.
-  const mentionSpaceId = getChannelSpaceId(message.channelId);
-  if (addsMassMention(message.content, content) && (!mentionSpaceId || !hasPermission(userId, mentionSpaceId, PermissionBits.MENTION_EVERYONE, message.channelId))) {
+  // MENTION_EVERYONE (unless it names a mentionable role), keeping one the
+  // message already has does not.
+  if (massMentionRefused(userId, getChannelSpaceId(message.channelId), message.channelId, content, message.content)) {
     sendMissingMentionEveryone(userId);
     return;
   }
@@ -592,10 +528,7 @@ function handleVoiceJoin(event: Record<string, unknown>, userId: string, ws: Web
         type: 'voice_status_update',
         userId,
         channelId,
-        isMuted: status.isMuted,
-        isDeafened: status.isDeafened,
-        isCameraOn: status.isCameraOn,
-        isScreenSharing: status.isScreenSharing,
+        ...status,
       });
     }
 
@@ -695,10 +628,7 @@ function handleVoiceJoin(event: Record<string, unknown>, userId: string, ws: Web
       type: 'voice_status_update',
       userId,
       channelId,
-      isMuted: status.isMuted,
-      isDeafened: status.isDeafened,
-      isCameraOn: status.isCameraOn,
-      isScreenSharing: status.isScreenSharing,
+      ...status,
     });
   }
 
@@ -798,7 +728,8 @@ function handleVoiceStatus(event: Record<string, unknown>, userId: string, ws: W
   const effectiveMuted = (isSpaceMuted || isPermMuted) ? true : isMuted;
   const effectiveDeafened = isSpaceDeafened ? true : isDeafened;
 
-  connectionManager.setVoiceUserStatus(userId, effectiveMuted, effectiveDeafened, isCameraOn, isScreenSharing);
+  const isAfk = userRoom.room.roomType === 'space' && isMuted && isDeafened && event.isAfk === true;
+  connectionManager.setVoiceUserStatus(userId, effectiveMuted, effectiveDeafened, isCameraOn, isScreenSharing, isAfk);
 
   // sendToRoom routes to sendToSpace for space rooms, sendToDmMembers for DM rooms
   connectionManager.sendToRoom(userRoom.roomId, {
@@ -809,6 +740,7 @@ function handleVoiceStatus(event: Record<string, unknown>, userId: string, ws: W
     isDeafened: effectiveDeafened,
     isCameraOn,
     isScreenSharing,
+    ...(isAfk ? { isAfk } : {}),
   });
 }
 
@@ -2455,10 +2387,7 @@ function handleVoiceMove(event: Record<string, unknown>, userId: string): void {
       type: 'voice_status_update',
       userId: targetUserId,
       channelId: targetChannelId,
-      isMuted: status.isMuted,
-      isDeafened: status.isDeafened,
-      isCameraOn: status.isCameraOn,
-      isScreenSharing: status.isScreenSharing,
+      ...status,
     });
   }
 }

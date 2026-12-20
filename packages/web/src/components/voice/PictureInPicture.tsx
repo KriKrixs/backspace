@@ -69,7 +69,6 @@ function getPipBounds(pipX: number): {
 
 interface SelectedStream {
   participant: ParticipantInfo;
-  track: MediaStreamTrack;
   type: 'screen' | 'camera';
 }
 
@@ -82,37 +81,37 @@ function selectPipStream(
   if (lastFocusedId?.endsWith(':stream')) {
     const identity = lastFocusedId.slice(0, -':stream'.length);
     const focused = participants.find(p => p.identity === identity);
-    if (focused?.screenTrack) {
-      return { participant: focused, track: focused.screenTrack, type: 'screen' };
+    if (focused?.screenTrack || focused?.isScreenSharePaused) {
+      return { participant: focused, type: 'screen' };
     }
   }
 
   // Priority 2: Last-focused user tile (identity match → camera)
   if (lastFocusedId && !lastFocusedId.endsWith(':stream')) {
     const focused = participants.find(p => p.identity === lastFocusedId);
-    if (focused?.videoTrack) {
-      return { participant: focused, track: focused.videoTrack, type: 'camera' };
+    if (focused?.videoTrack || focused?.isCameraPaused) {
+      return { participant: focused, type: 'camera' };
     }
   }
 
   // Priority 3: Screen share from a user we're watching
   const screenSharer = participants.find(
-    p => p.screenTrack !== null && watchingStreams.has(p.userId),
+    p => (p.screenTrack !== null || p.isScreenSharePaused) && watchingStreams.has(p.userId),
   );
-  if (screenSharer?.screenTrack) {
-    return { participant: screenSharer, track: screenSharer.screenTrack, type: 'screen' };
+  if (screenSharer) {
+    return { participant: screenSharer, type: 'screen' };
   }
 
   // Priority 4: Remote participant with camera
   const remoteWithCamera = participants.find(p => !p.isLocal && p.videoTrack !== null);
   if (remoteWithCamera?.videoTrack) {
-    return { participant: remoteWithCamera, track: remoteWithCamera.videoTrack, type: 'camera' };
+    return { participant: remoteWithCamera, type: 'camera' };
   }
 
   // Priority 5: Local participant with camera
   const localWithCamera = participants.find(p => p.isLocal && p.videoTrack !== null);
   if (localWithCamera?.videoTrack) {
-    return { participant: localWithCamera, track: localWithCamera.videoTrack, type: 'camera' };
+    return { participant: localWithCamera, type: 'camera' };
   }
 
   return null;
@@ -206,10 +205,10 @@ export function PictureInPicture() {
     if (id.endsWith(':stream')) {
       const identity = id.slice(0, -':stream'.length);
       const p = participants.find(pp => pp.identity === identity);
-      if (p?.screenTrack) return id;
+      if (p?.screenTrack || p?.isScreenSharePaused) return id;
     } else {
       const p = participants.find(pp => pp.identity === id);
-      if (p?.videoTrack) return id;
+      if (p?.videoTrack || p?.isCameraPaused) return id;
     }
     // Focused content is gone — clear ref
     lastFocusRef.current = null;
@@ -396,8 +395,10 @@ export function PictureInPicture() {
   const displayName = displayParticipant
     ? (displayParticipant.isLocal ? `${resolvedName} (You)` : resolvedName)
     : channelName;
-  const hasVideo = selectedStream !== null;
   const isScreen = selectedStream?.type === 'screen';
+  const isPaused = isScreen && selectedStream.participant.isScreenSharePaused === true;
+  const isCameraPaused = !isScreen && displayParticipant?.isCameraPaused === true;
+  const hasVideo = selectedStream !== null && !isPaused && !isCameraPaused;
 
   return (
     <div
@@ -453,10 +454,14 @@ export function PictureInPicture() {
         </div>
       )}
 
-      {/* LIVE badge */}
       {isScreen && (
-        <div className="absolute top-2 left-2 px-1.5 py-0.5 bg-accent-rose rounded text-[11px] font-bold text-white uppercase tracking-wide">
-          {t('badges.live')}
+        <div className={`absolute top-2 left-2 px-1.5 py-0.5 rounded text-[11px] font-bold text-white uppercase tracking-wide ${isPaused ? 'bg-black/75' : 'bg-accent-rose'}`}>
+          {t(isPaused ? 'badges.paused' : 'badges.live')}
+        </div>
+      )}
+      {isCameraPaused && (
+        <div className="absolute top-2 left-2 px-1.5 py-0.5 bg-black/75 rounded text-[11px] font-bold text-white">
+          {t('camera.paused')}
         </div>
       )}
 

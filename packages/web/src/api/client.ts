@@ -16,6 +16,9 @@ import type {
   SpaceWithChannelsAndMembers,
   Channel,
   ChannelCategory,
+  ChannelWebhook,
+  IssuedWebhook,
+  WebhookSettings,
   MessageWithUser,
   MemberWithUser,
   DmChannel,
@@ -112,6 +115,13 @@ export interface CheckUsernameResponse {
   details?: ErrorDetails;
 }
 
+/** A pin or unpin's answer: the message's pin after it, and the channel's newest pin. */
+export interface PinChangeResponse {
+  messageId: string;
+  pinnedAt: number | null;
+  lastPinAt: number | null;
+}
+
 /**
  * A history request with an `after` cursor. `forward` is false when the
  * server ignored the cursor (it predates forward paging): `messages` is then
@@ -150,6 +160,8 @@ export interface RoleUpdateBody {
   below?: string;
   permissions?: string;
   permissionsVersion?: string;
+  mentionable?: boolean;
+  hoisted?: boolean;
 }
 
 /** The `?version=` of an override delete, or nothing when there is no version to send. */
@@ -289,6 +301,15 @@ export class BackspaceApiClient {
     invitePreview: (code: string) => Promise<InvitePreview>;
   };
 
+  readonly webhooks: {
+    list: (channelId: string) => Promise<ChannelWebhook[]>;
+    create: (channelId: string, settings: WebhookSettings) => Promise<IssuedWebhook>;
+    update: (channelId: string, id: string, settings: WebhookSettings) => Promise<ChannelWebhook>;
+    token: (channelId: string, id: string) => Promise<{ token: string }>;
+    rotate: (channelId: string, id: string) => Promise<IssuedWebhook>;
+    delete: (channelId: string, id: string) => Promise<{ success: boolean }>;
+  };
+
   readonly channels: {
     list: (spaceId: string) => Promise<Channel[]>;
     create: (spaceId: string, data: CreateChannelRequest) => Promise<Channel>;
@@ -298,6 +319,12 @@ export class BackspaceApiClient {
     messagesAround: (id: string, messageId: string, limit?: number) => Promise<MessageWithUser[]>;
     messagesAfter: (id: string, after: string, limit?: number) => Promise<HistoryPageAfter<MessageWithUser>>;
     sendMessage: (channelId: string, data: CreateMessageRequest) => Promise<MessageWithUser>;
+    /** The channel's pinned messages, newest pin first (api.md, "Pinned messages"). */
+    pins: (channelId: string) => Promise<MessageWithUser[]>;
+    pin: (channelId: string, messageId: string) => Promise<PinChangeResponse>;
+    unpin: (channelId: string, messageId: string) => Promise<PinChangeResponse>;
+    /** The user opened the channel's pinned messages. */
+    ackPins: (channelId: string) => Promise<{ seenAt: number }>;
     getOverrides: (channelId: string) => Promise<{ channelId: string; targetType: string; targetId: string; allow: string; deny: string; version?: string }[]>;
     putOverride: (channelId: string, data: OverrideWriteBody) => Promise<{ success: boolean; version?: string }>;
     deleteOverride: (channelId: string, targetType: string, targetId: string, version?: string) => Promise<{ success: boolean }>;
@@ -333,6 +360,12 @@ export class BackspaceApiClient {
     sendMessage: (id: string, data: CreateDmMessageRequest) => Promise<DmMessageWithUser>;
     updateMessage: (id: string, data: UpdateMessageRequest) => Promise<DmMessageWithUser>;
     deleteMessage: (id: string) => Promise<{ success: boolean }>;
+    /** The conversation's pinned messages, newest pin first (api.md, "Pinned messages"). */
+    pins: (dmChannelId: string) => Promise<DmMessageWithUser[]>;
+    pin: (dmChannelId: string, messageId: string) => Promise<PinChangeResponse>;
+    unpin: (dmChannelId: string, messageId: string) => Promise<PinChangeResponse>;
+    /** The user opened the conversation's pinned messages. */
+    ackPins: (dmChannelId: string) => Promise<{ seenAt: number }>;
     addMember: (dmChannelId: string, data: AddDmMemberRequest) => Promise<DmChannel>;
     leave: (dmChannelId: string) => Promise<{ success: boolean }>;
     /**
@@ -376,7 +409,7 @@ export class BackspaceApiClient {
   };
 
   readonly roles: {
-    create: (spaceId: string, data: { name: string; color?: string; permissions?: string }) => Promise<Role>;
+    create: (spaceId: string, data: { name: string; color?: string; permissions?: string; mentionable?: boolean; hoisted?: boolean }) => Promise<Role>;
     update: (spaceId: string, roleId: string, data: RoleUpdateBody) => Promise<Role>;
     delete: (spaceId: string, roleId: string) => Promise<{ success: boolean }>;
   };
@@ -653,6 +686,15 @@ export class BackspaceApiClient {
         request<InvitePreview>('GET', `/spaces/invite/${encodeURIComponent(code)}/preview`, undefined, false),
     };
 
+    this.webhooks = {
+      list: channelId => request('GET', `/channels/${channelId}/webhooks`),
+      create: (channelId, settings) => request('POST', `/channels/${channelId}/webhooks`, settings),
+      update: (channelId, id, settings) => request('PATCH', `/channels/${channelId}/webhooks/${id}`, settings),
+      token: (channelId, id) => request('POST', `/channels/${channelId}/webhooks/${id}/token`),
+      rotate: (channelId, id) => request('POST', `/channels/${channelId}/webhooks/${id}/rotate`),
+      delete: (channelId, id) => request('DELETE', `/channels/${channelId}/webhooks/${id}`),
+    };
+
     this.channels = {
       list: (spaceId: string) => request<Channel[]>('GET', `/spaces/${spaceId}/channels`),
       create: (spaceId: string, data: CreateChannelRequest) =>
@@ -675,6 +717,14 @@ export class BackspaceApiClient {
       },
       sendMessage: (channelId: string, data: CreateMessageRequest) =>
         request<MessageWithUser>('POST', `/channels/${channelId}/messages`, data),
+      pins: (channelId: string) =>
+        request<MessageWithUser[]>('GET', `/channels/${encodeURIComponent(channelId)}/pins`),
+      pin: (channelId: string, messageId: string) =>
+        request<PinChangeResponse>('PUT', `/channels/${encodeURIComponent(channelId)}/pins/${encodeURIComponent(messageId)}`),
+      unpin: (channelId: string, messageId: string) =>
+        request<PinChangeResponse>('DELETE', `/channels/${encodeURIComponent(channelId)}/pins/${encodeURIComponent(messageId)}`),
+      ackPins: (channelId: string) =>
+        request<{ seenAt: number }>('POST', `/channels/${encodeURIComponent(channelId)}/pins/ack`),
       getOverrides: (channelId: string) =>
         request<{ channelId: string; targetType: string; targetId: string; allow: string; deny: string; version?: string }[]>(
           'GET', `/channels/${channelId}/overrides`
@@ -738,6 +788,14 @@ export class BackspaceApiClient {
         request<DmMessageWithUser>('PATCH', `/dm/messages/${id}`, data),
       deleteMessage: (id: string) =>
         request<{ success: boolean }>('DELETE', `/dm/messages/${id}`),
+      pins: (dmChannelId: string) =>
+        request<DmMessageWithUser[]>('GET', `/dm/${encodeURIComponent(dmChannelId)}/pins`),
+      pin: (dmChannelId: string, messageId: string) =>
+        request<PinChangeResponse>('PUT', `/dm/${encodeURIComponent(dmChannelId)}/pins/${encodeURIComponent(messageId)}`),
+      unpin: (dmChannelId: string, messageId: string) =>
+        request<PinChangeResponse>('DELETE', `/dm/${encodeURIComponent(dmChannelId)}/pins/${encodeURIComponent(messageId)}`),
+      ackPins: (dmChannelId: string) =>
+        request<{ seenAt: number }>('POST', `/dm/${encodeURIComponent(dmChannelId)}/pins/ack`),
       addMember: (dmChannelId: string, data: AddDmMemberRequest) =>
         request<DmChannel>('POST', `/dm/${dmChannelId}/members`, data),
       leave: (dmChannelId: string) =>
@@ -807,7 +865,7 @@ export class BackspaceApiClient {
     };
 
     this.roles = {
-      create: (spaceId: string, data: { name: string; color?: string; permissions?: string }) =>
+      create: (spaceId: string, data: { name: string; color?: string; permissions?: string; mentionable?: boolean; hoisted?: boolean }) =>
         request<Role>('POST', `/spaces/${spaceId}/roles`, data),
       update: (spaceId: string, roleId: string, data: RoleUpdateBody) =>
         request<Role>('PATCH', `/spaces/${spaceId}/roles/${roleId}`, data),

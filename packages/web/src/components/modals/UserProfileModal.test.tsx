@@ -41,7 +41,20 @@ function makeUser(overrides: Partial<User>): User {
 
 describe('UserProfileModal', () => {
   beforeEach(() => {
-    useUIStore.setState({ activeModal: null, modalData: {} });
+    useUIStore.setState({ activeModal: null, modalData: {}, isMobile: false, mobileStack: [] });
+  });
+
+  it('can return to the previous mobile screen while the profile loads', () => {
+    useUIStore.setState({ isMobile: true, mobileStack: [{ screen: 'members' }] });
+    useUIStore.getState().pushMobileScreen('user-profile', { userId: 'u-1' });
+
+    render(<MemoryRouter><UserProfileModal /></MemoryRouter>);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(useUIStore.getState().mobileStack).toEqual([{ screen: 'members' }]);
+    expect(useUIStore.getState().activeModal).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    useUIStore.setState({ isMobile: false, mobileStack: [] });
   });
 
   it('renders emoji shortcodes in the bio and custom status as emoji (issue #252)', () => {

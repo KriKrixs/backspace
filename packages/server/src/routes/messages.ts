@@ -12,15 +12,17 @@ import {
   type PaginatedQuery,
   type MessageWithUser,
   type Reaction,
-  type Embed,
+  type User,
 } from '@backspace/shared';
 import { sanitizeUser } from '../utils/sanitize.js';
 import { userWrittenMessages } from '../db/userWrittenMessages.js';
-import { addsMassMention, hasMassMention, massMentionFields } from '@backspace/shared/src/mentions.js';
+import { massMentionFields } from '@backspace/shared/src/mentions.js';
+import { massMentionRefused } from '../utils/massMentionGate.js';
 import { deleteAttachmentFiles } from '../utils/fileCleanup.js';
 import { sendError } from '../utils/httpErrors.js';
+import { attachmentProcessing } from '../storage/progress.js';
 import { parseHistoryPage, selectHistoryPage, markHistoryPageHonoured } from '../utils/messagePaging.js';
-import { fetchEmbedsForMessages, resolveEmbeds, reResolveEmbeds, embedRowToEmbed } from '../utils/embedResolver.js';
+import { fetchEmbedsForMessages, resolveEmbeds, embedRowToEmbed } from '../utils/embedResolver.js';
 import { pushSpaceMessage } from '../push/triggers.js';
 
 /**
@@ -61,6 +63,31 @@ export function fetchReactionsForMessages(messageIds: string[]): Map<string, Rea
   return map;
 }
 
+/** Webhook names and avatars come from the delivery snapshot, including replies. */
+function messageAuthor(
+  message: typeof schema.messages.$inferSelect,
+  row: typeof schema.users.$inferSelect | undefined,
+) {
+  const hook = message.webhook;
+  if (!hook) {
+    if (!row) throw new Error('Message author is missing');
+    return { userId: row.id, user: sanitizeUser(row) };
+  }
+  const id = `webhook:${hook.id}`;
+  return {
+    webhookId: hook.id,
+    webhookName: hook.webhookName ?? hook.name,
+    userId: id,
+    user: {
+      id, username: 'webhook', displayName: hook.name, avatar: hook.avatarUrl,
+      banner: null, accentColor: null, avatarColor: null, bio: null,
+      status: 'offline', customStatus: null, isAdmin: false,
+      homeInstance: null, homeUserId: null, replicatedInstances: [], profileUpdatedAt: 0,
+      isDeleted: false, discoverable: false, createdAt: message.createdAt,
+    } satisfies User,
+  };
+}
+
 /**
  * Batch-fetch the reply targets for a set of channel messages, confined to one channel.
  *
@@ -99,7 +126,7 @@ export function fetchReplyToMessages(
     .all();
 
   // Fetch users for reply messages
-  const replyUserIds = [...new Set(replyMessages.map(m => m.userId))];
+  const replyUserIds = [...new Set(replyMessages.map(m => m.userId).filter((id): id is string => id !== null))];
   const replyUsers = replyUserIds.length > 0
     ? db.select().from(schema.users).where(inArray(schema.users.id, replyUserIds)).all()
     : [];
@@ -119,19 +146,18 @@ export function fetchReplyToMessages(
 
   const map = new Map<string, MessageWithUser>();
   for (const rm of replyMessages) {
-    const user = replyUserMap.get(rm.userId);
-    if (!user) continue;
+    const user = rm.userId ? replyUserMap.get(rm.userId) : undefined;
+    if (!user && !rm.webhook) continue;
     const atts = replyAttMap.get(rm.id) ?? [];
     map.set(rm.id, {
       id: rm.id,
       channelId: rm.channelId,
-      userId: rm.userId,
+      ...messageAuthor(rm, user),
       replyToId: rm.replyToId,
       content: rm.content,
       type: rm.type,
       editedAt: rm.editedAt,
       createdAt: rm.createdAt,
-      user: sanitizeUser(user),
       attachments: atts.map(a => ({
         id: a.id,
         messageId: a.messageId ?? rm.id,
@@ -191,7 +217,7 @@ export function storedMassMentionFields(message: { type: 'user' | 'system'; cont
 
 export function buildMessageWithUser(
   message: typeof schema.messages.$inferSelect,
-  user: typeof schema.users.$inferSelect,
+  user: typeof schema.users.$inferSelect | undefined,
   attachmentRows: (typeof schema.attachments.$inferSelect)[],
   reactions: Reaction[] = [],
   replyTo: MessageWithUser | null = null,
@@ -200,14 +226,14 @@ export function buildMessageWithUser(
   return {
     id: message.id,
     channelId: message.channelId,
-    userId: message.userId,
+    ...messageAuthor(message, user),
     replyToId: message.replyToId,
     content: message.content,
     type: message.type,
     editedAt: message.editedAt,
     createdAt: message.createdAt,
     ...storedMassMentionFields(message),
-    user: sanitizeUser(user),
+    pinnedAt: message.pinnedAt ?? null,
     attachments: attachmentRows.map(a => ({
       id: a.id,
       messageId: a.messageId ?? message.id,
@@ -224,7 +250,7 @@ export function buildMessageWithUser(
       federationMeta: a.federationMeta ?? null,
       createdAt: a.createdAt,
     })),
-    embeds: embedRows.map(e => embedRowToEmbed(e)),
+    embeds: [...(message.webhook?.embeds ?? []), ...embedRows.map(e => embedRowToEmbed(e))],
     reactions,
     replyTo,
   };
@@ -235,7 +261,7 @@ export function buildMessageWithUser(
  *
  * One batch each for authors, attachments, reactions, embeds and reply
  * targets (confined to `channelId`, see fetchReplyToMessages). A row whose
- * author row is missing is dropped. Every read path that returns channel
+ * human author row is missing is dropped; webhook authors come from their snapshots. Every read path that returns channel
  * messages goes through here: history, messages-around and search.
  */
 export function hydrateChannelMessages(
@@ -245,8 +271,8 @@ export function hydrateChannelMessages(
   if (messageRows.length === 0) return [];
   const db = getDb();
 
-  const userIds = [...new Set(messageRows.map(m => m.userId))];
-  const users = db.select().from(schema.users).where(inArray(schema.users.id, userIds)).all();
+  const userIds = [...new Set(messageRows.map(m => m.userId).filter((id): id is string => id !== null))];
+  const users = userIds.length ? db.select().from(schema.users).where(inArray(schema.users.id, userIds)).all() : [];
   const userMap = new Map(users.map(u => [u.id, u]));
 
   const messageIds = messageRows.map(m => m.id);
@@ -267,8 +293,8 @@ export function hydrateChannelMessages(
 
   return messageRows
     .map(m => {
-      const user = userMap.get(m.userId);
-      if (!user) return null;
+      const user = m.userId ? userMap.get(m.userId) : undefined;
+      if (!user && !m.webhook) return null;
       const reactions = reactionsMap.get(m.id) ?? [];
       const replyTo = m.replyToId ? (replyToMap.get(m.replyToId) ?? null) : null;
       return buildMessageWithUser(m, user, attachmentMap.get(m.id) ?? [], reactions, replyTo, embedMap.get(m.id) ?? []);
@@ -356,8 +382,9 @@ export async function messageRoutes(app: FastifyInstance): Promise<void> {
     }
 
     // @everyone, @here and role mentions alert many people; only MENTION_EVERYONE
-    // may send them (permissions.md, "Mass mentions").
-    if (hasMassMention(content) && !hasPermission(request.userId, spaceId, PermissionBits.MENTION_EVERYONE, id)) {
+    // may send them, apart from roles the space made mentionable
+    // (permissions.md, "Mass mentions").
+    if (massMentionRefused(request.userId, spaceId, id, content)) {
       return sendError(reply, 403, 'missing_permission', { permission: 'MENTION_EVERYONE' });
     }
 
@@ -381,6 +408,7 @@ export async function messageRoutes(app: FastifyInstance): Promise<void> {
         if (att.uploaderId && att.uploaderId !== request.userId) {
           return sendError(reply, 400, 'attachment_not_owned');
         }
+        if (attachmentProcessing(att)) return sendError(reply, 400, 'attachment_processing');
       }
     }
 
@@ -428,7 +456,7 @@ export async function messageRoutes(app: FastifyInstance): Promise<void> {
       replyTo = replyToMap.get(message.replyToId) ?? null;
     }
 
-    const messageWithUser = buildMessageWithUser(message, user, attachmentRows, [], replyTo);
+    const messageWithUser = buildMessageWithUser(message, user, attachmentRows, [], replyTo, []);
 
     // Broadcast via WebSocket
     connectionManager.sendToChannel(spaceId, id, {
@@ -477,8 +505,7 @@ export async function messageRoutes(app: FastifyInstance): Promise<void> {
 
     // An edit that adds a mass mention needs the same permission as sending
     // one. Keeping the ones the message already has does not.
-    const mentionSpaceId = getChannelSpaceId(message.channelId);
-    if (addsMassMention(message.content, content) && (!mentionSpaceId || !hasPermission(request.userId, mentionSpaceId, PermissionBits.MENTION_EVERYONE, message.channelId))) {
+    if (massMentionRefused(request.userId, getChannelSpaceId(message.channelId), message.channelId, content, message.content)) {
       return sendError(reply, 403, 'missing_permission', { permission: 'MENTION_EVERYONE' });
     }
 

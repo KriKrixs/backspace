@@ -1,9 +1,11 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useFloatingPosition } from '../../hooks/useFloatingPosition';
 import { usePortalContainer } from '../../hooks/usePortalContainer';
 import { StreamQualityControls, StreamSummary, StreamHostSubtitle } from './StreamQualityControls';
+import { selectIsLocalScreenSharePaused, useVoiceStore } from '../../stores/voiceStore';
+import { handleScreenSharePauseAction } from '../../hooks/useLiveKit';
 
 interface ScreenShareSettingsPopoverProps {
   open: boolean;
@@ -22,6 +24,18 @@ export function ScreenShareSettingsPopover({ open, onClose, anchorRef, onStopSha
   const { t } = useTranslation(['voice', 'common']);
   const popoverRef = useRef<HTMLDivElement>(null);
   const portalContainer = usePortalContainer();
+  const isAfk = useVoiceStore((s) => s.afkPreviousAudio !== null);
+  const isPaused = useVoiceStore(selectIsLocalScreenSharePaused);
+  const [changingPause, setChangingPause] = useState(false);
+
+  const changePause = async () => {
+    setChangingPause(true);
+    try {
+      await handleScreenSharePauseAction(!isPaused);
+    } finally {
+      setChangingPause(false);
+    }
+  };
 
   const { style } = useFloatingPosition(anchorRef, popoverRef, {
     placement: 'top',
@@ -50,16 +64,32 @@ export function ScreenShareSettingsPopover({ open, onClose, anchorRef, onStopSha
     <div
       ref={popoverRef}
       style={style}
-      className="w-[260px] glass rounded-lg overflow-hidden"
+      role="dialog"
+      aria-label={t('voice:streamSettings.title')}
+      className="w-[260px] max-h-[calc(75*var(--app-dvh))] glass rounded-lg overflow-y-auto"
     >
       <div className="px-3 py-2 border-b border-border-hard">
         <div className="text-[14px] font-bold text-txt-primary">{t('voice:streamSettings.title')}</div>
         <StreamHostSubtitle className="mt-0.5" />
       </div>
 
-      <div className="px-3 py-3">
+      {onStopSharing && (
+        <div className="px-3 pt-3">
+          <button
+            type="button"
+            onClick={changePause}
+            disabled={changingPause || (isAfk && isPaused)}
+            aria-busy={changingPause}
+            className="w-full px-3 py-2 rounded-lg bg-surface-elevated hover:bg-interactive-hover text-txt-primary text-[13px] font-semibold transition-colors disabled:opacity-50"
+          >
+            {t(isPaused ? 'voice:controls.resumeSharing' : 'voice:controls.pauseSharing')}
+          </button>
+        </div>
+      )}
+
+      <fieldset disabled={isAfk || isPaused} className="px-3 py-3 disabled:opacity-50">
         <StreamQualityControls />
-      </div>
+      </fieldset>
 
       {/* Footer — computed stats */}
       <div className="px-3 py-2 border-t border-border-hard">

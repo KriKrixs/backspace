@@ -520,6 +520,7 @@ Users tombstoned **before** this fix already had their 1-on-1 `dm_members` row d
 - Content max length: 4000 chars (`MAX_MESSAGE_LENGTH`; `400 content_too_long` with `details: { max }`)
 - `replyToId`, when present, must name a message in this same DM channel (`isDmReplyTargetInChannel`) -- otherwise `400 reply_target_invalid` and nothing is inserted
 - Attachment ownership verified (must be unlinked, `attachment_invalid`, and uploaded by the caller, `attachment_not_owned`)
+- The final store must have confirmed each original and preview. Both REST and WebSocket return `attachment_processing` while a copy remains queued.
 
 **Reply hydration:** every DM read path resolves `replyTo` through `fetchDmReplyToMessages(dmChannelId, rows)` (`dm.ts`), which scopes the reply lookup to the channel being read -- `getDmMessageWithUser`, `GET /api/dm/:id/messages`, `GET /api/dm/:id/search` and `GET /api/dm/:id/messages/around`. A `replyToId` pointing outside the channel hydrates as `replyTo: null` rather than surfacing the other conversation's message, so rows predating the create-time check stay contained. Relay never introduces a cross-channel target either: an inbound federated DM message never adopts the wire's `replyToId` (the sender's local id). Its reply target comes from `message.replyTo`, a `FederationMessageRef` resolved by `resolveRelayedReplyTarget` (`federation/dmChannels.ts`) and kept only when it names a message in the channel the reply is stored in; otherwise the reply is stored with `replyToId: null`. See "Outbound: Relay Payload Structure" below.
 
@@ -738,11 +739,19 @@ Not stored in the outbox or mutation log — fire-and-forget, missed deliveries 
 **Functions:** `federation.ts:processReactionAddEvent()`, `processReactionRemoveEvent()`
 
 - Uses `resolveLocalDmMessage()` for cross-instance message resolution (handles messages originating on this instance vs relayed messages)
-- **Scope** (`reactionScopeRefusal`), checked on the resolved message before anything changes:
+- **Scope** (`memberActionScopeRefusal`, shared with relayed pins), checked on the resolved message before anything changes:
   1. The signing peer must pass the peer check of "Relayed edits and deletes" (step 4, `isPeerOfMessage`): one of the origins this instance relays the message's conversation to, or the instance the message came from. Else `invalid_target` (terminal). This holds for every message the event can name, including one that originated on this instance.
   2. The reactor must be a member of the message's conversation here, matched by federated identity (`memberWithIdentity` over `dmChannelMembers`), as the local reaction handlers require (`isDmMember`). Else `nonMemberRefusal`, as for "Relayed message creates": `unauthorized_source` (retried) in a group, whose roster here may not yet hold a member added through a third instance; `invalid_target` in a 1-on-1.
 - Reaction add is idempotent (existing reaction accepted silently)
 - Broadcasts `reaction_added` / `reaction_removed` to local members
+
+### Pinned messages
+
+Any member of a DM may pin and unpin its messages (`PUT` / `DELETE /api/dm/:id/pins/:messageId`, api.md "Pinned messages"); there are no permissions in a DM. A 1-on-1 whose partner was deleted is read-only (`recipient_deleted`), as for messages and reactions. A system message cannot be pinned (`message_not_pinnable`), and a conversation holds at most `MAX_PINS_PER_CHANNEL` (250) pins, checked where the member acts.
+
+`utils/dmPins.ts` is the one writer of a DM message's pin (`dm_messages.pinned_at`, `pin_changed_at`): `applyDmPinChange` applies a change only when it is newer than the copy's last pin change, writes the `message_pinned` system message for a pin of a message that was not pinned, and announces a change that moves the pin. The route applies the member's change here and relays it as `pin_add` / `pin_remove` to every other instance hosting a member; a receiver applies it through the same function after the reaction checks (`memberActionScopeRefusal`). See federation.md, "Pin Relay".
+
+The pin's system message is instance-local, like membership ones: each copy writes its own, naming its own id of the message. Deleting a message removes its pin; the system message stays.
 
 ---
 
@@ -843,6 +852,7 @@ System messages (`type = 'system'` in `dm_messages`) record group lifecycle even
 | `owner_changed` | `{ event, newOwnerId, newOwnerDisplayName }` | Previous owner |
 | `name_changed` | `{ event, oldName, newName }` | Owner who renamed |
 | `icon_changed` | `{ event }` | Owner who set/cleared the icon |
+| `message_pinned` | `{ event, messageId }`, the storing instance's id of the pinned message | Member who pinned it |
 
 ### `space_invite` (user-initiated, federated via processCreateEvent)
 
@@ -871,7 +881,7 @@ The `spaceInstanceOrigin` is the space's home instance, **not** the sender's. Th
 
 ### Rendering
 
-System messages never surface their `content` as text. The timeline row (`components/chat/SystemMessage.tsx`) and the sidebar preview (`formatDmSidebarPreview`) both read it with `parseDmSystemEvent` and phrase it with `dmSystemText(event, actorName, form)` in `utils/dmFormatters.ts`, translated (`dm:system.*`). The timeline uses the fuller form (`'timeline'`: "added X to the group", "renamed the group to \"N\"", with a glyph from `dmSystemIcon`) and renders a `space_invite` as its card; the sidebar uses the short form (`'preview'`). Content the parser does not accept renders as the generic label in both. The actor is `dmSystemActor`: the roster entry for the message's author, else the author the message carries. `dev-system-messages.html` renders every case.
+System messages never surface their `content` as text. The timeline row (`components/chat/SystemMessage.tsx`) and the sidebar preview (`formatDmSidebarPreview`) both read it with `parseDmSystemEvent` and phrase it with `dmSystemText(event, actorName, form)` in `utils/dmFormatters.ts`, translated (`dm:system.*`). The timeline uses the fuller form (`'timeline'`: "added X to the group", "renamed the group to \"N\"", with a glyph from `dmSystemIcon`) renders a `space_invite` as its card, and a `message_pinned` as `PinnedSystemRow` (its two links jump to the message and open the pinned messages, websocket.md "Pinned messages"); the sidebar uses the short form (`'preview'`). Content the parser does not accept renders as the generic label in both. The actor is `dmSystemActor`: the roster entry for the message's author, else the author the message carries. `dev-system-messages.html` renders every case.
 
 The sidebar uses the `type` field on the `lastMessage` payload (`'user' | 'system'`) to dispatch:
 
@@ -885,11 +895,12 @@ The sidebar uses the `type` field on the `lastMessage` payload (`'user' | 'syste
 | `name_changed` (newName non-null) | `{actorName} renamed the group` |
 | `name_changed` (newName null) | `{actorName} cleared the group name` |
 | `icon_changed` | `{actorName} updated the group icon` |
+| `message_pinned` | `{actorName} pinned a message` |
 | Unknown / malformed JSON | `System message` |
 
 `actorName` is `dmSystemActor` (above). System messages are NEVER prefixed with `${sender}: ` in group DMs — the rendered text already incorporates the actor.
 
-User messages keep the existing behavior: text/attachment formatting via `formatDmPreview`, with a `${senderDisplayName}: ` prefix in group DMs when the author is not the current user.
+User messages use text/attachment formatting via `formatDmPreview`, prefixed `You: ` (`dm:preview.fromYou`) when the viewer wrote the message, in 1-on-1 and group DMs alike, and `${senderDisplayName}: ` (`dm:preview.withSender`) for another member's message in a group DM. A 1-on-1 message from the partner has no prefix. The viewer is matched with `isMine` against the DM's origin, so a federated DM recognises the viewer's replicated row.
 
 The single source of truth on the client is `packages/web/src/utils/dmFormatters.ts:formatDmSidebarPreview(dm, currentUser)`. All call sites (`DmListItem`, `MobileDmsScreen`) MUST use it — never read `lastMessage.content` directly.
 

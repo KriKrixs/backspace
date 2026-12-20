@@ -10,6 +10,7 @@ export interface VoiceStatusBadgeState {
   /** The mute comes from the space (space mute/deafen, or no SPEAK permission): amber instead of rose. */
   mutedByModeration: boolean;
   deafened: boolean;
+  afk: boolean;
   /** The deafen comes from the space: amber instead of rose. */
   deafenedByModeration: boolean;
   /** A remote participant's camera is on. */
@@ -38,24 +39,27 @@ export function useVoiceStatusBadges(participant: ParticipantInfo): VoiceStatusB
   const spaceId = useSpaceStore((s) => currentVoiceChannelId ? s.channelToSpaceMap.get(currentVoiceChannelId) : null);
 
   const { isLocal, userId } = participant;
+  const afk = useVoiceStore((s) => !!s.currentVoiceChannelId && !s.activeDmCall &&
+    (isLocal ? s.afkPreviousAudio !== null : s.voiceUserStates.get(userId)?.isAfk === true));
   const isSpaceMuted = spaceId ? spaceMutedUserIds.has(`${spaceId}:${userId}`) : false;
   const isSpaceDeafened = spaceId ? spaceDeafenedUserIds.has(`${spaceId}:${userId}`) : false;
   const isPermissionMuted = spaceId ? permissionMutedUserIds.has(`${spaceId}:${userId}`) : false;
 
   const muted = participant.isMuted || isSpaceMuted || isSpaceDeafened || isPermissionMuted;
   const deafened = (isLocal ? isDeafened : participant.isDeafened) || isSpaceDeafened;
-  const cameraOn = !isLocal && participant.isCameraOn;
+  const cameraOn = !isLocal && participant.isCameraOn && !participant.isCameraPaused;
   const locallyMuted = !isLocal && (participantMutes.get(userId) ?? false);
 
   return {
     muted,
     mutedByModeration: isSpaceMuted || isSpaceDeafened || isPermissionMuted,
     deafened,
+    afk,
     deafenedByModeration: isSpaceDeafened,
     cameraOn,
     cameraUnwatched: unwatchedCameras.has(userId),
     locallyMuted,
-    any: muted || deafened || cameraOn || locallyMuted,
+    any: afk || muted || deafened || cameraOn || locallyMuted,
   };
 }
 
@@ -68,6 +72,11 @@ export function VoiceStatusBadges({ badges }: { badges: VoiceStatusBadgeState })
   const { t } = useTranslation(['voice', 'common']);
   return (
     <>
+      {badges.afk && (
+        <span className="rounded-full bg-black/75 px-1.5 text-[10px] font-bold leading-5 text-white">
+          {t('voice:badges.afk')}
+        </span>
+      )}
       {badges.muted && (
         <div data-testid="voice-badge-muted" className={`w-5 h-5 ${badges.mutedByModeration ? 'bg-accent-amber/90' : 'bg-accent-rose/90'} rounded-full flex items-center justify-center`}>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="white">

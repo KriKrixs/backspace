@@ -13,7 +13,8 @@
     "audio": "Audiodatei",
     "files_one": "📎 {{count}} Datei",
     "files_other": "📎 {{count}} Dateien",
-    "withSender": "{{name}}: {{text}}"
+    "withSender": "{{name}}: {{text}}",
+    "fromYou": "Du: {{text}}"
   },
   "system": {
     "spaceInviteNamed": "📨 Einladung zu {{spaceName}} gesendet",
@@ -27,7 +28,8 @@
     "renamedTo": "{{actor}} hat die Gruppe in „{{name}}“ umbenannt",
     "nameCleared": "{{actor}} hat den Gruppennamen entfernt",
     "iconChanged": "{{actor}} hat das Gruppensymbol geändert",
-    "generic": "Systemmeldung"
+    "generic": "Systemmeldung",
+    "messagePinned": "{{actor}} hat eine Nachricht angeheftet"
   },
   "deletedNotice": {
     "accountDeleted": "Das Konto dieser Person wurde gelöscht"

@@ -4,7 +4,6 @@ import { useUIStore } from '../../stores/uiStore';
 import { useChatStore } from '../../stores/chatStore';
 import { isIncomingRequest, useSocialStore } from '../../stores/socialStore';
 import { useSpaceStore } from '../../stores/spaceStore';
-import { useNavigate } from 'react-router-dom';
 import { useInstanceUpdateBadge } from '../../hooks/useInstanceUpdateBadge';
 import { useHubUpdateState } from '../../hooks/useHubUpdateState';
 
@@ -13,7 +12,6 @@ export function MobileBottomNav() {
   const mobileScreen = useUIStore((s) => s.mobileScreen);
   const mobileStack = useUIStore((s) => s.mobileStack);
   const setMobileTab = useUIStore((s) => s.setMobileTab);
-  const navigate = useNavigate();
 
   // Badge data
   const unreadChannels = useChatStore((s) => s.unreadChannels);
@@ -42,8 +40,6 @@ export function MobileBottomNav() {
   const pendingIncoming = requests.filter(r => r.status === 'pending' && isIncomingRequest(r));
 
   const handleTab = (tab: 'spaces' | 'dms' | 'you') => {
-    setMobileTab(tab);
-    if (tab === 'dms') navigate('/channels/@me');
     if (tab === 'spaces') {
       // Prefer `currentSpaceId` (the canonical "currently selected space" —
       // updated by URL routing, the space strip, SpaceInviteCard joins, etc.).
@@ -55,8 +51,9 @@ export function MobileBottomNav() {
       // would fall back to `spaces[0]`.
       const { currentSpaceId, lastSelectedSpaceId } = useSpaceStore.getState();
       const target = currentSpaceId ?? lastSelectedSpaceId;
-      if (target) navigate(`/channels/${target}`);
-      else navigate('/');
+      setMobileTab(tab, target ? `/channels/${target}` : '/channels/@me');
+    } else {
+      setMobileTab(tab, tab === 'dms' ? '/channels/@me' : undefined);
     }
   };
 

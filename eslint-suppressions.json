@@ -35,11 +35,6 @@
       "count": 1
     }
   },
-  "packages/server/src/routes/admin.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/server/src/routes/channels.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -128,11 +123,6 @@
       "count": 2
     }
   },
-  "packages/server/src/routes/messages.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "packages/server/src/routes/settings.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -183,14 +173,9 @@
       "count": 7
     }
   },
-  "packages/server/src/utils/storageJanitor.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    }
-  },
   "packages/server/src/ws/events.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 6
+      "count": 5
     }
   },
   "packages/server/src/ws/handler.ts": {
@@ -457,7 +442,7 @@
   },
   "packages/web/src/hooks/useLiveKit.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 4
@@ -552,9 +537,6 @@
   "packages/web/src/stores/voiceStore.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "packages/web/src/test/setup.ts": {

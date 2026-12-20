@@ -16,9 +16,11 @@ import type {
   ChannelCategory,
   DmChannel,
   ServerEvent,
+  VoiceUserStatus,
   SpaceFolder,
   SpaceLayoutItem,
   ReadState,
+  PinState,
   ActiveCallInfo,
   Activity,
   PresenceIdentity,
@@ -39,6 +41,8 @@ import { memberRolesView, rolesForViewer } from '../utils/permissionDataView.js'
 import { canCountUnread, readyMentionCounts, readyUnreadCounts, unreadCountFollowUp } from './channelUnreadCounts.js';
 import { userWrittenMessages } from '../db/userWrittenMessages.js';
 import { readDmSidebarPins } from '../utils/dmSidebarPins.js';
+import { pinStatesForUser } from '../utils/pinStates.js';
+import { ownerDisplayView } from '../utils/ownerDisplay.js';
 
 // ─── Heartbeat State ──────────────────────────────────────────────────────────
 const wsIsAlive: WeakMap<WebSocket, boolean> = new WeakMap();
@@ -135,7 +139,7 @@ class ConnectionManager implements ReplicaSessionHost {
   // O(1) reverse index: userId → roomId
   private userToRoom: Map<string, string> = new Map();
   // userId → { isMuted, isDeafened, isCameraOn, isScreenSharing } — voice user status
-  private voiceUserStates: Map<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }> = new Map();
+  private voiceUserStates: Map<string, VoiceUserStatus> = new Map();
   // userId → Timeout
   private pendingOfflineTimeouts: Map<string, NodeJS.Timeout> = new Map();
   // Voice has a longer grace than presence so a VPN/network handover can be
@@ -534,13 +538,13 @@ class ConnectionManager implements ReplicaSessionHost {
   buildSpaceVoiceState(spaceId: string, userId: string): {
     voiceStates: Record<string, string[]>;
     voiceChannelElapsedSeconds: Record<string, number>;
-    voiceUserStates: Record<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }>;
+    voiceUserStates: Record<string, VoiceUserStatus>;
     spaceVoiceStates: Record<string, { spaceMuted: boolean; spaceDeafened: boolean; permissionMuted: boolean }>;
   } {
     const db = getDb();
     const voiceStates: Record<string, string[]> = {};
     const voiceChannelElapsedSeconds: Record<string, number> = {};
-    const voiceUserStates: Record<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }> = {};
+    const voiceUserStates: Record<string, VoiceUserStatus> = {};
     const spaceVoiceStates: Record<string, { spaceMuted: boolean; spaceDeafened: boolean; permissionMuted: boolean }> = {};
 
     // Who is currently in each of this space's voice channels the user can VIEW.
@@ -1147,13 +1151,13 @@ class ConnectionManager implements ReplicaSessionHost {
     return this.voiceRooms;
   }
 
-  // ─── Voice User Status (unchanged) ────────────────────────────────────────
+  // ─── Voice User Status ────────────────────────────────────────
 
-  setVoiceUserStatus(userId: string, isMuted: boolean, isDeafened: boolean, isCameraOn: boolean, isScreenSharing: boolean): void {
-    this.voiceUserStates.set(userId, { isMuted, isDeafened, isCameraOn, isScreenSharing });
+  setVoiceUserStatus(userId: string, isMuted: boolean, isDeafened: boolean, isCameraOn: boolean, isScreenSharing: boolean, isAfk = false): void {
+    this.voiceUserStates.set(userId, { isMuted, isDeafened, isCameraOn, isScreenSharing, ...(isAfk ? { isAfk } : {}) });
   }
 
-  getVoiceUserStatus(userId: string): { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean } | undefined {
+  getVoiceUserStatus(userId: string): VoiceUserStatus | undefined {
     return this.voiceUserStates.get(userId);
   }
 
@@ -1216,7 +1220,7 @@ class ConnectionManager implements ReplicaSessionHost {
     return this.permissionMutedUsers.has(`${spaceId}:${userId}`);
   }
 
-  getAllVoiceUserStates(): Map<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }> {
+  getAllVoiceUserStates(): Map<string, VoiceUserStatus> {
     return this.voiceUserStates;
   }
 
@@ -1527,9 +1531,11 @@ export function buildReadyPayload(userId: string): {
   dmPinsUpdatedAt: number | undefined;
   voiceStates: Record<string, string[]>;
   voiceChannelElapsedSeconds: Record<string, number>;
-  voiceUserStates: Record<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }>;
+  voiceUserStates: Record<string, VoiceUserStatus>;
   spaceVoiceStates: Record<string, { spaceMuted: boolean; spaceDeafened: boolean; permissionMuted: boolean }>;
   supportsPoke: boolean;
+  supportsPins: boolean;
+  pinStates: Record<string, PinState>;
   unreadCounts: Record<string, number>;
   unreadMentionCounts: Record<string, number>;
   readStates: ReadState[];
@@ -1734,6 +1740,7 @@ export function buildReadyPayload(userId: string): {
         avatarColor: (spaceRow.avatarColor as Space['avatarColor']) ?? null,
         ownerId: spaceRow.ownerId,
         ownerTitle: spaceRow.ownerTitle,
+        ownerDisplay: ownerDisplayView(spaceRow),
         inviteCode: spaceRow.inviteCode,
         visibility: (spaceRow.visibility ?? 'private') as SpaceWithChannelsAndMembers['visibility'],
         directoryListed: spaceRow.directoryListed === 1,
@@ -1893,7 +1900,7 @@ export function buildReadyPayload(userId: string): {
   }
 
   // Build voice user states — includes both space and DM participants now
-  const voiceUserStates: Record<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }> = {};
+  const voiceUserStates: Record<string, VoiceUserStatus> = {};
   for (const chId of Object.keys(voiceStates)) {
     const usersInChannel = voiceStates[chId];
     if (usersInChannel) {
@@ -2015,7 +2022,10 @@ export function buildReadyPayload(userId: string): {
   const cursors = new Map(readStateRows.map(rs => [rs.channelId, rs.lastReadMessageId]));
   const unreadCounts = readyUnreadCounts(userId, countableChannelIds, dmChannels.map(dm => dm.id), cursors);
   const unreadMentionCounts = readyMentionCounts(userId, countableChannelIds, cursors);
-  return { supportsPoke: true, unreadCounts, unreadMentionCounts, user, spaces, dmChannels, folders, spaceLayout, layoutUpdatedAt, dmPins, dmPinsUpdatedAt, voiceStates, voiceChannelElapsedSeconds, voiceUserStates, spaceVoiceStates, readStates, activeCalls, userActivities, userActivityIdentities, rejectedPeerOrigins, awaitingApprovalPeerOrigins, activePeerOrigins, pendingApprovalCount };
+  // Pins of the channels whose history the user can read, and of their DMs
+  // (websocket.md, "Pinned messages").
+  const pinStates = pinStatesForUser(userId, countableChannelIds, dmChannels.map(dm => dm.id));
+  return { supportsPoke: true, supportsPins: true, pinStates, unreadCounts, unreadMentionCounts, user, spaces, dmChannels, folders, spaceLayout, layoutUpdatedAt, dmPins, dmPinsUpdatedAt, voiceStates, voiceChannelElapsedSeconds, voiceUserStates, spaceVoiceStates, readStates, activeCalls, userActivities, userActivityIdentities, rejectedPeerOrigins, awaitingApprovalPeerOrigins, activePeerOrigins, pendingApprovalCount };
 }
 
 export async function registerWebSocket(app: FastifyInstance): Promise<void> {

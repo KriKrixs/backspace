@@ -49,7 +49,7 @@ export function countChannelUnread(userId: string, channelId: string, cursor: st
   const unread = db.select({ one: sql<number>`1`.as('one') }).from(schema.messages).where(and(
     eq(schema.messages.channelId, channelId),
     sql`CAST(${schema.messages.id} AS INTEGER) > CAST(${cursor} AS INTEGER)`,
-    ne(schema.messages.userId, userId),
+    sql`${schema.messages.userId} IS NOT ${userId}`,
     userWrittenMessages(),
   )).limit(UNREAD_COUNT_CAP).as('unread');
   return db.select({ count: sql<number>`count(*)` }).from(unread).get()?.count ?? 0;
@@ -62,6 +62,8 @@ export function countChannelUnread(userId: string, channelId: string, cursor: st
  */
 export interface MentionContext {
   roleIds: string[];
+  /** The reader owns the space, so the owner group mention (`<@&owner>`) is theirs. */
+  ownsSpace: boolean;
   suppressEveryone: boolean;
   suppressRoles: boolean;
 }
@@ -80,8 +82,11 @@ export function mentionContext(userId: string, spaceId: string): MentionContext 
     eq(schema.notificationSettings.spaceId, spaceId),
     isNull(schema.notificationSettings.channelId),
   )).get();
+  const ownsSpace = db.select({ ownerId: schema.spaces.ownerId }).from(schema.spaces)
+    .where(eq(schema.spaces.id, spaceId)).get()?.ownerId === userId;
   return {
     roleIds,
+    ownsSpace,
     suppressEveryone: setting?.suppressEveryone === 1,
     suppressRoles: setting?.suppressRoles === 1,
   };
@@ -98,14 +103,14 @@ export function countChannelMentions(userId: string, channelId: string, cursor: 
   const rows = getDb().select({ content: schema.messages.content }).from(schema.messages).where(and(
     eq(schema.messages.channelId, channelId),
     sql`CAST(${schema.messages.id} AS INTEGER) > CAST(${cursor} AS INTEGER)`,
-    ne(schema.messages.userId, userId),
+    sql`${schema.messages.userId} IS NOT ${userId}`,
     userWrittenMessages(),
   )).orderBy(desc(sql`CAST(${schema.messages.id} AS INTEGER)`)).limit(UNREAD_COUNT_CAP).all();
   let mentions = 0;
   for (const row of rows) {
     if (!row.content) continue;
     const stamps = massMentionFields(row.content);
-    if (countsAsUnreadMention({ myId: userId, myRoleIds: context.roleIds, content: row.content, ...stamps }, context)) mentions += 1;
+    if (countsAsUnreadMention({ myId: userId, myRoleIds: context.roleIds, ownsSpace: context.ownsSpace, content: row.content, ...stamps }, context)) mentions += 1;
   }
   return mentions;
 }

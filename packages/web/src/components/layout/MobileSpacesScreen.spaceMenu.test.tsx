@@ -11,12 +11,13 @@ vi.mock('../../audio/AudioManager', () => ({
   },
 }));
 
-import { act, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { HttpError } from '../../api/client';
 import { useContextMenuStore, type ContextMenuAction } from '../../stores/contextMenuStore';
 import { useSpaceStore, type TaggedSpace } from '../../stores/spaceStore';
 import { useUIStore } from '../../stores/uiStore';
+import { ContextMenuRenderer } from '../ui/ContextMenuRenderer';
 import { MobileSpacesScreen } from './MobileSpacesScreen';
 
 const SPACE: TaggedSpace = {
@@ -41,6 +42,7 @@ function renderScreen() {
   return render(
     <MemoryRouter initialEntries={['/channels/@me']}>
       <MobileSpacesScreen />
+      <ContextMenuRenderer />
     </MemoryRouter>,
   );
 }
@@ -78,7 +80,31 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   useSpaceStore.setState({ generateInvite: realGenerateInvite });
+});
+
+it('opens notification settings on the first tap after holding a space icon', async () => {
+  vi.useFakeTimers();
+  const { container } = renderScreen();
+  const button = container.querySelector('button[data-context-menu]');
+  if (!button) throw new Error('space rail has no space button');
+
+  fireEvent.touchStart(button, { touches: [{ clientX: 20, clientY: 40 }] });
+  await act(async () => { vi.advanceTimersByTime(500); });
+  const release = createEvent.touchEnd(button);
+  fireEvent(button, release);
+
+  const notifications = screen.getByRole('menuitem', { name: 'Notification settings' });
+  fireEvent.touchStart(notifications, { touches: [{ clientX: 60, clientY: 500 }] });
+  const tap = createEvent.touchEnd(notifications);
+  fireEvent(notifications, tap);
+  fireEvent.click(notifications);
+
+  expect(screen.getByRole('heading', { name: 'Notifications for Kobold' })).toBeVisible();
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  expect(release.defaultPrevented).toBe(true);
+  expect(tap.defaultPrevented).toBe(false);
 });
 
 describe('MobileSpacesScreen space menu: Invite People', () => {

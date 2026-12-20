@@ -4,12 +4,14 @@
     "close": "Fechar chat"
   },
   "badges": {
+    "afk": "AFK",
     "mutedNoPermission": "Silenciado (sem permissão para falar)",
     "spaceMuted": "Silenciado no espaço",
     "mutedSpaceDeafened": "Silenciado (ensurdecido no espaço)",
     "spaceDeafened": "Ensurdecido no espaço",
     "locallyMuted": "Silenciado localmente",
     "live": "AO VIVO",
+    "paused": "Em pausa",
     "you": "(você)"
   },
   "moderation": {
@@ -163,7 +165,16 @@
     "watch": "Assistir à transmissão",
     "watchShort": "Assistir",
     "mute": "Silenciar transmissão",
-    "isStreaming": "{{name}} está transmitindo"
+    "isStreaming": "{{name}} está transmitindo",
+    "paused": "Compartilhamento de tela pausado",
+    "watchersLabel_one": "{{count}} pessoa assistindo à sua transmissão",
+    "watchersLabel_many": "{{count}} pessoas assistindo à sua transmissão",
+    "watchersLabel_other": "{{count}} pessoas assistindo à sua transmissão",
+    "watchersTitle": "Quem está assistindo",
+    "watchersHeading_one": "Assistindo — {{count}}",
+    "watchersHeading_many": "Assistindo — {{count}}",
+    "watchersHeading_other": "Assistindo — {{count}}",
+    "watchersEmpty": "Ninguém está assistindo ainda"
   },
   "streamDiagnostics": {
     "publisherNetwork": "A rede de quem transmite está instável",
@@ -179,6 +190,10 @@
   },
   "channelDuration": "Canal ativo há {{duration}}",
   "controls": {
+    "goAfk": "Ativar modo AFK",
+    "leaveAfk": "Sair do modo AFK",
+    "cameraAfkDisabled": "Saia do AFK para iniciar sua câmera",
+    "screenAfkDisabled": "Saia do AFK para iniciar o compartilhamento de tela",
     "spaceMutedSelfMuted": "Silenciado no espaço (você também se silenciou)",
     "unmuteShortcut": "Reativar microfone (M)",
     "muteShortcut": "Silenciar (M)",
@@ -191,9 +206,12 @@
     "cameraOff": "Desligar câmera",
     "cameraOn": "Ligar câmera",
     "stopSharing": "Parar de compartilhar",
+    "pauseSharing": "Pausar compartilhamento",
+    "resumeSharing": "Retomar compartilhamento",
     "shareScreen": "Compartilhar tela",
     "shareOptions": "Opções de compartilhamento de tela",
     "toggleChat": "Alternar chat",
+    "toggleChatUnread": "Alternar chat (mensagens não lidas)",
     "exitFullscreen": "Sair da tela cheia (Esc)",
     "fullscreen": "Tela cheia",
     "disconnect": "Desconectar",
@@ -214,6 +232,11 @@
     "retry": "Tentar novamente"
   },
   "camera": {
+    "options": "Opções da câmera",
+    "pause": "Pausar câmera",
+    "resume": "Retomar câmera",
+    "paused": "Câmera pausada",
+    "pauseChangeFailed": "Não foi possível alterar o estado de pausa da câmera.",
     "auto": "Automático",
     "autoSystemDefault": "Automático (padrão do sistema)",
     "selected": "Câmera selecionada",
@@ -247,6 +270,13 @@
     "muteMicrophone": "Silenciar microfone",
     "switchChannel": "Trocar de canal",
     "join": "Entrar na voz"
+  },
+  "joinConfirm": {
+    "title": "Entrar em {{channel}}?",
+    "description": "Você será conectado a este canal de voz.",
+    "leaveCurrentChannel": "Você vai sair do seu canal de voz atual e se conectar a este.",
+    "leaveCall": "Você vai sair da sua chamada atual e se conectar a este canal de voz.",
+    "confirm": "Entrar"
   },
   "mobileCall": {
     "collapse": "Recolher chamada",

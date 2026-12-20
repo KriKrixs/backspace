@@ -136,12 +136,45 @@ export interface Space {
    * client reads it through `ownerGroupTitle` and `hostKeepsOwnerTitle`.
    */
   ownerTitle: string | null;
+  /**
+   * How the member list, messages and profiles show the owner. Set by the
+   * owner alone and reset on an ownership transfer, like `ownerTitle`. Absent
+   * from instances before the setting; the client reads it through
+   * `ownerDisplayOf`, which falls back to `DEFAULT_OWNER_DISPLAY`.
+   */
+  ownerDisplay?: OwnerDisplay;
   inviteCode: string | null;
   visibility: SpaceVisibility;
   directoryListed: boolean;
   description: string | null;
   createdAt: number;
 }
+
+/**
+ * The owner group's display settings (docs/systems/spaces.md, "Owner
+ * display"). The owner can hold roles; these say how they are shown next to
+ * them. None of it changes a permission: the owner holds every bit.
+ */
+export interface OwnerDisplay {
+  /** Listed in their own group at the top of the member list; otherwise under their top role, like anyone else. */
+  hoisted: boolean;
+  /** The owner's name colour (`#rrggbb`), or null for the default rose. */
+  color: string | null;
+  /** Whether the owner's colour wins over the colour of their top role. Without a role, the owner's colour applies anyway. */
+  colorOverridesRoles: boolean;
+  /** A crown beside the owner's name in the member list. */
+  crown: boolean;
+  /** Whether any member may mention the owner group (`<@&owner>`); MENTION_EVERYONE holders always may. */
+  mentionable: boolean;
+}
+
+export const DEFAULT_OWNER_DISPLAY: Readonly<OwnerDisplay> = Object.freeze({
+  hoisted: true,
+  color: null,
+  colorOverridesRoles: false,
+  crown: false,
+  mentionable: false,
+});
 
 export interface InvitePreview {
   spaceId: string;
@@ -257,6 +290,20 @@ export interface Role {
   position: number;
   permissions?: string; // BigInt decimal string (bitwise)
   isEveryone?: boolean; // UI hint: true when role.id === space.id
+  /**
+   * Whether any member who can send in a channel may mention the role
+   * (`<@&id>`); without it only MENTION_EVERYONE holders may. Always false on
+   * @everyone, which is mentioned by keyword. Absent from instances before
+   * the setting, where every role mention needs MENTION_EVERYONE.
+   */
+  mentionable?: boolean;
+  /**
+   * Whether the role's holders are listed in their own group in the member
+   * list: a member goes under their highest role that is (`memberGroup`).
+   * Always false on @everyone. Absent from instances before the setting,
+   * where every role groups its holders.
+   */
+  hoisted?: boolean;
   createdAt: number;
 }
 
@@ -403,6 +450,20 @@ export interface ReadState {
   channelId: string;
   lastReadMessageId: string;
 }
+
+/**
+ * The pins of one space channel or DM as one user sees them: when the newest
+ * message still pinned there was pinned, and when the user last opened its
+ * pinned messages. The pin button shows a dot while `lastPinAt` is later than
+ * `seenAt` (docs/systems/websocket.md, "Pinned messages").
+ */
+export interface PinState {
+  lastPinAt: number | null;
+  seenAt: number | null;
+}
+
+/** Most messages one channel or DM can hold pinned at once. */
+export const MAX_PINS_PER_CHANNEL = 250;
 
 // ─── Notification Settings ─────────────────────────────────────────────────
 // Per-space and per-channel alert preferences, stored on the instance that
@@ -554,9 +615,33 @@ export function resolveChannelNotificationPolicy(
 
 // ─── Message Types ──────────────────────────────────────────────────────────
 
+export interface ChannelWebhook {
+  id: string;
+  channelId: string;
+  name: string;
+  avatarUrl: string | null;
+  createdAt: number;
+}
+
+export type WebhookSettings = Pick<ChannelWebhook, 'name' | 'avatarUrl'>;
+export type IssuedWebhook = ChannelWebhook & { token: string };
+
+/** Saved with the message so a rename or revocation never rewrites history. */
+export interface WebhookSnapshot extends WebhookSettings {
+  id: string;
+  embeds: Embed[];
+  /**
+   * The webhook's created name, captured at post time. The `name` field above
+   * is the per-message `username` override; this keeps the original webhook
+   * name displayable even after the webhook is renamed or deleted.
+   */
+  webhookName?: string;
+}
+
 export interface Message {
   id: string;
   channelId: string;
+  /** Account id, or a virtual webhook:<id> display identity with no user row. */
   userId: string;
   replyToId: string | null;
   content: string | null;
@@ -566,16 +651,30 @@ export interface Message {
   /**
    * Space channel messages only, set by the instance hosting the space
    * (`massMentionFields` in `mentions.ts`): the content has `@everyone` or
-   * `@here`, and the role ids it mentions. That instance stores a new mass
-   * mention only from an author holding MENTION_EVERYONE, so a client alerts
-   * on mass mentions from these fields alone. Absent from instances before
+   * `@here`, and the role ids it mentions (`OWNER_MENTION_ID` for the owner
+   * group). That instance stores a new mass mention only from an author
+   * holding MENTION_EVERYONE, or a mention of a role marked mentionable, so a
+   * client alerts on mass mentions from these fields alone. Absent from instances before
    * MENTION_EVERYONE, whose mass mentions therefore never alert.
    */
   mentionEveryone?: boolean;
   mentionRoleIds?: string[];
+  /**
+   * When the message was pinned in its channel, or null when it is not
+   * pinned. Absent from instances that predate pins. See docs/systems/api.md,
+   * "Pinned messages".
+   */
+  pinnedAt?: number | null;
 }
 
 export interface MessageWithUser extends Message {
+  webhookId?: string;
+  /**
+   * The webhook's configured name at the time of the message (from the
+   * delivery snapshot). The per-message `username` override — which may
+   * differ — lives on `user.displayName`.
+   */
+  webhookName?: string;
   user: User;
   attachments: Attachment[];
   embeds: Embed[];
@@ -595,6 +694,23 @@ export interface Reaction {
 }
 
 // ─── Attachment Types ───────────────────────────────────────────────────────
+
+/** Bytes confirmed by the final store during this attempt. */
+export interface UploadProcessing {
+  loaded: number;
+  total: number;
+  retrying: boolean;
+}
+
+export interface UploadStatus {
+  id: string;
+  /** Only a completed publication returns null. */
+  processing: UploadProcessing | null;
+}
+
+export interface UploadReceipt extends Attachment {
+  processing?: UploadProcessing;
+}
 
 export interface Attachment {
   id: string;
@@ -621,7 +737,7 @@ export interface Attachment {
 
 // ─── Embed Types ──────────────────────────────────────────────────────────
 
-export type EmbedType = 'generic' | 'video' | 'image' | 'audio' | 'rich';
+export type EmbedType = 'generic' | 'video' | 'image' | 'audio' | 'rich' | 'webhook';
 export type EmbedProvider = 'youtube' | 'vimeo' | 'spotify';
 
 export interface Embed {
@@ -630,6 +746,10 @@ export interface Embed {
   dmMessageId: string | null;
   url: string;
   embedType: EmbedType;
+  fields?: { name: string; value: string; inline: boolean }[];
+  footer?: string;
+  author?: string;
+  thumbnail?: string;
   provider: EmbedProvider | null;
   title: string | null;
   description: string | null;
@@ -708,6 +828,8 @@ export interface DmMessage {
   // Federation relay identity
   sourceMessageId?: string | null;
   sourceInstance?: string | null;
+  /** When the message was pinned in its conversation, or null. Absent from instances that predate pins. */
+  pinnedAt?: number | null;
 }
 
 export interface DmMessageWithUser extends DmMessage {
@@ -777,6 +899,15 @@ export interface DmCallUndeliverableFailure {
   affectedUserIds?: string[];
 }
 
+/** Ephemeral status for a participant in a voice session. */
+export interface VoiceUserStatus {
+  isMuted: boolean;
+  isDeafened: boolean;
+  isCameraOn: boolean;
+  isScreenSharing: boolean;
+  isAfk?: boolean;
+}
+
 // Client → Server Events
 export type ClientEvent =
   | { type: 'auth'; token: string; client?: ClientKind }
@@ -800,7 +931,7 @@ export type ClientEvent =
   | { type: 'dm_call_accept'; dmChannelId: string | null; federatedCallId?: string | null }
   | { type: 'dm_call_reject'; dmChannelId: string | null; federatedCallId?: string | null }
   | { type: 'dm_call_end'; dmChannelId: string | null; federatedCallId?: string | null }
-  | { type: 'voice_status'; isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }
+  | ({ type: 'voice_status' } & VoiceUserStatus)
   | { type: 'voice_space_mute'; userId: string; muted: boolean }
   | { type: 'voice_space_deafen'; userId: string; deafened: boolean }
   | { type: 'voice_move'; userId: string; targetChannelId: string }
@@ -823,8 +954,15 @@ export interface PresenceIdentity {
 // Server → Client Events
 export type ServerEvent =
   | { type: 'channel_poke'; message: MessageWithUser }
-  | { type: 'ready'; user: User; spaces: SpaceWithChannelsAndMembers[]; dmChannels: DmChannel[]; folders?: SpaceFolder[]; spaceLayout?: SpaceLayoutItem[] | null; layoutUpdatedAt?: number; dmPins?: string[]; dmPinsUpdatedAt?: number; voiceStates?: Record<string, string[]>; voiceChannelElapsedSeconds?: Record<string, number>; voiceUserStates?: Record<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }>; supportsPoke?: boolean; unreadCounts?: Record<string, number>; unreadMentionCounts?: Record<string, number>; readStates?: ReadState[]; activeCalls?: ActiveCallInfo[]; spaceVoiceStates?: Record<string, { spaceMuted: boolean; spaceDeafened: boolean }>; userActivities?: Record<string, Activity[]>; userActivityIdentities?: Record<string, PresenceIdentity>; rejectedPeerOrigins?: string[]; awaitingApprovalPeerOrigins?: string[]; activePeerOrigins?: string[]; pendingApprovalCount?: number }
+  | { type: 'ready'; user: User; spaces: SpaceWithChannelsAndMembers[]; dmChannels: DmChannel[]; folders?: SpaceFolder[]; spaceLayout?: SpaceLayoutItem[] | null; layoutUpdatedAt?: number; dmPins?: string[]; dmPinsUpdatedAt?: number; voiceStates?: Record<string, string[]>; voiceChannelElapsedSeconds?: Record<string, number>; voiceUserStates?: Record<string, VoiceUserStatus>; supportsPoke?: boolean; supportsPins?: boolean; pinStates?: Record<string, PinState>; unreadCounts?: Record<string, number>; unreadMentionCounts?: Record<string, number>; readStates?: ReadState[]; activeCalls?: ActiveCallInfo[]; spaceVoiceStates?: Record<string, { spaceMuted: boolean; spaceDeafened: boolean }>; userActivities?: Record<string, Activity[]>; userActivityIdentities?: Record<string, PresenceIdentity>; rejectedPeerOrigins?: string[]; awaitingApprovalPeerOrigins?: string[]; activePeerOrigins?: string[]; pendingApprovalCount?: number }
   | { type: 'channel_unread_count'; counts: Record<string, number>; mentionCounts?: Record<string, number> }
+  // A message of a space channel or DM (`channelId` is either id) was pinned
+  // or unpinned; `lastPinAt` is the channel's newest pin after the change.
+  // A pin in a space channel carries its system message (a DM's arrives as a
+  // dm_message_created, like the conversation's other system messages).
+  | { type: 'message_pin_updated'; channelId: string; messageId: string; pinnedAt: number | null; lastPinAt: number | null; systemMessage?: MessageWithUser }
+  // The user opened a channel's pinned messages in another session.
+  | { type: 'pins_ack'; channelId: string; seenAt: number }
   | { type: 'message_created'; message: MessageWithUser }
   | { type: 'message_updated'; message: MessageWithUser }
   | { type: 'message_deleted'; messageId: string; channelId: string }
@@ -854,8 +992,8 @@ export type ServerEvent =
   | { type: 'dm_call_rejected'; dmChannelId: string | null; federatedCallId?: string }
   | { type: 'dm_call_ended'; dmChannelId: string | null; federatedCallId?: string }
   | { type: 'dm_call_undeliverable'; dmChannelId: string | null; federatedCallId: string; terminal: boolean; phase: DmCallPhase; failures: DmCallUndeliverableFailure[] }
-  | { type: 'voice_status_update'; userId: string; channelId: string; isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }
-  | { type: 'space_voice_state'; spaceId: string; voiceStates: Record<string, string[]>; voiceChannelElapsedSeconds: Record<string, number>; voiceUserStates: Record<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }>; spaceVoiceStates: Record<string, { spaceMuted: boolean; spaceDeafened: boolean; permissionMuted: boolean }> }
+  | ({ type: 'voice_status_update'; userId: string; channelId: string } & VoiceUserStatus)
+  | { type: 'space_voice_state'; spaceId: string; voiceStates: Record<string, string[]>; voiceChannelElapsedSeconds: Record<string, number>; voiceUserStates: Record<string, VoiceUserStatus>; spaceVoiceStates: Record<string, { spaceMuted: boolean; spaceDeafened: boolean; permissionMuted: boolean }> }
   | { type: 'dm_channel_created'; dmChannel: DmChannel }
   | { type: 'dm_channel_closed'; dmChannelId: string }
   | { type: 'dm_channel_updated'; dmChannelId: string; name: string | null; icon: string | null }
@@ -976,6 +1114,8 @@ export interface UpdateChannelRequest {
 
 export interface UpdateSpaceRequest {
   ownerTitle?: string | null;
+  /** Owner only, like `ownerTitle`. Any subset of the fields; `color` null resets to the default. */
+  ownerDisplay?: Partial<OwnerDisplay>;
   name?: string;
   icon?: string;
   banner?: string;
@@ -1497,7 +1637,8 @@ export interface FederationRelayEvent {
     | 'dm_typing_start' | 'dm_typing_stop'
     | 'profile_update' | 'presence_update'
     | 'read_state_update'
-    | 'dm_close' | 'dm_reopen';
+    | 'dm_close' | 'dm_reopen'
+    | 'pin_add' | 'pin_remove';
   contextType?: 'dm' | 'friend' | 'profile';
   dmChannelId?: string;
   messageId: string;
@@ -1574,6 +1715,22 @@ export interface FederationRelayEvent {
     homeUserId: string;
     homeInstance: string;
   };
+  /** `pin_add` / `pin_remove`: the message and who pinned or unpinned it. */
+  pin?: FederationRelayPin;
+}
+
+/**
+ * A DM message pinned or unpinned, as `pin_add` / `pin_remove` relay it
+ * (docs/systems/federation.md, "Pin Relay"). The message is named in shared
+ * coordinates (`FederationMessageRef`), the actor by federated identity, and
+ * `at` is when the pin state changed on the actor's instance: the pin time of
+ * an add, the unpin time of a remove. Receivers apply the newest `at` per
+ * message and ignore older ones.
+ */
+export interface FederationRelayPin extends FederationMessageRef {
+  homeUserId: string;
+  homeInstance: string;
+  at: number;
 }
 
 export interface FederationCallPayload {

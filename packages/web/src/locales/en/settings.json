@@ -25,6 +25,11 @@
       "volume": {
         "label": "Input Volume"
       },
+      "gate": {
+        "label": "Voice activation",
+        "description": "Only send your voice when it is louder than the threshold. Drag the marker on the meter to set it.",
+        "thresholdLabel": "Voice activation threshold"
+      },
       "meter": {
         "hint": "The level meter activates once you join a voice channel."
       }
@@ -100,6 +105,17 @@
       "showOnSwitch": {
         "label": "Show floating window during calls",
         "description": "While you are in a voice channel or call and look at something else, a small window keeps the call in view."
+      }
+    },
+    "joinConfirm": {
+      "sectionTitle": "Voice Channels",
+      "enabled": {
+        "label": "Confirm before joining",
+        "description": "A single click on a voice channel asks before connecting. A double click joins right away."
+      },
+      "clickDelay": {
+        "label": "Double-click window",
+        "description": "How long a first click waits for a second one before asking. Raise it if your double clicks open the confirmation."
       }
     },
     "processing": {

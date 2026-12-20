@@ -38,6 +38,7 @@ import {
   type ScrollAnchor,
 } from './scrollAnchor';
 import { layoutPixels } from '../../platform/interfaceScale';
+import { showChannelOnScreen } from '../../utils/windowAttention';
 
 const EMPTY_MESSAGES: MessageWithUser[] = [];
 const EMPTY_PENDING_BUBBLES: PendingBubble[] = [];
@@ -173,7 +174,7 @@ function focusJumpTarget(el: HTMLElement): void {
 
 function isSameGroup(prev: MessageWithUser, curr: MessageWithUser): boolean {
   if (prev.type === 'system' || curr.type === 'system') return false;
-  if (prev.userId !== curr.userId) return false;
+  if (prev.webhookId || curr.webhookId || prev.userId !== curr.userId) return false;
   const timeDiff = curr.createdAt - prev.createdAt;
   return timeDiff < 5 * 60 * 1000; // 5 minutes
 }
@@ -578,6 +579,10 @@ export function MessageList({ channelId, jumpToMessageId, onJumpHandled }: Messa
       loadMessages(channelId);
     }
   }, [channelId, loadMessages, canReadHistory, channelKnown]);
+
+  // On screen while mounted: a message arriving here while the window has the
+  // user's attention does not alert them (sounds.md, "Which messages alert").
+  useEffect(() => showChannelOnScreen(channelId), [channelId]);
 
   // Track the last message ID so the ack re-fires when a temp message is replaced by its server-confirmed ID
   const lastMessageId = messages.length > 0 ? messages[messages.length - 1]?.id ?? '' : '';

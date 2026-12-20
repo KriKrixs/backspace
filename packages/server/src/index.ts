@@ -5,13 +5,17 @@ import rateLimit from '@fastify/rate-limit';
 import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
 import { config } from './config.js';
+import { startUploadQueue, stopUploadQueue } from './storage/index.js';
 import { getDb, getRawDb, closeDatabase } from './db/index.js';
 import { checkFfmpeg } from './utils/thumbnail.js';
+import { drainUploadDeletions } from './utils/fileCleanup.js';
 import { authRoutes } from './routes/auth.js';
 import { userRoutes } from './routes/users.js';
 import { spaceRoutes } from './routes/spaces.js';
 import { channelRoutes } from './routes/channels.js';
+import { webhookRoutes } from './routes/webhooks.js';
 import { messageRoutes } from './routes/messages.js';
+import { pinRoutes } from './routes/pins.js';
 import { stickerRoutes } from './routes/stickers.js';
 import { uploadRoutes } from './routes/uploads.js';
 import { filesRoutes } from './routes/files.js';
@@ -53,6 +57,16 @@ async function main(): Promise<void> {
     trustProxy: config.trustProxy,
     logger: {
       level: 'info',
+      // Never log a webhook's bearer token, even on a failed request.
+      serializers: {
+        req: (req) => ({
+          method: req.method,
+          url: req.url?.replace(/\/api\/webhooks\/.*/i, '/api/webhooks/[redacted]'),
+          host: req.host,
+          remoteAddress: req.ip,
+          remotePort: req.socket?.remotePort,
+        }),
+      },
     },
   });
 
@@ -185,7 +199,8 @@ async function main(): Promise<void> {
 
   // Serve built frontend in production
   const webDistPath = path.resolve(import.meta.dirname ?? '.', '../../web/dist');
-  if (fs.existsSync(webDistPath)) {
+  const serveFrontend = fs.existsSync(webDistPath);
+  if (serveFrontend) {
     await app.register(fastifyStatic, {
       root: webDistPath,
       prefix: '/',
@@ -210,6 +225,8 @@ async function main(): Promise<void> {
   await app.register(spaceRoutes);
   await app.register(channelRoutes);
   await app.register(messageRoutes);
+  await app.register(webhookRoutes);
+  await app.register(pinRoutes);
   await app.register(uploadRoutes);
   await app.register(stickerRoutes);
   await app.register(filesRoutes);
@@ -240,17 +257,17 @@ async function main(): Promise<void> {
     return { status: 'ok', timestamp: Date.now() };
   });
 
-  // SPA fallback - serve index.html for non-API routes
-  if (fs.existsSync(webDistPath)) {
-    app.setNotFoundHandler((request, reply) => {
-      if (request.url.startsWith('/api/') || request.url.startsWith('/ws')) {
-        return reply.code(404).send({ error: 'Not found', statusCode: 404 });
-      }
-      return reply.sendFile('index.html');
-    });
-  }
+  // Fastify's default 404 logs the raw URL, including webhook tokens.
+  // Keep the API fallback even when running without a built frontend.
+  app.setNotFoundHandler((request, reply) => {
+    if (!serveFrontend || request.url.startsWith('/api/') || request.url.startsWith('/ws')) {
+      return reply.code(404).send({ error: 'Not found', statusCode: 404 });
+    }
+    return reply.sendFile('index.html');
+  });
 
   try {
+    startUploadQueue();
     await app.listen({ port: config.port, host: config.host });
     console.log(`Backspace server running at http://${config.host}:${config.port}`);
   } catch (err) {
@@ -294,6 +311,11 @@ async function main(): Promise<void> {
     stopDirectoryPinger();
     stopBackupWorker();
     await app.close();
+    // Bound shutdown on an S3 outage. Local queue files survive a restart.
+    await Promise.race([
+      Promise.all([drainUploadDeletions(), stopUploadQueue()]),
+      new Promise<void>(resolve => setTimeout(resolve, 5_000).unref()),
+    ]);
     closeDatabase(); // checkpoints WAL — leaves a complete on-disk file
     process.exit(0);
   };

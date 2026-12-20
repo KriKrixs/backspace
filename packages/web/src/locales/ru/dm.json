@@ -15,7 +15,8 @@
     "files_few": "📎 {{count}} файла",
     "files_many": "📎 {{count}} файлов",
     "files_other": "📎 {{count}} файла",
-    "withSender": "{{name}}: {{text}}"
+    "withSender": "{{name}}: {{text}}",
+    "fromYou": "Вы: {{text}}"
   },
   "system": {
     "spaceInviteNamed": "📨 Приглашение в {{spaceName}}",
@@ -29,7 +30,8 @@
     "renamedTo": "{{actor}} меняет название группы на «{{name}}»",
     "nameCleared": "{{actor}} удаляет название группы",
     "iconChanged": "{{actor}} меняет значок группы",
-    "generic": "Системное сообщение"
+    "generic": "Системное сообщение",
+    "messagePinned": "{{actor}} закрепляет сообщение"
   },
   "deletedNotice": {
     "accountDeleted": "Аккаунт этого пользователя был удалён"

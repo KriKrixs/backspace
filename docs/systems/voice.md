@@ -4,7 +4,7 @@ Source files:
 - Server: `routes/livekit.ts`, `ws/handler.ts`, `ws/events.ts`
 - Client: `hooks/useLiveKit.ts`, `stores/voiceStore.ts`, `utils/voice.ts`, `utils/voiceActions.ts`, `utils/screenShare.ts`
 - Shared: `packages/shared/src/constants.ts` (bitrate matrix, resolutions)
-- Audio: `audio/AudioManager.ts`, `audio/SpeakingDetector.ts`
+- Audio: `audio/AudioManager.ts`, `audio/SpeakingDetector.ts`, `audio/voiceGate.ts` + `audio/voiceGate.worklet.ts`
 
 ---
 
@@ -16,6 +16,31 @@ Source files:
 4. Server broadcasts `voice_state_update { action: 'join', channelElapsedSeconds }` to space. `channelElapsedSeconds` is the whole occupied duration computed by the server, so client/server clock skew cannot change the channel timer; the client advances it from receipt time on one shared, visibility-aware one-second beat. The duration survives participant joins and reconnect grace, and resets when the last participant leaves.
 5. Client calls `POST /api/livekit/token { channelId }` → gets JWT + LiveKit URL
 6. Client connects to LiveKit room with token
+
+### Join confirmation (desktop sidebar)
+
+On the desktop layout a click on a voice channel row goes through
+`hooks/useVoiceChannelClick` before `joinVoiceChannel`. Two persisted
+`voiceStore` preferences drive it, both set in **User Settings → Voice →
+Voice Channels** (desktop only; mobile has its own `MobileVoiceJoinSheet` on
+tap):
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| `voiceJoinConfirmEnabled` | `true` | A single click opens `VoiceJoinConfirmDialog`; a double click joins at once. Off: every click joins at once. |
+| `voiceJoinClickDelayMs` | `250` | How long a first click waits for a second one on the same channel before the dialog opens. Clamped to 100–1000 ms by `clampVoiceJoinClickDelay`, on write and on rehydrate. |
+
+The browser does not expose the OS double-click interval, hence the setting.
+The join itself always runs inside a click (the second click of a double
+click, or the dialog's Join button), never from the timer, so the microphone
+pre-arm below keeps its user gesture. Keyboard activation (`event.detail ===
+0`) opens the dialog without waiting. Clicking the channel the user is live in
+only navigates to it and never asks; a dropped session in that channel asks
+like any other join. The dialog says what the join leaves: the current DM call,
+or "your current voice channel", worded the same whether that channel is in
+the selected space or another one (only the selected space's channels are
+loaded, so a name could be shown for one case only). It closes itself when its
+channel disappears.
 
 ### Voice presence bootstrap on mid-session space join
 
@@ -339,6 +364,19 @@ Three independent muting mechanisms:
 
 **Effective state:** `effectiveMuted = isMuted || spaceMuted || permissionMuted`
 
+### AFK (user self-AFK)
+Client-only state in `voiceStore.afkPreviousAudio` (`null` = not AFK; otherwise the pre-AFK `{ isMuted, isDeafened }` pair) — persisted across reloads via `partialize`, which folds the pre-AFK pair back into the `isMuted`/`isDeafened` fields that survive the round trip. The server treats AFK like self-mute/deafen: `voice_status` carries `isAfk?` (true while AFK), and every participant's badge renders from `voiceUserStates[userId].isAfk` (websocket.md documents the field on `voice_status`, `voice_status_update` and the ready payload's `voiceUserStates`).
+
+The button is `AfkButton` (`components/voice/AfkButton.tsx`), a `VoiceControls` entry between the screen-share button and the noise-suppression toggle — the label is `badges.afk` ("AFK"), the `title` is `controls.goAfk` / `controls.leaveAfk`, and it's amber (`aria-pressed`) while active. It renders only inside a voice channel (`currentVoiceChannelId` set and no `activeDmCall`) — during a DM call the mute/deafen semantics are different, so there's no AFK.
+
+Flow is `handleAfkAction()` (`utils/voiceActions.ts`):
+1. `toggleAfk()` — entry: stash `{ isMuted, isDeafened }` in `afkPreviousAudio` and force both to `true`; exit: restore the stashed pair and clear it.
+2. `broadcastVoiceStatus()` — sends `isAfk` on `voice_status`; `broadcastDeafenViaLiveKit()` syncs the LiveKit mute state so other clients see the mute change.
+3. **AFK pauses, it does not tear down, media.** Entry: `handleCameraPauseAction(true)` (mutes the camera publication in place, keeps it subscribed) and `handleScreenSharePauseAction(true)` (mutes the screen-share track). A `WeakMap<Room, { camera, screenCapture }>` (`afkMedia`) records exactly what was paused, so `resumeAfkMedia()` only un-mutes the same tracks — a new camera or screen source that replaces the old one while AFK is active is left untouched. The map also guards in-flight races: a second AFK click landing while a resume is still queued keeps the *original* track reference even if it's still muted, and the `afkMedia.get(room) === media` check in `finally` prevents an old resume from clearing a newer entry.
+4. The mute and deafen buttons are disabled while AFK. The camera and screen-share start buttons are also disabled, with a tooltip explaining how to leave AFK. An existing camera or share can still be stopped. Clicking AFK again restores the saved mute and deafen settings. The mute and deafen keybinds and push-to-talk exit AFK by unmuting and undeafening. Each of these exits resumes the media paused by AFK in the current room.
+
+Disconnecting clears AFK and restores the saved mute and deafen settings. The old room tears down its media. Switching between voice channels preserves AFK, and the camera and share belong to the old room.
+
 ### Move & Disconnect
 - `voice_move`: Requires MOVE_MEMBERS. Same space only. Preserves voice status.
 - `voice_disconnect`: Requires DISCONNECT_MEMBERS. Full teardown.
@@ -587,7 +625,7 @@ The camera test is `participant.isCameraOn` (a camera publication is enabled), n
 **A stream tile that stands for its sharer** carries what their own tile would have shown:
 
 - **Speaking ring.** The tile's `ring-[3px] ring-status-online` (not edge-to-edge in fullscreen, like `VoiceUser`), and on the "Watch Stream" placeholder the pulsing ring around the avatar.
-- **Voice badges.** `VoiceStatusBadges` / `useVoiceStatusBadges` (`components/voice/VoiceStatusBadges.tsx`), the same component `VoiceUser` renders: mic off and deafened (amber when the space enforces them, rose otherwise), camera (never on a merged tile, whose camera is off by definition) and locally muted. Over the video they sit at the right of the bottom caption, as on `VoiceUser`. The placeholder hides that caption so it never covers the Watch button, so there they join the top status row (`stream-tile-voice-badges`).
+- **Voice badges.** `VoiceStatusBadges` / `useVoiceStatusBadges` (`components/voice/VoiceStatusBadges.tsx`), the same component `VoiceUser` renders: AFK (amber pill when the participant's `voiceUserStates` carries `isAfk: true`), mic off and deafened (amber when the space enforces them, rose otherwise), camera (never on a merged tile, whose camera is off by definition) and locally muted. Over the video they sit at the right of the bottom caption, as on `VoiceUser`. The placeholder hides that caption so it never covers the Watch button, so there they join the top status row (`stream-tile-voice-badges`).
 - **Context menu.** `buildParticipantMenuItems(userId, channelId)` (`voiceMenuItems.tsx`, also what `VoiceUser` opens): moderation, Mute User and user volume, then a separator, then the stream items. Same conditions as `VoiceUser`: a remote participant, inside a voice channel. On our own merged tile the menu stays the own-stream one (Stop / Change / Quality); our own tile never had a menu.
 
 **Focus follows the person.** `findFocusedTile(tiles, focusedParticipantId)` also resolves a participant's own key to the stream tile standing for them, and `VoiceGrid` rewrites `focusedParticipantId` to that tile's key: someone focused who starts sharing with the camera off stays focused, now on their stream. A focused merged tile stays focused while not watched (its placeholder, large, with the Watch button), as their own tile would. A stream tile beside a camera tile keeps the older rule: focus is dropped once its video is not live. A focused stream tile that disappears (the share ended) drops the focus.
@@ -607,7 +645,7 @@ See `docs/systems/mobile-ui.md` → "MobileVoiceFullScreen" for the auto-focus s
 - Screen-share: `StreamTile` lazily subscribes via `setStreamSubscription` only after the user taps "Watch Stream" (or auto-focus does so on mobile, which currently still requires the user to tap the in-tile "Watch Stream" CTA — auto-focus only sets the focused publisher; it does not auto-subscribe to bandwidth-heavy screen-share tracks).
 - Mute / deafen / speaking-ring overlays, watch/unwatch controls, local mute, volume sliders — identical between mobile and desktop.
 
-**Screen-share button wiring on mobile.** `MobileVoiceFullScreen`'s screen-share button calls `handleScreenShareAction()` from `utils/voiceActions`, **not** `voiceStore.toggleScreenShare`. The store action only flips the `isScreenSharing` boolean and never captures anything. The canonical `handleScreenShareAction` is shared with desktop's `VoiceControlBar` and the keybind manager; idle it opens `ScreenShareSetup`, live it calls `stopScreenShare(room)`, which broadcasts the new voice status itself. iOS Safari does not support `getDisplayMedia` (the call rejects); this is a platform limitation. Android Chrome supports it and works.
+**Screen-share button wiring on mobile.** The mobile screen-share button calls `handleScreenShareAction()` to open `ScreenShareSetup` when idle. During a share it opens the same settings menu as desktop, with Pause or Resume and Stop Sharing. Pause mutes the existing video and system audio publications, so viewers stay subscribed and the sharer can resume without choosing a source again. Stop calls `handleScreenShareAction()`, which delegates to `stopScreenShare(room)` and broadcasts voice status. Android Chrome supports screen capture. iOS Safari does not support `getDisplayMedia`.
 
 ---
 
@@ -621,6 +659,8 @@ The fullscreen toggle in `VoiceControlBar` flips the `voiceFullscreen` flag in `
 - **Double-click.** Detected from the click event's `detail` count, not `dblclick`: the first click on a grid tile focuses it at once as before, the layout re-renders, and the second click (`detail === 2`) lands on the focused view, which toggles fullscreen. The browser's count comes from the OS and survives the re-render. On a qualifying focused tile a single click (`detail === 1`) returns to the grid only after `FOCUSED_STREAM_CLICK_DELAY_MS` (300 ms), cancelled by a second click, so leaving fullscreen by double-click does not flash the grid; the pending return is also dropped on any focus change or unmount. Tiles that do not qualify, the member strip and the Grid button keep the immediate behaviour. A second click following a press of the fullscreen button (the button moves when the layout changes, so it usually lands on the tile) does not toggle back.
 
 **Call chat panel:** `VoiceChatPanel` shows whenever `voiceChatOpen` is true, docked or fullscreen. Two buttons toggle it, the chat button of `VoiceControlBar` and `VoiceChatToggleButton` in the call header (between the transfer indicator and the member list toggle); both drive the same flag. In fullscreen the panel keeps its docked place on the right of the fullscreen element and the video column shrinks beside it. The panel does not fade with the idle chrome: the user opened it. Esc still exits fullscreen while typing in it, because the browser owns that key in fullscreen.
+
+**Call chat unread dot:** voice channels stay out of the channel unread state (`message_created` never calls `markChannelUnread` for them). Instead, both chat buttons (`VoiceControlBar` and `VoiceChatToggleButton`) show a plain `bg-notification` dot in their top-right corner, without a count, and switch their label to `voice:controls.toggleChatUnread`, while the chat of the space voice channel the user is connected to holds a message they have not seen. `voiceChatUnreadStore` keeps it client-side, per voice session: `message_created` calls `noteMessage(channelId, origin)` for a non-system message from someone else in a voice channel, and the dot lights only when that channel is `currentVoiceChannelId` on the same origin and its message list is not on screen (`isChannelOnScreen`). `VoiceChatPanel` clears it whenever it is mounted for that channel. While lit, the store watches `currentVoiceChannelId` and clears the dot when it changes, so messages sent before joining never light it and a leave and rejoin starts clean; a LiveKit reconnect keeps the channel and the dot. DM calls are left out: their chat is the DM, with its own unread state. The server read state is untouched.
 
 **Member list in fullscreen:** the right column (`RightPanel`: `MemberSidebar`, or `DmRosterPanel`/`ActivityPanel` in DMs) normally sits beside `MainContent` in `AppLayout`, outside the fullscreen element. While the browser is in real fullscreen (`useFullscreenElement()` non-null), `AppLayout` drops its `RightPanel` and the fullscreen call mounts one after the chat panel, so the member list toggle keeps working and follows the same persisted `memberListOpen`. The in-page maximize fallback has no fullscreen element: `AppLayout`'s panel stays on screen beside the call and the call mounts none. Entering or leaving fullscreen remounts the panel (`ActivityPanel` reloads friends on mount; the store dedupes in-flight loads).
 
@@ -682,7 +722,40 @@ that behavior visibly. The functional change is the preset upgrade from
 `AudioPresets.music` (48 kbps) to `AudioPresets.musicHighQualityStereo`
 (128 kbps), approximately 80 kbps more for a screen share carrying audio.
 
-**Persistence:** `voiceStore` with Zustand localStorage. Keys: `echoCancellation`, `autoGainControl`, `rnnoiseEnabled`, `screenShareConfig`.
+**Persistence:** `voiceStore` with Zustand localStorage. Keys: `echoCancellation`, `autoGainControl`, `rnnoiseEnabled`, `voiceGateEnabled`, `voiceGateThresholdDb`, `screenShareConfig`.
+
+### Voice gate (voice activation threshold)
+
+Mic graph: `inputSource → [RNNoise → ChannelMerger] → inputGain → voiceGate → inputDestination` (published as a clone of the destination track). `inputGain` also feeds `analyser` and the silent keep-alive path; those taps are before the gate.
+
+The gate is an AudioWorkletNode (`voiceGate.worklet.ts`, processor `backspace-voice-gate`) wrapping the pure `VoiceGate` class in `voiceGate.ts`. `AudioManager.initContext()` loads it with `addModule` (Vite `?worker&url`, bundled to one self-contained script, same-origin so `script-src 'self'` covers it) and splices it in; until it loads, or if loading fails, `inputGain` feeds the destination directly. The published track never changes, so splicing needs no republish.
+
+| | Value | Notes |
+|---|---|---|
+| Level | mean square of every sample of every channel, one-pole envelope (τ 10 ms), dBFS | after input volume and RNNoise |
+| Open | envelope > threshold, effective within one render quantum (2.7 ms) | |
+| Hold | 300 ms after the last crossing | bridges word gaps |
+| Fade | 5 ms in, 50 ms out (linear per-sample gain) | no clicks |
+| Report | `{ type: 'level', levelDb, active }` every 32 ms on the node's port | max envelope over the interval |
+
+Configuration comes from `resolveVoiceGateConfig({ enabled, thresholdDb, pushToTalk })`, pushed by a `useLiveKit` effect through `AudioManager.setVoiceGate()` (kept and passed as `processorOptions` if the node is not loaded yet):
+
+- **Disabled (default):** `gating: false`, the signal passes untouched; the detector still runs at `SPEAKING_THRESHOLD_DB` (-50 dBFS) for the local speaking ring.
+- **Enabled:** `gating: true` at the user threshold (-100…0 dBFS, default -50). Below it the published track carries digital silence.
+- **Push-to-talk set up (`pttActive`):** gating off, user threshold kept for the ring. Holding the key is an explicit decision to transmit; PTT itself mutes on release.
+
+Running on the audio thread, the gate keeps its timing when the page is hidden and main-thread timers are throttled. `AudioManager.getVoiceLevel()` returns the last report (null while the worklet is not running) and `onVoiceLevel(cb)` subscribes; a context that leaves `running` resets the level to silence so no stale "active" survives.
+
+**Settings UI:** Settings → Voice → Input Device: a "Voice activation" toggle and `VoiceLevelMeter`, a dBFS meter fed by the gate's reports with the threshold as a draggable range input over it (amber below, green while the detector is open). The meter and the ring read the same measurement that opens the gate.
+
+### Speaking indicator (`SpeakingDetector`)
+
+LiveKit's server-side VAD is not used. `SpeakingDetector` polls every 50 ms and writes `speakingParticipantIds` / `speakingUserIds` (identity prefix before `:`):
+
+- **Local:** the gate's `active` flag (its own 300 ms hold). The ring lights exactly when the gate transmits. Fallback while the worklet is unavailable: the `analyser`, measured like a remote.
+- **Remote:** one unconnected `AnalyserNode` per audio track (`fftSize` 2048, ≈43 ms, covering most of each poll), read with `getFloatTimeDomainData`, RMS in dBFS against `SPEAKING_THRESHOLD_DB`, 5-poll (250 ms) hold.
+
+The detector used to read 256 bytes (5 ms of every 50 ms) with `getByteTimeDomainData` against a linear RMS of 0.008. That threshold sat at the 8-bit quantization step (1/128 ≈ -42 dBFS), so any voice quieter than about -42 dBFS never lit the ring, although it was clearly audible to others.
 
 **Diagnostics polling:** `VoiceGrid` owns one `useTrackStats` poller for all
 visible/observed stream tiles. The poll interval is 2 s (raised from 1 s when
@@ -778,7 +851,7 @@ Users pick a camera in **User Settings → Voice & Video → Video**. Selection 
 - Sister action: `pruneStaleDevices()` — sweeps mic, speaker, and camera persisted IDs, resetting any that aren't present in `enumerateDevices()`. Skips a kind whose enumerated set has no non-empty deviceIds (Firefox/Safari pre-permission obscures IDs and we cannot distinguish stale from obscured). Called from `AppLayout` mount and on every `devicechange` event.
 
 ### Camera enable path (canonical)
-`utils/voiceActions.handleCameraAction()` is the **sole** camera-toggle path — voice-bar button, mobile button, and keybind all call it. It applies `CAMERA_PRESET` (720p30 H.264) and injects `cameraDeviceId` into `VideoCaptureOptions.deviceId` when non-null.
+`utils/voiceActions.handleCameraAction()` applies `CAMERA_PRESET` (720p30 H.264) and the configured `cameraDeviceId` when turning the camera on. Turning it off unpublishes the track and ends the camera session. While the camera is on, `handleCameraPauseAction()` mutes or unmutes the existing publication. LiveKit releases its camera capture while muted and reacquires the device on resume. The named publication lets viewers distinguish a paused camera from the unnamed, muted publication older clients leave when they turn their camera off.
 
 ### Hot-swap mid-call
 `useLiveKit`'s `syncCamera` effect watches `cameraDeviceId`, `isCameraOn`, `isConnected`. When the published track's actual `getSettings().deviceId` differs from the store target (and target is non-null), it calls `room.switchActiveDevice('videoinput', targetId)` — an in-place source swap, no re-publish. Failure path: try to restore the previous deviceId in store (if its track is still live), else disable the camera entirely; toast `"Could not switch camera"`. The `null` ("Auto") target is intentionally a no-op: no force-switch of an already-live publication.
@@ -786,12 +859,7 @@ Users pick a camera in **User Settings → Voice & Video → Video**. Selection 
 `isConnected` here is strictly `state === ConnectionState.Connected` (`useLiveKit.ts`). Do **not** broaden it to include `Reconnecting` without revisiting the effect — `switchActiveDevice` against a reconnecting room would fail.
 
 ### Track-end detection
-On `RoomEvent.LocalTrackPublished` for the camera, the underlying `MediaStreamTrack` gets an `onended` listener. When it fires:
-1. If `consumeIntentionalCameraOff()` returns true (user clicked the camera off; flag was set in `handleCameraAction`'s disable branch), bail — no probe, no toast.
-2. Else re-probe `getUserMedia({video:{deviceId}})` to distinguish causes: `NotAllowedError` → `"Camera permission was revoked"` (macOS Privacy revoke); `NotFoundError` → `"Camera disconnected"` (unplug); other → `"Camera unavailable"`.
-3. Tear down camera state via the unified path: `markIntentionalCameraOff()` → `setCameraEnabled(false)` → `isCameraOn = false` → `broadcastVoiceStatus()` → toast.
-
-The `_intentionalCameraOff` module-level flag in `voiceActions.ts` is the gate. Producers: `handleCameraAction` disable branch, `syncCamera` rollback, the track-end handler's own teardown. Consumer: the track-end handler.
+On `RoomEvent.LocalTrackPublished` and `TrackEvent.Restarted`, the current camera track gets an `onended` listener. On unexpected track loss, it probes `getUserMedia` to distinguish permission revocation, disconnection, and an unavailable device. If the publication still owns the same track after the probe, the handler ends the camera session and shows the corresponding warning. An intentional pause leaves the muted publication in the room.
 
 ### Two-mode preview (in `VideoSection.tsx`)
 | Mode | Triggered when | Source |
@@ -799,7 +867,7 @@ The `_intentionalCameraOff` module-level flag in `voiceActions.ts` is the gate. 
 | In-call | An LK camera publication exists | Attach the LK `MediaStreamTrack` to the preview `<video>` |
 | Pre-call | No room or no publication | Open a `getUserMedia({ video: { deviceId } })` stream for the selected device |
 
-Mode is reactive on `isCameraOn` changes. Pre-call streams stop on tab hide (`visibilitychange`), modal close, panel switch, and component unmount; in-call attaches detach the same way but the LK track keeps running.
+The settings preview shows the paused state while the in-call attachment is detached. Pre-call streams stop on tab hide (`visibilitychange`), modal close, panel switch, and component unmount. Detaching the in-call preview leaves the call in control of the track.
 
 **Privacy: dormant-by-default.** The pre-call mode never auto-starts. On section mount, `navigator.permissions.query({ name: 'camera' as PermissionName })` reports the permission state without firing the camera. The preview tile is dormant (placeholder + "Click to test camera" overlay) until the user explicitly clicks it, or until the prompt-state CTA button triggers `getUserMedia` (which both grants permission and opens preview in one step). Rationale: macOS holds the camera LED on for ~2s after release, so any incidental `getUserMedia` call (probe, transient mount) flashes the LED — a privacy/UX defect. The only entry points to `getUserMedia` are explicit user gestures: dormant-tile click, prompt CTA, "Try again" in the denied banner, and dropdown change while preview is already running.
 

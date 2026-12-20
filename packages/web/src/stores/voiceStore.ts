@@ -1,10 +1,12 @@
+import type { VoiceUserStatus } from '@backspace/shared';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { ParticipantInfo } from '../hooks/useLiveKit';
 import { AudioManager } from '../audio/AudioManager';
+import { clampThresholdDb, VOICE_GATE_DEFAULT_THRESHOLD_DB } from '../audio/voiceGate';
 import { useSpaceStore, getChannelOrigin, getMyUserIdForOrigin } from './spaceStore';
-import { useAuthStore } from './authStore';
 import { isElectron } from '../platform/platform';
+import { resumeAfkMedia } from '../utils/voiceActions';
 
 export interface ScreenShareConfig {
   height: number | 'native';
@@ -32,6 +34,21 @@ export interface ScreenShareConfig {
 export type ScreenShareAudioState = 'published' | 'held' | 'acquiring' | 'acquirable' | 'unavailable';
 
 export type VoiceConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
+
+/**
+ * Bounds of the click window that tells a single click on a voice channel
+ * (ask for confirmation) from a double click (join at once). The browser does
+ * not expose the OS double-click interval, so the user sets it.
+ */
+export const VOICE_JOIN_CLICK_DELAY_MIN_MS = 100;
+export const VOICE_JOIN_CLICK_DELAY_MAX_MS = 1000;
+export const VOICE_JOIN_CLICK_DELAY_DEFAULT_MS = 250;
+
+/** Clamp a stored or typed click window into its bounds; anything not a finite number falls back to the default. */
+export function clampVoiceJoinClickDelay(ms: unknown): number {
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return VOICE_JOIN_CLICK_DELAY_DEFAULT_MS;
+  return Math.min(VOICE_JOIN_CLICK_DELAY_MAX_MS, Math.max(VOICE_JOIN_CLICK_DELAY_MIN_MS, Math.round(ms)));
+}
 
 /**
  * How this client names one DM call and reaches it. Every call slot carries
@@ -93,6 +110,8 @@ export interface VoiceState {
   currentVoiceChannelId: string | null;
   isMuted: boolean;
   isDeafened: boolean;
+  /** Audio intent to restore when AFK ends through its own button or the session ends. */
+  afkPreviousAudio: Pick<VoiceUserStatus, 'isMuted' | 'isDeafened'> | null;
   isCameraOn: boolean;
   isScreenSharing: boolean;
   /**
@@ -156,6 +175,10 @@ export interface VoiceState {
   setMessageSoundAllChannels: (allChannels: boolean) => void;
   pipEnabled: boolean;                       // true (default) = floating window shows while browsing other channels
   setPipEnabled: (enabled: boolean) => void;
+  voiceJoinConfirmEnabled: boolean;          // true (default) = a single click on a voice channel asks before joining; a double click joins at once
+  setVoiceJoinConfirmEnabled: (enabled: boolean) => void;
+  voiceJoinClickDelayMs: number;             // double-click window, VOICE_JOIN_CLICK_DELAY_{MIN,MAX}_MS, default 250
+  setVoiceJoinClickDelayMs: (ms: number) => void;
   streamAttenuationEnabled: boolean;        // global toggle, default true
   streamAttenuationStrength: number;        // 0-100, default 50
   setStreamVolume: (userId: string, volume: number) => void;
@@ -197,6 +220,7 @@ export interface VoiceState {
   toggleCamera: () => void;
   toggleScreenShare: () => void;
   toggleDeafen: () => void;
+  toggleAfk: () => void;
   setFocusedParticipant: (id: string | null) => void;
   setScreenShareConfig: (config: Partial<ScreenShareConfig>) => void;
   setLastScreenShareSourceId: (sourceId: string | null) => void;
@@ -207,11 +231,17 @@ export interface VoiceState {
   setEchoCancellation: (enabled: boolean) => void;
   setAutoGainControl: (enabled: boolean) => void;
   setRnnoiseEnabled: (enabled: boolean) => void;
+  /** Voice gate: only transmit the mic while its level exceeds the threshold. */
+  voiceGateEnabled: boolean;
+  /** Voice gate threshold in dBFS (-100 to 0). Also the local speaking-ring threshold while enabled. */
+  voiceGateThresholdDb: number;
+  setVoiceGateEnabled: (enabled: boolean) => void;
+  setVoiceGateThresholdDb: (thresholdDb: number) => void;
   deafenedUserIds: Set<string>;
   setUserDeafened: (userId: string, deafened: boolean) => void;
   // WebSocket-based voice user status (visible without joining LiveKit)
-  voiceUserStates: Map<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }>;
-  setVoiceUserStatus: (userId: string, isMuted: boolean, isDeafened: boolean, isCameraOn: boolean, isScreenSharing: boolean) => void;
+  voiceUserStates: Map<string, VoiceUserStatus>;
+  setVoiceUserStatus: (userId: string, isMuted: boolean, isDeafened: boolean, isCameraOn: boolean, isScreenSharing: boolean, isAfk?: boolean) => void;
   clearVoiceUserStatus: (userId: string) => void;
   // Space mute/deafen state (moderator action)
   spaceMutedUserIds: Set<string>; // Stores "spaceId:userId"
@@ -280,6 +310,27 @@ export function isInVoiceRoom(state: Pick<VoiceState, 'isLiveKitConnected' | 'vo
   return state.isLiveKitConnected || state.voiceConnectionStatus === 'reconnecting';
 }
 
+export function selectIsLocalScreenSharePaused(state: VoiceState): boolean {
+  return state.participants.some((p) => p.isLocal && p.isScreenSharePaused);
+}
+
+/**
+ * Resume the media paused by the AFK button (no-op when there is no active
+ * room or nothing was paused). Called when returning to the active room.
+ *
+ * The static import is safe despite the voiceStore ↔ voiceActions cycle:
+ * `resumeAfkMedia` is a hoisted function declaration that only reads the
+ * store at call time, and every call site here runs on user-initiated exits
+ * (clicks, keybinds) — long after both modules have evaluated.
+ */
+function resumePausedAfkMedia(): void {
+  try {
+    void resumeAfkMedia();
+  } catch (err) {
+    console.error('[voiceStore] failed to resume AFK-paused media:', err);
+  }
+}
+
 export const useVoiceStore = create<VoiceState>()(
   persist(
     (set, get) => ({
@@ -289,6 +340,7 @@ export const useVoiceStore = create<VoiceState>()(
       isMuted: false,
       pttActive: false,
       isDeafened: false,
+      afkPreviousAudio: null,
       isCameraOn: false,
       isScreenSharing: false,
       screenShareAudio: null,
@@ -335,6 +387,10 @@ export const useVoiceStore = create<VoiceState>()(
       setMessageSoundAllChannels: (allChannels) => set({ messageSoundAllChannels: allChannels }),
       pipEnabled: true,
       setPipEnabled: (enabled) => set({ pipEnabled: enabled }),
+      voiceJoinConfirmEnabled: true,
+      setVoiceJoinConfirmEnabled: (enabled) => set({ voiceJoinConfirmEnabled: enabled }),
+      voiceJoinClickDelayMs: VOICE_JOIN_CLICK_DELAY_DEFAULT_MS,
+      setVoiceJoinClickDelayMs: (ms) => set({ voiceJoinClickDelayMs: clampVoiceJoinClickDelay(ms) }),
 
       // Stream widget state
       streamVolumes: new Map(),
@@ -508,10 +564,11 @@ export const useVoiceStore = create<VoiceState>()(
         });
       },
 
-      setCurrentVoiceChannel: (channelId) => set({ 
+      setCurrentVoiceChannel: (channelId) => set((state) => ({
+        ...(!channelId && { ...state.afkPreviousAudio, afkPreviousAudio: null }),
         currentVoiceChannelId: channelId,
-        activeDmCall: null // Clear active DM call when joining a server channel
-      }),
+        activeDmCall: null,
+      })),
 
       setParticipants: (participants) => set({ participants }),
       setSpeakingParticipants: (ids) => {
@@ -577,28 +634,57 @@ export const useVoiceStore = create<VoiceState>()(
         }
       },
 
-      setMuted: (muted: boolean) => set({ isMuted: muted }),
+      setMuted: (muted) => {
+        const exitsAfk = get().afkPreviousAudio !== null && !muted;
+        set((state) => {
+          if (!state.afkPreviousAudio) return { isMuted: muted };
+          if (!muted) return { isMuted: false, isDeafened: false, afkPreviousAudio: null };
+          return { afkPreviousAudio: { ...state.afkPreviousAudio, isMuted: true } };
+        });
+        if (exitsAfk) resumePausedAfkMedia();
+      },
       setPttActive: (active: boolean) => set({ pttActive: active }),
 
-      toggleMic: () => set((state) => {
+      toggleMic: () => {
         // User intent toggle — effective state (intent || serverEnforcement) is
         // computed at broadcast/hardware time, so the mic stays off while server-muted
         // even if the user toggles isMuted to false.
-        if (state.isMuted && state.isDeafened) {
-          // Unmuting while deafened → clear both (Discord behavior)
-          return { isMuted: false, isDeafened: false };
-        }
-        return { isMuted: !state.isMuted };
-      }),
-      toggleDeafen: () => set((state) => {
+        const exitsAfk = get().afkPreviousAudio !== null && get().isDeafened;
+        set((state) => {
+          if (state.isMuted && state.isDeafened) {
+            // Unmuting while deafened → clear both (Discord behavior)
+            return { isMuted: false, isDeafened: false, afkPreviousAudio: null };
+          }
+          return { isMuted: !state.isMuted };
+        });
+        if (exitsAfk) resumePausedAfkMedia();
+      },
+      toggleDeafen: () => {
         // User intent toggle — same decoupled model as toggleMic.
-        if (state.isDeafened) {
-          // Undeafening → clear both
-          return { isMuted: false, isDeafened: false };
-        }
-        // Deafening → set both
-        return { isMuted: true, isDeafened: true };
-      }),
+        const exitsAfk = get().afkPreviousAudio !== null;
+        set((state) => {
+          if (state.isDeafened) {
+            // Undeafening → clear both
+            return { isMuted: false, isDeafened: false, afkPreviousAudio: null };
+          }
+          // Deafening → set both
+          return { isMuted: true, isDeafened: true };
+        });
+        if (exitsAfk) resumePausedAfkMedia();
+      },
+      toggleAfk: () => {
+        const exitsAfk = get().afkPreviousAudio !== null;
+        set((state) => {
+          if (!state.currentVoiceChannelId || state.activeDmCall) return state;
+          if (state.afkPreviousAudio) return { ...state.afkPreviousAudio, afkPreviousAudio: null };
+          return {
+            afkPreviousAudio: { isMuted: state.isMuted, isDeafened: state.isDeafened },
+            isMuted: true,
+            isDeafened: true,
+          };
+        });
+        if (exitsAfk) resumePausedAfkMedia();
+      },
       toggleCamera: () => set((state) => ({ isCameraOn: !state.isCameraOn })),
       toggleScreenShare: () => set((state) => ({ isScreenSharing: !state.isScreenSharing })),
 
@@ -614,6 +700,10 @@ export const useVoiceStore = create<VoiceState>()(
       setEchoCancellation: (enabled) => set({ echoCancellation: enabled }),
       setAutoGainControl: (enabled) => set({ autoGainControl: enabled }),
       setRnnoiseEnabled: (enabled) => set({ rnnoiseEnabled: enabled }),
+      voiceGateEnabled: false,
+      voiceGateThresholdDb: VOICE_GATE_DEFAULT_THRESHOLD_DB,
+      setVoiceGateEnabled: (enabled) => set({ voiceGateEnabled: enabled }),
+      setVoiceGateThresholdDb: (thresholdDb) => set({ voiceGateThresholdDb: clampThresholdDb(thresholdDb) }),
       deafenedUserIds: new Set(),
       setUserDeafened: (userId, deafened) => {
         set((state) => {
@@ -624,10 +714,10 @@ export const useVoiceStore = create<VoiceState>()(
       },
 
       voiceUserStates: new Map(),
-      setVoiceUserStatus: (userId, isMuted, isDeafened, isCameraOn, isScreenSharing) => {
+      setVoiceUserStatus: (userId, isMuted, isDeafened, isCameraOn, isScreenSharing, isAfk) => {
         set((state) => {
           const newMap = new Map(state.voiceUserStates);
-          newMap.set(userId, { isMuted, isDeafened, isCameraOn, isScreenSharing });
+          newMap.set(userId, { isMuted, isDeafened, isCameraOn, isScreenSharing, ...(isAfk ? { isAfk } : {}) });
           return { voiceUserStates: newMap };
         });
       },
@@ -696,6 +786,8 @@ export const useVoiceStore = create<VoiceState>()(
         incomingCall: null,
         outgoingCall: null,
         activeDmCall: null,
+        ...get().afkPreviousAudio,
+        afkPreviousAudio: null,
         // Per-session media state
         isCameraOn: false,
         isScreenSharing: false,
@@ -749,6 +841,8 @@ export const useVoiceStore = create<VoiceState>()(
 
           return {
             currentVoiceChannelId: null,
+            ...state.afkPreviousAudio,
+            afkPreviousAudio: null,
             isCameraOn: false,
             isScreenSharing: false,
             participants: [],
@@ -791,9 +885,10 @@ export const useVoiceStore = create<VoiceState>()(
       // Force disconnect: clear local connection state but do NOT touch voiceUsers.
       // Used for involuntary disconnects (identity collision, server shutdown, etc.)
       // where the server is the authority on who's actually in voice.
-      handleForceDisconnect: () => {
-        set({
+      handleForceDisconnect: () => set({
           currentVoiceChannelId: null,
+          ...get().afkPreviousAudio,
+          afkPreviousAudio: null,
           isCameraOn: false,
           isScreenSharing: false,
           participants: [],
@@ -815,8 +910,7 @@ export const useVoiceStore = create<VoiceState>()(
           unwatchedCameras: new Set(),
           streamWatchers: new Map(),
           micPermissionDenied: false,
-        });
-      },
+      }),
 
       reset: () => set({
         voiceUsers: new Map(),
@@ -824,6 +918,7 @@ export const useVoiceStore = create<VoiceState>()(
         currentVoiceChannelId: null,
         isMuted: false,
         isDeafened: false,
+        afkPreviousAudio: null,
         isCameraOn: false,
         isScreenSharing: false,
         participants: [],
@@ -936,8 +1031,8 @@ export const useVoiceStore = create<VoiceState>()(
       // noiseSuppression is intentionally excluded — always true internally,
       // managed automatically by AudioManager based on RNNoise state.
       partialize: (state) => ({
-        isMuted: state.isMuted,
-        isDeafened: state.isDeafened,
+        isMuted: state.afkPreviousAudio?.isMuted ?? state.isMuted,
+        isDeafened: state.afkPreviousAudio?.isDeafened ?? state.isDeafened,
         inputVolume: state.inputVolume,
         outputVolume: state.outputVolume,
         inputDeviceId: state.inputDeviceId,
@@ -948,9 +1043,13 @@ export const useVoiceStore = create<VoiceState>()(
         echoCancellation: state.echoCancellation,
         autoGainControl: state.autoGainControl,
         rnnoiseEnabled: state.rnnoiseEnabled,
+        voiceGateEnabled: state.voiceGateEnabled,
+        voiceGateThresholdDb: state.voiceGateThresholdDb,
         soundEffectVolume: state.soundEffectVolume,
         messageSoundAllChannels: state.messageSoundAllChannels,
         pipEnabled: state.pipEnabled,
+        voiceJoinConfirmEnabled: state.voiceJoinConfirmEnabled,
+        voiceJoinClickDelayMs: state.voiceJoinClickDelayMs,
         streamAttenuationEnabled: state.streamAttenuationEnabled,
         streamAttenuationStrength: state.streamAttenuationStrength,
         // Per-user preferences (Map → plain object for JSON)
@@ -981,6 +1080,19 @@ export const useVoiceStore = create<VoiceState>()(
         merged.streamMutes = currentState.streamMutes;
         merged.watchingStreams = currentState.watchingStreams;
         merged.unwatchedCameras = currentState.unwatchedCameras;
+        // Hand-edited or corrupted storage must not yield a click window the
+        // settings slider cannot represent.
+        merged.voiceJoinConfirmEnabled = typeof persistedState?.voiceJoinConfirmEnabled === 'boolean'
+          ? persistedState.voiceJoinConfirmEnabled
+          : currentState.voiceJoinConfirmEnabled;
+        merged.voiceJoinClickDelayMs = persistedState?.voiceJoinClickDelayMs === undefined
+          ? currentState.voiceJoinClickDelayMs
+          : clampVoiceJoinClickDelay(persistedState.voiceJoinClickDelayMs);
+        // Absent before the voice gate existed; a hand-edited value is clamped.
+        merged.voiceGateEnabled = persistedState?.voiceGateEnabled === true;
+        merged.voiceGateThresholdDb = typeof persistedState?.voiceGateThresholdDb === 'number'
+          ? clampThresholdDb(persistedState.voiceGateThresholdDb)
+          : currentState.voiceGateThresholdDb;
         return merged;
       },
     }

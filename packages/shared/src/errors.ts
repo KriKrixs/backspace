@@ -184,6 +184,7 @@ export const ERROR_CODES = [
   'join_request_decided',
   // spaces
   'space_owner_title_invalid',
+  'space_owner_display_invalid',
   'member_nickname_invalid',
   'space_name_required',
   'space_name_length',
@@ -205,6 +206,8 @@ export const ERROR_CODES = [
   'member_not_found',
   'role_not_in_space',
   'everyone_role_not_assignable',
+  'everyone_role_not_mentionable',
+  'everyone_role_not_hoistable',
   'member_update_failed',
   'space_owner_cannot_leave',
   'cannot_target_owner',
@@ -247,6 +250,7 @@ export const ERROR_CODES = [
   'content_too_long',
   'reply_target_invalid',
   'attachment_invalid',
+  'attachment_processing',
   'message_create_failed',
   'message_update_failed',
   'not_message_author',
@@ -254,6 +258,8 @@ export const ERROR_CODES = [
   'message_edit_not_author',
   'message_delete_forbidden',
   'poke_target_no_access',
+  'message_not_pinnable',
+  'pin_limit_reached',
   'paging_cursor_conflict',
   'internal_error',
   // misc

@@ -62,7 +62,7 @@ Source: `packages/server/src/ws/handler.ts`, `packages/server/src/ws/events.ts`
 |------|--------|-------|
 | `voice_join` | channelId | one room per user enforced |
 | `voice_leave` | (none) | leaves the voice the user holds on this instance: a voice channel or DM call hosted here, or a call hosted on a peer that they joined through here (relayed to the host as their leave in a group call). A client joining voice on another instance sends it to the instance its DM call goes through (voice.md, "Client-Side Call Routing") |
-| `voice_status` | isMuted, isDeafened, isCameraOn, isScreenSharing | server enforces space/permission mute |
+| `voice_status` | isMuted, isDeafened, isCameraOn, isScreenSharing, isAfk? | server enforces space/permission mute; `isAfk` (optional, client-set AFK flag) is passed through and rendered as an AFK badge. Absent from older clients |
 
 ### Voice Moderation
 | type | fields | permission |
@@ -102,7 +102,7 @@ All four also need the actor to outrank the target (permissions.md, "Role hierar
 ### Messages
 | type | fields | scope |
 |------|--------|-------|
-| `message_created` | message: MessageWithUser | channel (VIEW_CHANNEL). The message carries `mentionEveryone` and `mentionRoleIds`, the mass mentions the space allowed (permissions.md, "Mass mentions"); clients alert on mass mentions from these alone |
+| `message_created` | message: MessageWithUser | channel (VIEW_CHANNEL). Webhook posts carry `webhookId`, a synthetic `webhook:<id>` author and the name and avatar saved at delivery. Cards use `embedType: "webhook"`. The message carries `mentionEveryone` and `mentionRoleIds`, the mass mentions the space allowed (permissions.md, "Mass mentions"); clients alert on mass mentions from these alone |
 | `message_updated` | message: MessageWithUser | channel (VIEW_CHANNEL) |
 | `message_deleted` | messageId, channelId | channel (VIEW_CHANNEL) |
 | `typing` | channelId, userId, username | channel (VIEW_CHANNEL, excludes sender) |
@@ -110,6 +110,7 @@ All four also need the actor to outrank the target (permissions.md, "Role hierar
 | `reaction_removed` | messageId, userId, emoji | channel (VIEW_CHANNEL) |
 | `embeds_resolved` | messageId, channelId, embeds[] | channel (VIEW_CHANNEL) |
 | `channel_poke` | message: MessageWithUser (`type: 'system'`) | channel (VIEW_CHANNEL); see "Channel pokes" |
+| `message_pin_updated` | channelId, messageId, pinnedAt, lastPinAt, systemMessage? | channel (VIEW_CHANNEL) or DM members; see "Pinned messages" |
 
 In a space channel every event above is emitted with
 `connectionManager.sendToChannel`, from the REST route and from the WebSocket
@@ -193,6 +194,52 @@ motion, nor, unless the viewer is the actor, in DND or in a channel that is
 muted or set to `nothing`. Loading history never plays it. An older client
 shows a stored poke as "System message" when it loads history.
 
+#### Pinned messages
+
+Pinning is REST only (api.md, "Pinned messages"); these events tell every
+session what changed. Ids are the serving instance's own, and `channelId` is
+a space channel id or a DM id.
+
+**Capability.** `ready.supportsPins` is `true` from an instance that handles
+pins. The client keeps it per origin (`stores/pinStore.ts`, `hosts`) and
+shows the pin button, the panel and the Pin / Unpin actions only for channels
+from an origin that said so.
+
+**`message_pin_updated`** follows every pin and unpin: `pinnedAt` is the
+message's pin time, null after an unpin, and `lastPinAt` the channel's newest
+pin after the change (null when none is left). A space channel's goes to
+everyone with VIEW_CHANNEL (`sendToChannel`) and carries the pin's system row
+as `systemMessage` (`{ event: 'message_pinned', messageId }`, authored by the
+pinner). The row rides in this event rather than a `message_created`, as a
+poke's does: a client from before pins ignores the event instead of alerting
+on the row. A DM's goes to the members of this instance's copy
+(`sendToDmMembers`), on a pin made here or applied from a relay, and its
+system row arrives as a `dm_message_created`, like the conversation's other
+system messages, followed by its usual unread handling. A relayed change that
+moves nothing (an older change, a repeat) sends nothing.
+
+**The dot.** `ready.pinStates` holds, for every space channel whose history
+the user can read and every open DM that has a pin, `lastPinAt` and `seenAt`,
+when the user last opened its pins (`pin_read_states`, null when never). The
+header's pin button shows a dot while `lastPinAt` is later than `seenAt`.
+Opening the panel calls `POST /…/pins/ack`; the server stores the later of
+now and `lastPinAt` (it only moves forward) and sends `pins_ack` with the
+stored time to the user's sessions. Pinning records the pin as seen by the
+pinner. A deleted pinned message sends no pin event: the client drops it
+from a loaded list and takes the newest pin left as `lastPinAt`.
+
+**Client.** `stores/pinStore.ts` holds the capability, the pin states, the
+lists loaded this session (newest pin first) and the open panel;
+`utils/pinActions.ts` sends the requests and applies `message_pin_updated` to
+the message cache, the pin state and a loaded list (a pin of a message the
+client does not hold marks the list stale, reloaded when its panel shows it).
+The panel (`PinnedMessagesPopover`) jumps to a message through the list's
+jump path and unpins after a confirmation; the message menu and hover bar pin
+and unpin after a confirmation showing the message (`PinConfirmDialog`), and
+Shift-click skips it. The system row (`PinnedSystemRow`) reads "{actor} pinned
+a message to this channel. See all pinned messages.": the first link jumps to
+the message, the second opens the panel.
+
 ### DM Messages
 | type | fields | scope |
 |------|--------|-------|
@@ -209,6 +256,7 @@ shows a stored poke as "System message" when it loads history.
 | `channel_ack` | channelId, messageId | user (multi-tab sync) |
 | `mark_unread` | channelId, messageId | user (multi-tab sync) |
 | `channel_unread_count` | counts: Record<channelId, number>, mentionCounts?: Record<channelId, number> (space channels) | user; follows the event that moved the count, on the same socket (see "Unread counts") |
+| `pins_ack` | channelId, seenAt | user (multi-tab sync); see "Pinned messages" |
 
 #### Unread counts
 
@@ -405,7 +453,7 @@ takes the client out of it (`teardownDmCall`).
 | type | fields | scope |
 |------|--------|-------|
 | `voice_state_update` | channelId, userId, action: join/leave, channelElapsedSeconds? | space |
-| `voice_status_update` | userId, channelId, isMuted, isDeafened, isCameraOn, isScreenSharing | room |
+| `voice_status_update` | userId, channelId, isMuted, isDeafened, isCameraOn, isScreenSharing, isAfk? | room |
 | `space_voice_state` | spaceId, voiceStates, voiceChannelElapsedSeconds, voiceUserStates, spaceVoiceStates | the joining user, or a member whose access changed. Scoped per-space voice-presence snapshot pushed when a user joins a space mid-session, after `space_access_changed` (see below), and to each member who can see a voice channel after an override on it or its category changed or it moved to another category (spaces.md, "Channel/Category Permission Overrides"). |
 | `voice_space_muted` | userId, channelId, spaceId, muted | space |
 | `voice_space_deafened` | userId, channelId, spaceId, deafened | space |
@@ -469,10 +517,12 @@ reason: `'displaced'` (new tab) | `'session_closed'`
   dmPinsUpdatedAt?: number,
   voiceStates?: Record<channelId, userId[]>,
   voiceChannelElapsedSeconds?: Record<channelId, number>,
-  voiceUserStates?: Record<string, { isMuted, isDeafened, isCameraOn, isScreenSharing }>,
+  voiceUserStates?: Record<string, { isMuted, isDeafened, isCameraOn, isScreenSharing, isAfk? }>,
   spaceVoiceStates?: Record<string, { spaceMuted, spaceDeafened, permissionMuted }>,
   readStates?: ReadState[],
   supportsPoke?: boolean,          // true from an instance that handles channel_poke (see "Channel pokes"); absent before
+  supportsPins?: boolean,          // true from an instance that handles pinned messages (see "Pinned messages"); absent before
+  pinStates?: Record<channelId, { lastPinAt, seenAt }>, // readable space channels and DMs with a pin (see "Pinned messages")
   unreadCounts?: Record<channelId, number>, // unread messages per countable space channel and open DM, capped at 100 (see "Unread counts")
   unreadMentionCounts?: Record<channelId, number>, // unread mentions per countable space channel (see "Unread counts"); absent from instances before them
   activeCalls?: ActiveCallInfo[],  // includes federatedCallHost?, livekitUrl?, livekitToken? for federated calls

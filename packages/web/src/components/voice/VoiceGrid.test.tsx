@@ -10,7 +10,7 @@ import { toggleStreamFullscreen } from '../../utils/voiceActions';
 import { deriveGridTiles, findFocusedTile } from '../../hooks/useLiveKit';
 
 vi.mock('../../audio/AudioManager', () => ({
-  AudioManager: { getInstance: () => ({}) },
+  AudioManager: { getInstance: () => ({ playSound: vi.fn() }) },
 }));
 
 vi.mock('../../hooks/useLiveKit', async (importOriginal) => {
@@ -173,10 +173,10 @@ describe('VoiceGrid per-stream fullscreen', () => {
     // bob is watched and remote; ada is our own stream; cy is not watched yet.
     expect(screen.getAllByRole('button', { name: enterLabel })).toHaveLength(1);
     // The watched stream's badges clear the button; the other streams' keep the corner.
-    expect(within(gridCell(enterLabel)).getByTestId('stream-tile-status').className).toContain('right-10');
-    const statuses = screen.getAllByTestId('stream-tile-status');
-    expect(statuses).toHaveLength(3);
-    expect(statuses.filter((el) => el.className.includes('right-2'))).toHaveLength(2);
+    expect(within(gridCell(enterLabel)).getByTestId('stream-tile-top-row').className).toContain('right-10');
+    const topRows = screen.getAllByTestId('stream-tile-top-row');
+    expect(topRows).toHaveLength(3);
+    expect(topRows.filter((el) => el.className.includes('right-2'))).toHaveLength(2);
 
     // Mobile renders VoiceGrid without the option: no button at all.
     rerender(<VoiceGrid participants={[streamer('ada', true), streamer('bob', false), streamer('cy', false)]} />);
@@ -291,7 +291,7 @@ describe('VoiceGrid per-stream fullscreen', () => {
     expect(within(actions).getByRole('button', { name: enterLabel })).toBeInTheDocument();
     expect(within(actions).getByRole('button', { name: /grid/i })).toBeInTheDocument();
     const focused = screen.getByTestId('focused-tile-container');
-    expect(within(focused).getAllByTestId('stream-tile-status')[0].className).toContain('right-36');
+    expect(within(focused).getAllByTestId('stream-tile-top-row')[0].className).toContain('right-36');
   });
 
   it('keeps the immediate return to the grid for tiles that cannot go fullscreen', () => {
@@ -515,7 +515,7 @@ describe('VoiceGrid merged sharer tile', () => {
     fireEvent.contextMenu(screen.getByTestId('stream-tile-caption'));
 
     const keys = useContextMenuStore.getState().menu?.items.map((i) => i.key) ?? [];
-    expect(keys).toEqual(['stop-streaming', 'change-stream', 'quality-sep', 'stream-quality']);
+    expect(keys).toEqual(['pause-streaming', 'stop-streaming', 'change-stream', 'quality-sep', 'stream-quality']);
   });
 
   it('leaves the participant items out of a merged tile outside a voice channel (DM call)', () => {
@@ -553,6 +553,37 @@ describe('VoiceGrid merged sharer tile', () => {
     render(<VoiceGrid participants={[participant('ada', true), bob]} />);
 
     expect(useVoiceStore.getState().focusedParticipantId).toBeNull();
+  });
+
+  it('centers a paused stream in the viewer grid and keeps the watch control available', async () => {
+    useVoiceStore.setState({ focusedParticipantId: null, watchingStreams: new Set() });
+    const bob = { ...withCamera(streamer('bob', false)), isScreenSharePaused: true };
+    render(<VoiceGrid participants={[participant('ada', true), bob]} />);
+
+    const placeholder = screen.getByTestId('stream-tile-placeholder');
+    expect(placeholder).toHaveClass('flex-col', 'items-center', 'justify-center');
+    expect(within(placeholder).getByText('Screen sharing paused')).toBeInTheDocument();
+
+    await userEvent.click(within(placeholder).getByRole('button', { name: /watch stream/i }));
+    expect(useVoiceStore.getState().watchingStreams.has('bob')).toBe(true);
+    expect(within(placeholder).queryByRole('button', { name: /watch stream/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('stream-tile-caption')).not.toBeInTheDocument();
+  });
+
+  it('keeps a watched stream focused through pause and resumes its video in place', () => {
+    useVoiceStore.setState({ focusedParticipantId: 'bob:stream', watchingStreams: new Set(['bob']) });
+    const bob = withCamera(streamer('bob', false));
+    const { rerender } = render(<VoiceGrid participants={[bob]} />);
+
+    rerender(<VoiceGrid participants={[{ ...bob, isScreenSharePaused: true }]} />);
+    const focused = within(screen.getByTestId('focused-tile-container'));
+    expect(focused.getByText('Screen sharing paused')).toBeInTheDocument();
+    expect(focused.queryByRole('button', { name: /watch stream/i })).not.toBeInTheDocument();
+    expect(useVoiceStore.getState().focusedParticipantId).toBe('bob:stream');
+    expect(useVoiceStore.getState().watchingStreams.has('bob')).toBe(true);
+
+    rerender(<VoiceGrid participants={[bob]} />);
+    expect(focused.getByTestId('stream-tile-caption')).toBeInTheDocument();
   });
 
   it('drops the focus when the focused merged share ends', () => {

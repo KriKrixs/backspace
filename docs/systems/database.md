@@ -59,6 +59,13 @@ Adds `detached_home_instance`, `detached_home_user_id` and their index. The data
 | avatarColor | text | | Hex color |
 | ownerId | text NOT NULL | | FK → users.id |
 | ownerTitle | text | | The owner title: the heading over the owner's group in the member list, set by the owner alone (migration `0030_space_owner_title`). Null shows the translated default ("Owner"). Stored as `normalizeOwnerTitle` returns it. Cleared when ownership is transferred. See [spaces.md](spaces.md), "Owner title". |
+| ownerHoisted | integer NOT NULL | 1 | Owner display: the owner is listed in their own group at the top of the member list; 0 lists them under their top role like anyone else. |
+| ownerColor | text | | Owner display: the owner's name colour, `#rrggbb` lowercase; null is the default rose. |
+| ownerColorOverride | integer NOT NULL | 0 | Owner display: 1 makes the owner's colour win over their top role's. |
+| ownerCrown | integer NOT NULL | 0 | Owner display: a crown beside the owner's name in the member list. |
+| ownerMentionable | integer NOT NULL | 0 | Owner display: any member may mention the owner group (`<@&owner>`). |
+
+The five owner display columns (migration `0035_roles_mentionable_owner_display`) are set by the owner alone and reset to their defaults on an ownership transfer, like `ownerTitle`. Served as `Space.ownerDisplay` (`utils/ownerDisplay.ts`). See [spaces.md](spaces.md), "Owner display".
 | inviteCode | text UNIQUE | | |
 | visibility | text | `'private'` | public/request/private |
 | description | text | | |
@@ -95,21 +102,47 @@ PK: (spaceId, userId)
 | categoryId | text | | Soft FK → channel_categories |
 | createdAt | integer NOT NULL | | |
 
+### webhooks
+
+Migration `0033_channel_webhooks` adds the channel-indexed `webhooks` table.
+Each row holds a Snowflake id, `channelId` and `issuerId` (cascading references to
+channels and users), `name`, nullable `avatarUrl`, `createdAt` and `tokenSeed` (`token_seed`).
+New rows store a versioned random seed in `tokenSeed`. The server derives the
+copyable token with HMAC-SHA-256 over a webhook-specific label, id and seed
+using the instance JWT secret. Rotating `JWT_SECRET` therefore invalidates
+every `v1:`-seeded webhook URL instance-wide; recovery is re-issuance, not
+revocation bookkeeping — copy the new URL from Channel Settings (or
+`POST /api/channels/:channelId/webhooks/:id/token`), or
+`POST /api/channels/:channelId/webhooks/:id/rotate` to also
+replace the seed and revoke every previously issued form.
+Earlier rows retain their SHA-256 digest and accept both the original URL and
+the copyable URL derived from that digest; those are keyed to no secret and
+survive a `JWT_SECRET` rotation until **Reset URLs** or webhook deletion.
+Resetting URLs replaces the stored value and the issuer, revoking both forms. The same migration also makes
+`messages.user_id` nullable and adds the `messages.webhook` snapshot column.
+Every message has exactly one author source:
+a user FK with no webhook snapshot, or a webhook snapshot with a null user FK.
+System messages require a user FK. Webhook display identities are built from
+the snapshot and have no corresponding account; deleting a webhook or its
+issuer does not erase the identity of its historical messages.
+
 ### messages
 | Column | Type | Notes |
 |--------|------|-------|
 | id | text PK | |
 | channelId | text NOT NULL | FK → channels.id CASCADE |
-| userId | text NOT NULL | FK → users.id |
+| userId | text | FK → users.id for member/system messages; null for webhook messages |
+| webhook | text (JSON) | Optional snapshot of webhook id, name, avatar URL and embeds. Independent of the webhook lifecycle. |
 | replyToId | text | FK → messages.id SET NULL |
 | content | text | For a system row, JSON (`channelSystemEvents.ts`) |
-| type | text NOT NULL, default `'user'` | `user` (a member wrote it) or `system` (the instance wrote it; a poke is the only one so far, websocket.md "Channel pokes"). Migration `0029_persistent_channel_pokes` |
+| type | text NOT NULL, default `'user'` | `user` (a member or webhook wrote it) or `system` (the instance wrote it: a poke, websocket.md "Channel pokes", or a pin, api.md "Pinned messages"). Migration `0029_persistent_channel_pokes` |
 | editedAt | integer | |
 | createdAt | integer NOT NULL | |
+| pinnedAt | integer | When the message was pinned in its channel; NULL when not pinned. Migration `0034_pinned_messages` (api.md, "Pinned messages") |
 
-A system row's `userId` is the member who acted (the poker). `userWrittenMessages()` in `db/userWrittenMessages.ts` is the one condition for "a message a member wrote": the unread counts, the last message id in `ready`, channel search and the reply target check all take it, so a system row is never unread, never found by a search and never replied to.
+A system row's `userId` is the member who acted (the poker, the pinner). `userWrittenMessages()` in `db/userWrittenMessages.ts` is the one condition for "a message a member wrote": the unread counts, the last message id in `ready`, channel search and the reply target check all take it, so a system row is never unread, never found by a search and never replied to.
 
-Indexes: `idx_messages_channel_id` (channelId); `idx_messages_user_id` (userId); `idx_messages_channel_unread` (channelId, `CAST(id AS INTEGER)`, userId, type), created by migration `0027_unread_count_indexes` and given `type` by `0029_persistent_channel_pokes`. The last one serves the unread counts (websocket.md, "Unread counts"): the messages members wrote in a channel after a read cursor, compared as numbers, without reading the table. SQLite uses an expression index only when the query spells the expression the same way, type name case included, so the count writes `CAST(... AS INTEGER)`; the index names the column unqualified because SQLite refuses a qualified one there.
+Indexes: `idx_messages_channel_pinned` (channelId, pinnedAt) WHERE pinned_at IS NOT NULL, a channel's pins and its newest pin; `idx_messages_channel_id` (channelId); `idx_messages_user_id` (userId); `idx_messages_channel_unread` (channelId, `CAST(id AS INTEGER)`, userId, type), created by migration `0027_unread_count_indexes` and given `type` by `0029_persistent_channel_pokes`. The last one serves the unread counts (websocket.md, "Unread counts"): the messages members wrote in a channel after a read cursor, compared as numbers, without reading the table. SQLite uses an expression index only when the query spells the expression the same way, type name case included, so the count writes `CAST(... AS INTEGER)`; the index names the column unqualified because SQLite refuses a qualified one there.
 
 ### attachments
 | Column | Type | Default | Notes |
@@ -146,7 +179,7 @@ Migration `0031_personal_stickers` adds only these two tables; message and react
 | personal_stickers | name | text NOT NULL | User’s collection label |
 | personal_stickers | created_at | integer NOT NULL | Epoch ms |
 
-The composite primary key (user_id, sticker_id) makes collection idempotent; one user holds at most 200 rows (`MAX_PERSONAL_STICKERS`, checked by the routes). Removing an entry or deleting its user removes only the association. An asset stays while any collection entry, message or reaction on this instance names it; after that, and once past its grace period, the storage cleanup deletes the row and its file (`cleanupUnusedStickerAssets`). Files live under `UPLOAD_DIR/stickers`, outside the attachment phases and the storage stats.
+The composite primary key (user_id, sticker_id) makes collection idempotent; one user holds at most 200 rows (`MAX_PERSONAL_STICKERS`, checked by the routes). Removing an entry or deleting its user removes only the association. An asset stays while any collection entry, message or reaction on this instance names it; after that, and once past its grace period, the storage cleanup deletes the row and its file (`cleanupUnusedStickerAssets`). Files live under `stickers/` in the active upload store, outside the attachment phases and the storage stats.
 
 ### embeds
 | Column | Type | Notes |
@@ -220,8 +253,10 @@ PK: (dmChannelId, userId)
 | sourceMessageId | text | | Original ID on source instance |
 | encryptionVersion | integer | 0 | |
 | createdAt | integer NOT NULL | | |
+| pinnedAt | integer | | When the message was pinned in its conversation; NULL when not pinned (migration 0034) |
+| pinChangedAt | integer NOT NULL | 0 | When the pin state last changed, here or on the instance that relayed the change: relayed `pin_add` / `pin_remove` apply last-writer-wins on it (federation.md, "Pin Relay"); written only by `utils/dmPins.ts`. 0 = never pinned |
 
-Indexes: `idx_dm_messages_dm_channel_id` (dmChannelId); `idx_dm_messages_user_id` (userId); `idx_dm_messages_source_unique` UNIQUE (sourceInstance, sourceMessageId) where sourceInstance is set; `idx_dm_messages_channel_unread` (dmChannelId, `CAST(id AS INTEGER)`, userId), migration `0027_unread_count_indexes`, as `idx_messages_channel_unread` above.
+Indexes: `idx_dm_messages_channel_pinned` (dmChannelId, pinnedAt) WHERE pinned_at IS NOT NULL; `idx_dm_messages_dm_channel_id` (dmChannelId); `idx_dm_messages_user_id` (userId); `idx_dm_messages_source_unique` UNIQUE (sourceInstance, sourceMessageId) where sourceInstance is set; `idx_dm_messages_channel_unread` (dmChannelId, `CAST(id AS INTEGER)`, userId), migration `0027_unread_count_indexes`, as `idx_messages_channel_unread` above.
 
 ### dm_reactions
 PK: id
@@ -272,6 +307,8 @@ PK: (userId, friendId)
 | color | text | `'#b9bbbe'` | Hex |
 | position | integer | 0 | Hierarchy rank: @everyone 0, other roles distinct from 1 up, higher is more senior (permissions.md, "Role hierarchy") |
 | permissions | text | | Bigint decimal string |
+| hoisted | integer NOT NULL | 1 | 1: the role's holders are listed in their own group in the member list (spaces.md, "Role groups"). The default keeps the roles that existed before the column shown; `POST /api/spaces/:id/roles` writes 0 unless asked. Never 1 on @everyone through the API. Migration `0035_roles_mentionable_owner_display`. |
+| mentionable | integer NOT NULL | 0 | 1: any member who can send may mention the role (`<@&id>`); 0: only MENTION_EVERYONE holders. Never 1 on @everyone through the API. Migration `0035_roles_mentionable_owner_display`. See permissions.md, "Mass mentions". |
 | createdAt | integer NOT NULL | | |
 
 ### member_roles
@@ -309,6 +346,16 @@ PK: (userId, channelId)
 | channelId | text NOT NULL | Channel or DM channel ID |
 | lastReadMessageId | text NOT NULL | |
 | updatedAt | integer NOT NULL | |
+
+### pin_read_states
+PK: (userId, channelId). Migration `0034_pinned_messages`.
+| Column | Type | Notes |
+|--------|------|-------|
+| userId | text NOT NULL | FK → users.id CASCADE; the user's row on this instance |
+| channelId | text NOT NULL | Space channel or DM id, as in read_states (no FK) |
+| seenAt | integer NOT NULL | When the user last opened the channel's pinned messages, or pinned there; only moves forward (`recordPinsSeen`, `utils/pinStates.ts`) |
+
+The pin button's dot compares it with the channel's newest `pinnedAt` (websocket.md, "Pinned messages").
 
 ### notification_settings
 A user's notification setting for a space (`channelId` NULL) or for one channel of it (migration `0026_notification_settings`). Stored on the instance that hosts the space and keyed by the user's row **on this instance**: for a federated member that is their account here, never a home id. Read and written only through `routes/notificationSettings.ts` (api.md, "Notification settings"); what the values do is in sounds.md ("Notification settings").

@@ -1,11 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useVoiceStore } from '../../stores/voiceStore';
+import { selectIsLocalScreenSharePaused, useVoiceStore } from '../../stores/voiceStore';
 import { useSpaceStore } from '../../stores/spaceStore';
 import { ScreenShareSettingsPopover } from './ScreenShareSettingsPopover';
+import { AfkButton } from './AfkButton';
+import { CameraControl } from './CameraControl';
 import { ConnectionInfoPopover } from './ConnectionInfoPopover';
 import { hasPermissionBit, PermissionBits } from '../../utils/permissions';
-import { handleCameraAction, handleDisconnectAction, handleScreenShareAction, reconnectVoice } from '../../utils/voiceActions';
+import { handleDisconnectAction, handleScreenShareAction, reconnectVoice } from '../../utils/voiceActions';
 
 /**
  * VoiceControls renders the voice status + button rows.
@@ -14,8 +16,9 @@ import { handleCameraAction, handleDisconnectAction, handleScreenShareAction, re
 export function VoiceControls() {
   const { t } = useTranslation(['voice', 'common']);
   const currentVoiceChannelId = useVoiceStore((s) => s.currentVoiceChannelId);
-  const isCameraOn = useVoiceStore((s) => s.isCameraOn);
+  const isAfk = useVoiceStore((s) => s.afkPreviousAudio !== null);
   const isScreenSharing = useVoiceStore((s) => s.isScreenSharing);
+  const isScreenSharePaused = useVoiceStore(selectIsLocalScreenSharePaused);
   const rnnoiseEnabled = useVoiceStore((s) => s.rnnoiseEnabled);
   const setRnnoiseEnabled = useVoiceStore((s) => s.setRnnoiseEnabled);
   const connectionError = useVoiceStore((s) => s.connectionError);
@@ -105,6 +108,7 @@ export function VoiceControls() {
           : statusColor; // 'unknown' falls back to connection-state color
 
   const btnBase = 'flex-1 h-[34px] flex items-center justify-center rounded-[4px] transition-colors';
+  const btnPausedStyle = 'bg-accent-amber/20 text-accent-amber hover:bg-accent-amber/30';
   const btnDefaultStyle = 'bg-surface-base text-txt-tertiary hover:bg-surface-channel hover:text-txt-secondary';
 
   return (
@@ -165,49 +169,42 @@ export function VoiceControls() {
       {/* Row 2: Camera, Screen Share, Noise Suppression */}
       <div className="relative flex items-center gap-1 px-3 pb-2 pt-1">
         {canSpeak && (
-          <button
-            onClick={handleCameraAction}
-            className={`${btnBase} ${
-              isCameraOn
-                ? 'bg-surface-base text-status-online hover:bg-surface-channel'
-                : btnDefaultStyle
-            }`}
-            title={isCameraOn ? t('voice:controls.cameraOff') : t('voice:controls.cameraOn')}
-          >
-            {isCameraOn ? (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M17 10.5V7C17 6.45 16.55 6 16 6H4C3.45 6 3 6.45 3 7V17C3 17.55 3.45 18 4 18H16C16.55 18 17 17.55 17 17V13.5L21 17.5V6.5L17 10.5Z" />
-              </svg>
-            ) : (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M17 10.5V7C17 6.45 16.55 6 16 6H4C3.45 6 3 6.45 3 7V17C3 17.55 3.45 18 4 18H16C16.55 18 17 17.55 17 17V13.5L21 17.5V6.5L17 10.5Z" />
-                <line x1="2" y1="2" x2="22" y2="22" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-              </svg>
-            )}
-          </button>
+          <CameraControl
+            className={`${btnBase} ${btnDefaultStyle}`}
+            activeClassName={`${btnBase} bg-surface-base text-status-online hover:bg-surface-channel`}
+            pausedClassName={`${btnBase} ${btnPausedStyle}`}
+          />
         )}
 
         {canStream && (
           <button
             ref={shareBtnRef}
+            disabled={isAfk && !isScreenSharing}
             onClick={handleScreenShare}
             // Idle the button starts a share; live it toggles a menu, so it
             // only claims a popup in the state where it actually opens one.
             aria-haspopup={isScreenSharing ? 'dialog' : undefined}
             aria-expanded={isScreenSharing ? showShareMenu : undefined}
             className={`${btnBase} ${
-              isScreenSharing
-                ? 'bg-surface-base text-status-online hover:bg-surface-channel'
-                : btnDefaultStyle
+              isScreenSharePaused ? btnPausedStyle
+                : isScreenSharing ? 'bg-surface-base text-status-online hover:bg-surface-channel' : btnDefaultStyle
             }`}
-            title={isScreenSharing ? t('voice:controls.shareOptions') : t('voice:controls.shareScreen')}
+            aria-label={isScreenSharing ? t('voice:controls.shareOptions') : t('voice:controls.shareScreen')}
+            title={isAfk && !isScreenSharing
+              ? t('voice:controls.screenAfkDisabled')
+              : isScreenSharePaused ? t('voice:stream.paused') : isScreenSharing ? t('voice:controls.shareOptions') : t('voice:controls.shareScreen')}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
               <path d="M20 18C21.1 18 22 17.1 22 16V6C22 4.9 21.1 4 20 4H4C2.9 4 2 4.9 2 6V16C2 17.1 2.9 18 4 18H0V20H24V18H20ZM4 6H20V16H4V6Z" />
               <path d="M15 11L11 14V12H9V10H11V8L15 11Z" />
+              {isScreenSharePaused && (
+                <line x1="2" y1="2" x2="22" y2="22" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+              )}
             </svg>
           </button>
         )}
+
+        <AfkButton className={`${btnBase} ${btnDefaultStyle}`} />
 
         {/* AI Noise Suppression (RNNoise) */}
         <button

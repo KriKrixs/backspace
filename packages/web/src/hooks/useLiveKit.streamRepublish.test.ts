@@ -8,6 +8,7 @@ import { useAuthStore } from '../stores/authStore';
 import { STREAM_REPUBLISH_WINDOW_MS } from '../utils/streamRepublish';
 import { publishScreenShare, republishScreenShare, stopScreenShare } from '../utils/screenShare';
 import { SoundController } from '../components/voice/SoundController';
+import { CAMERA_TRACK_NAME, handleCameraAction, handleCameraPauseAction } from '../utils/voiceActions';
 import type { User } from '@backspace/shared';
 
 /**
@@ -24,7 +25,7 @@ const mocks = vi.hoisted(() => ({
   audio: {
     releaseInputStream: vi.fn(), resumeContext: vi.fn(),
     setVoiceProcessing: vi.fn(), setRnnoiseEnabled: vi.fn(),
-    setInputDevice: vi.fn(), setInputVolume: vi.fn(),
+    setInputDevice: vi.fn(), setInputVolume: vi.fn(), setVoiceGate: vi.fn(),
     onResumed: vi.fn(() => vi.fn()), onInputTrackEnded: vi.fn(() => vi.fn()),
     getStreamGeneration: () => 1, getFreshTrack: () => null,
     playSound: vi.fn(),
@@ -60,6 +61,7 @@ const SHARER = 'bob:Bob';
 interface FakePublication {
   source: Track.Source;
   trackSid: string;
+  trackName?: string;
   track: undefined;
   isMuted: boolean;
   isSubscribed: boolean;
@@ -246,6 +248,74 @@ describe('a viewer watching a share that is republished', () => {
 
     expect(useVoiceStore.getState().watchingStreams.has('bob')).toBe(false);
   });
+});
+
+it('reads pause and resume from publication mute events even without a subscribed track', async () => {
+  const room = await connectedRoom();
+  const sharer = makeSharer(room);
+  const video = publish(room, sharer, 'TR_SCREEN');
+  useVoiceStore.getState().watchStream('bob');
+  const getSharer = () => useVoiceStore.getState().participants.find((p) => p.identity === SHARER);
+
+  video.isMuted = true;
+  act(() => { room.emit(RoomEvent.TrackMuted, video as never, sharer as never); });
+  expect(getSharer()).toMatchObject({ isScreenSharing: true, isScreenSharePaused: true });
+
+  video.isMuted = false;
+  act(() => { room.emit(RoomEvent.TrackUnmuted, video as never, sharer as never); });
+  expect(getSharer()).toMatchObject({ isScreenSharing: true, isScreenSharePaused: false });
+  expect(useVoiceStore.getState().watchingStreams.has('bob')).toBe(true);
+});
+
+it('distinguishes a paused remote camera from a muted publication left by an older client', async () => {
+  const room = await connectedRoom();
+  const sharer = makeSharer(room);
+  const camera = makePublication(Track.Source.Camera, 'TR_CAMERA');
+  camera.isMuted = true;
+  sharer.trackPublications.set(camera.trackSid, camera);
+  const getSharer = () => useVoiceStore.getState().participants.find((p) => p.identity === SHARER);
+
+  act(() => { room.emit(RoomEvent.TrackPublished, camera as never, sharer as never); });
+  expect(getSharer()).toMatchObject({ isCameraOn: false, isCameraPaused: false });
+
+  camera.trackName = CAMERA_TRACK_NAME;
+  act(() => { room.emit(RoomEvent.TrackMuted, camera as never, sharer as never); });
+  expect(getSharer()).toMatchObject({ isCameraOn: true, isCameraPaused: true });
+
+  camera.isMuted = false;
+  sharer.isCameraEnabled = true;
+  act(() => { room.emit(RoomEvent.TrackUnmuted, camera as never, sharer as never); });
+  expect(getSharer()).toMatchObject({ isCameraOn: true, isCameraPaused: false });
+});
+
+it('pauses and resumes the local camera publication and unpublishes it only when turned off', async () => {
+  const room = await connectedRoom();
+  const camera = {
+    trackName: CAMERA_TRACK_NAME,
+    isMuted: false,
+    track: {},
+    mute: vi.fn(async () => { camera.isMuted = true; }),
+    unmute: vi.fn(async () => { camera.isMuted = false; }),
+  };
+  const enable = vi.spyOn(room.localParticipant, 'setCameraEnabled').mockResolvedValue(camera as never);
+  vi.spyOn(room.localParticipant, 'getTrackPublication').mockImplementation((source) =>
+    source === Track.Source.Camera ? camera as never : undefined,
+  );
+  const unpublish = vi.spyOn(room.localParticipant, 'unpublishTrack').mockResolvedValue(undefined);
+
+  await act(async () => { await handleCameraAction(); });
+  expect(enable).toHaveBeenCalledWith(true, expect.anything(), expect.objectContaining({ name: CAMERA_TRACK_NAME }));
+  await handleCameraPauseAction(true);
+  expect(camera.mute).toHaveBeenCalledOnce();
+  expect(useVoiceStore.getState().isCameraOn).toBe(true);
+  await handleCameraPauseAction(false);
+  expect(camera.unmute).toHaveBeenCalledOnce();
+  expect(unpublish).not.toHaveBeenCalled();
+
+  await handleCameraPauseAction(true);
+  await act(async () => { await handleCameraAction(); });
+  expect(unpublish).toHaveBeenCalledWith(camera.track, true);
+  expect(useVoiceStore.getState().isCameraOn).toBe(false);
 });
 
 describe('a second republish announced before the first one\'s new track arrives', () => {

@@ -4,12 +4,14 @@
     "close": "关闭聊天"
   },
   "badges": {
+    "afk": "暂离",
     "mutedNoPermission": "已静音（无发言权限）",
     "spaceMuted": "已被空间静音",
     "mutedSpaceDeafened": "已静音（空间拒听）",
     "spaceDeafened": "已被空间拒听",
     "locallyMuted": "本地静音",
     "live": "LIVE",
+    "paused": "已暂停",
     "you": "(您)"
   },
   "moderation": {
@@ -163,7 +165,12 @@
     "watch": "观看直播",
     "watchShort": "观看",
     "mute": "静音直播",
-    "isStreaming": "{{name}} 正在直播"
+    "isStreaming": "{{name}} 正在直播",
+    "paused": "屏幕共享已暂停",
+    "watchersLabel_other": "{{count}} 人正在观看你的直播",
+    "watchersTitle": "谁在观看",
+    "watchersHeading_other": "观看中 — {{count}}",
+    "watchersEmpty": "还没有人观看"
   },
   "streamDiagnostics": {
     "publisherNetwork": "推流端网络不稳定",
@@ -179,6 +186,10 @@
   },
   "channelDuration": "频道已激活 {{duration}}",
   "controls": {
+    "goAfk": "进入暂离模式",
+    "leaveAfk": "退出暂离模式",
+    "cameraAfkDisabled": "离开暂离模式以开启摄像头",
+    "screenAfkDisabled": "离开暂离模式以开始屏幕共享",
     "spaceMutedSelfMuted": "空间静音（自身已静音）",
     "unmuteShortcut": "取消静音 (M)",
     "muteShortcut": "静音 (M)",
@@ -191,9 +202,12 @@
     "cameraOff": "关闭摄像头",
     "cameraOn": "开启摄像头",
     "stopSharing": "停止共享",
+    "pauseSharing": "暂停共享",
+    "resumeSharing": "继续共享",
     "shareScreen": "共享屏幕",
     "shareOptions": "屏幕共享选项",
     "toggleChat": "切换聊天窗口",
+    "toggleChatUnread": "切换聊天窗口（有未读消息）",
     "exitFullscreen": "退出全屏 (Esc)",
     "fullscreen": "全屏",
     "disconnect": "断开连接",
@@ -214,6 +228,11 @@
     "retry": "重试"
   },
   "camera": {
+    "options": "摄像头选项",
+    "pause": "暂停摄像头",
+    "resume": "继续使用摄像头",
+    "paused": "摄像头已暂停",
+    "pauseChangeFailed": "无法更改摄像头的暂停状态。",
     "auto": "自动",
     "autoSystemDefault": "自动（系统默认）",
     "selected": "已选摄像头",
@@ -245,6 +264,13 @@
     "muteMicrophone": "静音麦克风",
     "switchChannel": "切换频道",
     "join": "加入语音"
+  },
+  "joinConfirm": {
+    "title": "加入 {{channel}}？",
+    "description": "您将连接到此语音频道。",
+    "leaveCurrentChannel": "您将离开当前语音频道并连接到此频道。",
+    "leaveCall": "您将离开当前通话并连接到此语音频道。",
+    "confirm": "加入"
   },
   "mobileCall": {
     "collapse": "折叠通话",

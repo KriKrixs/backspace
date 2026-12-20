@@ -120,78 +120,13 @@ mobileStack: MobileStackEntry[];           // Push/pop stack
 
 | Action | Behavior |
 |--------|----------|
-| `setMobileTab(tab)` | Sets `mobileScreen` to tab, clears `mobileStack` to `[]` |
-| `pushMobileScreen(screen, params?)` | Appends entry to `mobileStack`, calls `history.pushState({ mobileScreen: screen }, '')` |
-| `popMobileScreen()` | Removes last entry from `mobileStack` (no-op if empty). Does NOT call `history.back()` |
+| `setMobileTab(tab, to?)` | Opens the tab's root screen, using the supplied URL when present. |
+| `pushMobileScreen(screen, params?)` | Opens one history entry for the new screen. Chat entries carry the channel URL. |
+| `popMobileScreen()` | Goes back through the router when a screen is open. |
 
-### Browser History Integration
+`useMobileRouteSync` records the root tab and screen stack in each React Router history entry. The header arrow and completed edge swipe go back through that history. Browser Back and Forward restore the destination entry's tab, screen stack, and URL together. Ordinary app links to a channel add the chat to the destination entry. A direct channel link creates an overview entry for the channel's space or DM list, so Back can return there. When interface scaling opens mobile appearance settings, the settings entry sits above the current route.
 
-`pushMobileScreen` calls `history.pushState` to add a browser history entry. `MobileShell` listens for `popstate` events:
-
-```ts
-// MobileShell.tsx
-useEffect(() => {
-  const handlePopState = () => {
-    if (useUIStore.getState().mobileStack.length > 0) {
-      popMobileScreen();
-    }
-  };
-  window.addEventListener('popstate', handlePopState);
-  return () => window.removeEventListener('popstate', handlePopState);
-}, [popMobileScreen]);
-```
-
-This means the hardware/browser back button pops the mobile screen stack. `popMobileScreen` intentionally does not call `history.back()` to avoid infinite loops when triggered by the `popstate` handler.
-
-### Deep Link Reconstruction
-
-`MobileShell` watches `location.pathname` for `/channels/:spaceId/:channelId` and pushes a `channel-chat` screen when the URL changes to a channel route — both on mount (deep link / refresh) and on subsequent programmatic navigations (e.g. SpaceInviteCard Join button, joinByCode flows, any `useNavigate(...)` call).
-
-```ts
-useEffect(() => {
-  const path = location.pathname;
-  const match = path.match(/^\/channels\/([^/]+)\/([^/]+)$/);
-  if (!match) return;
-  const spaceId = match[1] ?? '';
-  const channelId = match[2] ?? '';
-  const normalizedSpaceId = spaceId === '@me' ? '@me' : spaceId;
-
-  // Idempotency guard — read stack imperatively to avoid re-firing on stack changes
-  const currentStack = useUIStore.getState().mobileStack;
-  const top = currentStack[currentStack.length - 1];
-  if (
-    top &&
-    top.screen === 'channel-chat' &&
-    top.params?.channelId === channelId &&
-    top.params?.spaceId === normalizedSpaceId
-  ) {
-    return;
-  }
-
-  pushMobileScreen('channel-chat', { channelId, spaceId: normalizedSpaceId });
-}, [location.pathname, pushMobileScreen]);
-```
-
-**Why these dependencies and the idempotency guard exist:**
-
-- The dep array intentionally excludes `mobileStack`. The current stack is read imperatively via `useUIStore.getState()` so that pushing an unrelated screen (e.g. `settings`) does not re-trigger this effect — otherwise we would re-push `channel-chat` on top of every newly pushed screen because pathname is still `/channels/...`.
-- The guard catches the common in-app case where `MobileSpacesScreen` calls both `pushMobileScreen('channel-chat', …)` AND `navigate('/channels/…')`. The push happens first (no pathname change since `pushMobileScreen` calls `history.pushState` with no URL), then `navigate` mutates pathname → this effect re-runs → top already matches → skip.
-- The guard also catches the popstate path: browser back pops both the history entry and the mobile stack; if the new pathname is a channel route already represented by the new top entry, we skip.
-
-In-app navigation that lands on a different channel (e.g. tapping a `SpaceInviteCard` Join button while inside another chat) stacks the new `channel-chat` on top so back returns to the originating chat.
-
-### User Profile Mobile Override
-
-`uiStore:openUserProfile` detects `isMobile` and pushes a `user-profile` screen instead of showing a positioned popout:
-
-```ts
-if (get().isMobile) {
-  set((state) => ({
-    mobileStack: [...state.mobileStack, { screen: 'user-profile', params: { userId: user.id } }],
-  }));
-  history.pushState({ mobileScreen: 'user-profile' }, '');
-}
-```
+On mobile, `openUserProfile` pushes a profile entry with the user and optional member context. The global profile modal renders the top profile entry and its close button returns to the preceding screen.
 
 ---
 
@@ -207,7 +142,6 @@ The stack manages CSS slide-in/slide-out animations using a dual-state approach:
 const [transitioning, setTransitioning] = useState<'push' | 'pop' | null>(null);
 const [renderStack, setRenderStack] = useState(mobileStack);
 const prevStackRef = useRef(mobileStack);
-const animatingRef = useRef(false);
 ```
 
 ### Transition Algorithm
@@ -220,12 +154,12 @@ The `useEffect` on `mobileStack` compares the new length to the previous length:
 3. Double `requestAnimationFrame` ensures the off-screen position is painted
 4. Set `transitioning = null` (CSS transition kicks in, slides screen to `translateX(0)`)
 
-**Pop (newLen < prevLen):**
+**Pop (newLen === prevLen - 1):**
 1. Set `transitioning = 'pop'` (top screen gets `transition-transform duration-200 ease-out` + `translateX(100%)`)
 2. After 200ms timeout: set `renderStack = mobileStack` (removed screen exits DOM), `transitioning = null`
 
-**Same length (replacement):**
-- Directly set `renderStack = mobileStack` (no animation)
+**Replacement or multi-entry Back:**
+- Directly set `renderStack = mobileStack` and clear the transition.
 
 ### CSS Classes per Screen State
 
@@ -238,7 +172,7 @@ The `useEffect` on `mobileStack` compares the new length to the previous length:
 
 ### Root Screen Visibility
 
-The root screen (spaces/dms/you) is always rendered but has `visibility: hidden` when `renderStack.length > 0`. This avoids unmount/remount when returning to root.
+The root screen stays mounted under the stack and is inert while a pushed screen is active. The exit animation reveals the root as the outgoing screen slides away.
 
 ### Animation Timing
 
@@ -580,11 +514,9 @@ The unmount cleanup clears `focusedParticipantId` so re-entering the call screen
 | Screen share | `handleScreenShareAction` (canonical, from `utils/voiceActions`) | Same as camera |
 | Disconnect | DM call or space voice teardown + pop screen | Always `bg-accent-rose text-white` |
 
-**Screen-share button wiring (load-bearing).** The button calls `handleScreenShareAction`, **not** `voiceStore.toggleScreenShare`. The store action only flips the boolean — it never calls `getDisplayMedia` or publishes a track. `handleScreenShareAction` is the canonical path (also used by `VoiceControlBar` and the keybind handler): idle it opens `ScreenShareSetup` (source + quality, then "Start stream"), live it calls `stopScreenShare(room)` and broadcasts voice status. iOS Safari does not support `getDisplayMedia` and the call rejects there — that's a platform limitation, not a Backspace bug; the same call behaves identically on desktop and Android.
+**Screen-share button wiring (load-bearing).** The mobile screen-share button calls `handleScreenShareAction()` to open `ScreenShareSetup` when idle. During a share it opens the same settings menu as desktop, with Pause or Resume and Stop Sharing. Pause mutes the existing video and system audio publications, so viewers stay subscribed and the sharer can resume without choosing a source again. Stop calls `handleScreenShareAction()`, which delegates to `stopScreenShare(room)` and broadcasts voice status. Android Chrome supports screen capture. iOS Safari does not support `getDisplayMedia`.
 
-**In-call camera switcher (mobile-only).** When `isCameraOn === true` AND `enumerateDevices()` returns more than one `videoinput`, a small chevron pill ("Switch camera", `aria-haspopup="menu"`) is overlaid on the top-right corner of the camera control button. Tapping it opens an upward-expanding menu portaled to `document.body` (so the popup escapes the control bar's `glass-bubble` clipping), pinned to the chevron's screen rect via `getBoundingClientRect()` and re-pinned on resize / capturing scroll. The menu lists every videoinput plus an "Auto (system default)" entry; the current selection is highlighted via `aria-checked` + a `text-txt-primary` accent. Selecting an entry calls `voiceStore.setCameraDeviceId(deviceId)` and closes the picker. The `useLiveKit` `syncCamera` effect picks up the store change and calls `room.switchActiveDevice('videoinput', target)` for an in-place hot-swap (no republish) — see `docs/systems/voice.md` "Hot-swap mid-call". Click-outside dismissal listens to both `mousedown` AND `touchstart` (iOS Safari does not synthesize `mousedown` reliably from a single tap).
-
-The chevron is gated on `isCameraOn && cameraDevices.length > 1` so single-camera phones / desktops never see it. On iOS Safari the videoinput list is populated only after the OS-level camera permission has been granted at least once in the current session — that grant happens when the user first turns on the camera via `handleCameraAction` (which calls `getUserMedia`), so by the time the chevron is eligible to show, labels and device IDs are available. Before grant, `enumerateDevices()` returns one entry with empty `deviceId` and no label; the gate (`length > 1`) keeps the chevron hidden, so the user sees no broken-state UI.
+**In-call camera controls.** Once the camera is on, its button opens a menu with Pause or Resume and Turn Camera Off. On phones with multiple cameras, the menu also lists the available devices and an automatic selection. Device changes go through `voiceStore.setCameraDeviceId(deviceId)` and the same LiveKit hot-swap used by desktop settings.
 
 **Voice tile text-selection suppression.** `VoiceUser` and `StreamTile` outer containers carry `data-context-menu` attribute. The global `html[data-viewport="mobile"]` rule in `globals.css` applies `user-select: none` (and inheriting `-webkit-touch-callout: none` via the `*` rule) to every `[data-context-menu]` element, which also inherits to children. Without this, iOS Safari's long-press handler synthesizes the context menu correctly via `useGlobalLongPress`, but the OS *also* triggers native text selection during the 500 ms hold, leaving the entire page's text highlighted in the background after the menu opens. The `data-context-menu` opt-in is the established convention used by `Message.tsx`, `MobileDmsScreen.tsx`, `MobileFolderSheet.tsx`, and `MobileSpacesScreen.tsx`.
 
