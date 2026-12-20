@@ -211,6 +211,7 @@
     "shareScreen": "Compartilhar tela",
     "shareOptions": "Opções de compartilhamento de tela",
     "toggleChat": "Alternar chat",
+    "toggleChatUnread": "Alternar chat (mensagens não lidas)",
     "exitFullscreen": "Sair da tela cheia (Esc)",
     "fullscreen": "Tela cheia",
     "disconnect": "Desconectar",

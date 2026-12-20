@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MessageList } from '../chat/MessageList';
 import { MessageInput } from '../chat/MessageInput';
 import { useUIStore } from '../../stores/uiStore';
+import { useVoiceChatUnreadStore } from '../../stores/voiceChatUnreadStore';
 
 interface VoiceChatPanelProps {
   channelId: string;
@@ -12,6 +13,14 @@ interface VoiceChatPanelProps {
 export function VoiceChatPanel({ channelId, channelName }: VoiceChatPanelProps) {
   const { t } = useTranslation(['voice', 'common']);
   const toggleVoiceChat = useUIStore((s) => s.toggleVoiceChat);
+  const unseen = useVoiceChatUnreadStore((s) => s.unreadChannelId === channelId);
+  const markSeen = useVoiceChatUnreadStore((s) => s.markSeen);
+
+  // On screen, the chat's messages are seen: opening it clears the buttons'
+  // unread dot, and so does any dot lit while it is open.
+  useEffect(() => {
+    if (unseen) markSeen(channelId);
+  }, [unseen, channelId, markSeen]);
 
   return (
     <div

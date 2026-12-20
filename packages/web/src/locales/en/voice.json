@@ -209,6 +209,7 @@
     "shareScreen": "Share Screen",
     "shareOptions": "Screen Share Options",
     "toggleChat": "Toggle Chat",
+    "toggleChatUnread": "Toggle Chat (unread messages)",
     "exitFullscreen": "Exit Fullscreen (Esc)",
     "fullscreen": "Fullscreen",
     "disconnect": "Disconnect",

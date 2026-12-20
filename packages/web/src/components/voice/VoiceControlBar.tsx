@@ -10,6 +10,8 @@ import { CameraControl } from './CameraControl';
 import { hasPermissionBit, PermissionBits } from '../../utils/permissions';
 import { handleMuteAction, handleDeafenAction, handleScreenShareAction, handleDisconnectAction } from '../../utils/voiceActions';
 import { VOICE_CHROME_ATTR } from '../../hooks/usePointerReveal';
+import { useVoiceChatUnread } from '../../stores/voiceChatUnreadStore';
+import { VoiceChatUnreadDot } from './VoiceChatUnreadDot';
 
 const btnBase = 'w-10 h-10 flex items-center justify-center rounded-full transition-colors';
 const btnDefault = `${btnBase} bg-surface-channel text-txt-secondary hover:bg-surface-elevated hover:text-txt-primary`;
@@ -32,6 +34,8 @@ export function VoiceControlBar({ revealed = false }: { revealed?: boolean }) {
   const isScreenSharePaused = useVoiceStore(selectIsLocalScreenSharePaused);
   const voiceChatOpen = useUIStore((s) => s.voiceChatOpen);
   const toggleVoiceChat = useUIStore((s) => s.toggleVoiceChat);
+  const chatUnread = useVoiceChatUnread();
+  const chatLabel = chatUnread ? t('voice:controls.toggleChatUnread') : t('voice:controls.toggleChat');
   const voiceFullscreen = useUIStore((s) => s.voiceFullscreen);
   const toggleVoiceFullscreen = useUIStore((s) => s.toggleVoiceFullscreen);
   const currentVoiceChannelId = useVoiceStore((s) => s.currentVoiceChannelId);
@@ -210,15 +214,17 @@ export function VoiceControlBar({ revealed = false }: { revealed?: boolean }) {
         {/* Chat Toggle */}
         <button
           onClick={toggleVoiceChat}
-          className={voiceChatOpen
+          className={`relative ${voiceChatOpen
             ? `${btnBase} bg-surface-channel text-txt-primary`
             : btnDefault
-          }
-          title={t('voice:controls.toggleChat')}
+          }`}
+          title={chatLabel}
+          data-testid="voice-bar-chat-toggle"
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
             <path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z" />
           </svg>
+          {chatUnread && <VoiceChatUnreadDot className="top-[5px] right-[5px]" ringClassName="ring-surface-channel" />}
         </button>
 
         {/* Fullscreen Toggle */}
