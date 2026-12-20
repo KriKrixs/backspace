@@ -23,6 +23,7 @@ import {
 import { discardUpload, publishUpload } from '../storage/publish.js';
 import { attachmentProcessing } from '../storage/progress.js';
 import { classifyVideoPlayable } from '../utils/mediaPlayable.js';
+import { stripJpegFileMetadata } from '../utils/jpegMetadata.js';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { UploadReceipt, UploadStatus } from '@backspace/shared';
 import fs from 'node:fs';
@@ -255,6 +256,12 @@ export async function filesRoutes(app: FastifyInstance): Promise<void> {
       // the client render a download fallback for codecs the browser can't
       // decode (e.g. HEVC .mov) instead of a dead <video> stuck at 0:00.
       let playable: boolean | null = null;
+      // Privacy: drop a JPEG's EXIF (GPS, capture time, device) before
+      // anything reads or serves it. Lossless and non-fatal; the Orientation
+      // tag is kept so the photo still displays upright. See jpegMetadata.ts.
+      if (mimetype === 'image/jpeg') {
+        await stripJpegFileMetadata(srcPath);
+      }
       try {
         if (isResizableImage(mimetype)) {
           stagedThumbName = await generateThumbnail(srcPath, mimetype, config.tusUploadDir);
@@ -294,7 +301,9 @@ export async function filesRoutes(app: FastifyInstance): Promise<void> {
         width = null; height = null; duration = null; playable = null;
       }
 
-      const size = upload.size ?? fs.statSync(srcPath).size;
+      // The staged file's own size, not the declared Upload-Length: the
+      // metadata strip above can make a JPEG smaller than what was uploaded.
+      const size = fs.statSync(srcPath).size;
       const stagedThumb = stagedThumbName ? path.join(config.tusUploadDir, stagedThumbName) : null;
       let thumbnailFilename: string | null;
       try {
