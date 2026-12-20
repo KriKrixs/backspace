@@ -207,6 +207,7 @@
     "shareScreen": "共享屏幕",
     "shareOptions": "屏幕共享选项",
     "toggleChat": "切换聊天窗口",
+    "toggleChatUnread": "切换聊天窗口（有未读消息）",
     "exitFullscreen": "退出全屏 (Esc)",
     "fullscreen": "全屏",
     "disconnect": "断开连接",

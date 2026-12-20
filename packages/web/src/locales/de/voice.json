@@ -209,6 +209,7 @@
     "shareScreen": "Bildschirm teilen",
     "shareOptions": "Bildschirmfreigabe-Optionen",
     "toggleChat": "Chat ein- oder ausblenden",
+    "toggleChatUnread": "Chat ein- oder ausblenden (ungelesene Nachrichten)",
     "exitFullscreen": "Vollbild verlassen (Esc)",
     "fullscreen": "Vollbild",
     "disconnect": "Trennen",

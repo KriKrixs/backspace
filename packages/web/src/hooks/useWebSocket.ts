@@ -9,6 +9,7 @@ import { isMyIdentity, useAuthStore } from '../stores/authStore';
 import { useSpaceStore, getChannelOrigin, getMyUserIdForOrigin } from '../stores/spaceStore';
 import { useChatStore } from '../stores/chatStore';
 import { useVoiceStore } from '../stores/voiceStore';
+import { useVoiceChatUnreadStore } from '../stores/voiceChatUnreadStore';
 import { useSocialStore } from '../stores/socialStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import type { ServerEvent, ClientEvent, ActiveCallInfo, Activity, FederatedIdentity, User } from '@backspace/shared';
@@ -694,8 +695,12 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
         const { currentChannelId, markChannelUnread } = useChatStore.getState();
         const { voiceChannelIds } = useSpaceStore.getState();
         const myId = isHome ? useAuthStore.getState().user?.id : getMyUserIdForOrigin(origin);
-        // Skip voice channels — they have no text reading/acking UI
-        if (event.message.type !== 'system' && event.message.channelId !== currentChannelId && event.message.userId !== myId && !voiceChannelIds.has(event.message.channelId)) {
+        const fromOther = event.message.type !== 'system' && event.message.userId !== myId;
+        // Voice channels stay out of the unread state; the chat of the call
+        // the user is in gets its own dot instead (voiceChatUnreadStore).
+        if (fromOther && voiceChannelIds.has(event.message.channelId)) {
+          useVoiceChatUnreadStore.getState().noteMessage(event.message.channelId, origin);
+        } else if (fromOther && event.message.channelId !== currentChannelId) {
           markChannelUnread(event.message.channelId);
         }
       }
