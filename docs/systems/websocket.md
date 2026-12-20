@@ -62,7 +62,7 @@ Source: `packages/server/src/ws/handler.ts`, `packages/server/src/ws/events.ts`
 |------|--------|-------|
 | `voice_join` | channelId | one room per user enforced |
 | `voice_leave` | (none) | leaves the voice the user holds on this instance: a voice channel or DM call hosted here, or a call hosted on a peer that they joined through here (relayed to the host as their leave in a group call). A client joining voice on another instance sends it to the instance its DM call goes through (voice.md, "Client-Side Call Routing") |
-| `voice_status` | isMuted, isDeafened, isCameraOn, isScreenSharing | server enforces space/permission mute |
+| `voice_status` | isMuted, isDeafened, isCameraOn, isScreenSharing, isAfk? | server enforces space/permission mute; `isAfk` (optional, client-set AFK flag) is passed through and rendered as an AFK badge. Absent from older clients |
 
 ### Voice Moderation
 | type | fields | permission |
@@ -405,7 +405,7 @@ takes the client out of it (`teardownDmCall`).
 | type | fields | scope |
 |------|--------|-------|
 | `voice_state_update` | channelId, userId, action: join/leave, channelElapsedSeconds? | space |
-| `voice_status_update` | userId, channelId, isMuted, isDeafened, isCameraOn, isScreenSharing | room |
+| `voice_status_update` | userId, channelId, isMuted, isDeafened, isCameraOn, isScreenSharing, isAfk? | room |
 | `space_voice_state` | spaceId, voiceStates, voiceChannelElapsedSeconds, voiceUserStates, spaceVoiceStates | the joining user, or a member whose access changed. Scoped per-space voice-presence snapshot pushed when a user joins a space mid-session, after `space_access_changed` (see below), and to each member who can see a voice channel after an override on it or its category changed or it moved to another category (spaces.md, "Channel/Category Permission Overrides"). |
 | `voice_space_muted` | userId, channelId, spaceId, muted | space |
 | `voice_space_deafened` | userId, channelId, spaceId, deafened | space |
@@ -469,7 +469,7 @@ reason: `'displaced'` (new tab) | `'session_closed'`
   dmPinsUpdatedAt?: number,
   voiceStates?: Record<channelId, userId[]>,
   voiceChannelElapsedSeconds?: Record<channelId, number>,
-  voiceUserStates?: Record<string, { isMuted, isDeafened, isCameraOn, isScreenSharing }>,
+  voiceUserStates?: Record<string, { isMuted, isDeafened, isCameraOn, isScreenSharing, isAfk? }>,
   spaceVoiceStates?: Record<string, { spaceMuted, spaceDeafened, permissionMuted }>,
   readStates?: ReadState[],
   supportsPoke?: boolean,          // true from an instance that handles channel_poke (see "Channel pokes"); absent before
