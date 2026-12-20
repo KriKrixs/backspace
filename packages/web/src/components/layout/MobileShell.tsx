@@ -81,6 +81,7 @@ export const mobileScreenMap: Readonly<Record<string, (params?: Record<string, s
   'settings-account': () => <MobileSettingsScreen initialPanel="account" />,
   'settings-appearance': () => <MobileSettingsScreen initialPanel="appearance" />,
   'settings-voice': () => <MobileSettingsScreen initialPanel="voice" />,
+  'settings-notifications': () => <MobileSettingsScreen initialPanel="notifications" />,
   'settings-privacy': () => <MobileSettingsScreen initialPanel="privacy" />,
   'settings-connections': () => <MobileSettingsScreen initialPanel="connections" />,
   'settings-keybinds': () => <MobileSettingsScreen initialPanel="keybinds" />,
