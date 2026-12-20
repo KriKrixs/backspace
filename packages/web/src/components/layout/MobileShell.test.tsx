@@ -12,11 +12,13 @@ vi.mock('../../audio/AudioManager', () => ({
   },
 }));
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { api } from '../../api/client';
 import { __resetHomeInstanceInfoForTests } from '../../hooks/useHomeInstanceInfo';
-import { mobileScreenMap } from './MobileShell';
+import { useAuthStore } from '../../stores/authStore';
+import { useUIStore } from '../../stores/uiStore';
+import { MobileShell, mobileScreenMap } from './MobileShell';
 
 beforeEach(() => {
   __resetHomeInstanceInfoForTests();
@@ -26,6 +28,36 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   __resetHomeInstanceInfoForTests();
+  useAuthStore.setState({ user: null });
+  useUIStore.setState({ mobileScreen: 'spaces', mobileStack: [] });
+});
+
+it('opens notification settings from the gear on the You tab', async () => {
+  useAuthStore.setState({ user: {
+    id: 'user-self',
+    username: 'me',
+    displayName: 'Me',
+    avatar: null,
+    banner: null,
+    accentColor: null,
+    avatarColor: null,
+    bio: null,
+    status: 'online',
+    customStatus: null,
+    isAdmin: false,
+    createdAt: 0,
+    homeInstance: null,
+    homeUserId: null,
+    replicatedInstances: [],
+  } });
+  useUIStore.setState({ mobileScreen: 'dms', mobileStack: [] });
+  render(<MemoryRouter initialEntries={['/channels/@me']}><MobileShell /></MemoryRouter>);
+
+  fireEvent.click(screen.getByRole('button', { name: 'You' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+
+  expect(await screen.findByRole('switch', { name: 'Show notifications' })).toBeVisible();
 });
 
 describe('MobileShell: backspace screen', () => {
