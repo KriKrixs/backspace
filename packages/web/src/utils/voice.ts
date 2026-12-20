@@ -21,7 +21,7 @@ export function broadcastVoiceStatus(overrideOrigin?: string): void {
   const vs = useVoiceStore.getState();
   const {
     isMuted, isDeafened, isCameraOn, isScreenSharing, currentVoiceChannelId,
-    activeDmCall, spaceMutedUserIds, spaceDeafenedUserIds,
+    activeDmCall, afkPreviousAudio, spaceMutedUserIds, spaceDeafenedUserIds,
   } = vs;
   if (!currentVoiceChannelId && !activeDmCall) return;
 
@@ -35,7 +35,14 @@ export function broadcastVoiceStatus(overrideOrigin?: string): void {
   const effectiveMuted = isMuted || spaceMutedUserIds.has(spaceKey);
   const effectiveDeafened = isDeafened || spaceDeafenedUserIds.has(spaceKey);
 
-  wsSend({ type: 'voice_status', isMuted: effectiveMuted, isDeafened: effectiveDeafened, isCameraOn, isScreenSharing }, origin);
+  wsSend({
+    type: 'voice_status',
+    isMuted: effectiveMuted,
+    isDeafened: effectiveDeafened,
+    isCameraOn,
+    isScreenSharing,
+    ...(currentVoiceChannelId && !activeDmCall && afkPreviousAudio ? { isAfk: true } : {}),
+  }, origin);
 }
 
 /**
@@ -105,7 +112,11 @@ export function clearSpaceVoiceForDmCall(): void {
   const myId = getMyUserIdForOrigin(origin);
   if (myId) removeVoiceUser(currentVoiceChannelId, myId);
 
-  useVoiceStore.setState({ currentVoiceChannelId: null });
+  useVoiceStore.setState((state) => ({
+    ...state.afkPreviousAudio,
+    afkPreviousAudio: null,
+    currentVoiceChannelId: null,
+  }));
 }
 
 // ---------------------------------------------------------------------------

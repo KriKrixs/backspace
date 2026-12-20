@@ -1,10 +1,11 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useVoiceStore } from '../../stores/voiceStore';
+import { selectIsLocalScreenSharePaused, useVoiceStore } from '../../stores/voiceStore';
 import { useUIStore } from '../../stores/uiStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useSpaceStore, getChannelOrigin, getMyUserIdForOrigin } from '../../stores/spaceStore';
 import { ScreenShareSettingsPopover } from './ScreenShareSettingsPopover';
+import { AfkButton } from './AfkButton';
 import { CameraControl } from './CameraControl';
 import { hasPermissionBit, PermissionBits } from '../../utils/permissions';
 import { handleMuteAction, handleDeafenAction, handleScreenShareAction, handleDisconnectAction } from '../../utils/voiceActions';
@@ -13,6 +14,8 @@ import { VOICE_CHROME_ATTR } from '../../hooks/usePointerReveal';
 const btnBase = 'w-10 h-10 flex items-center justify-center rounded-full transition-colors';
 const btnDefault = `${btnBase} bg-surface-channel text-txt-secondary hover:bg-surface-elevated hover:text-txt-primary`;
 const btnActive = (color: string) => `${btnBase} bg-${color}/20 text-${color} hover:bg-${color}/30`;
+const btnDisabled = `${btnBase} bg-surface-channel text-accent-amber/[.68] cursor-not-allowed`;
+const btnPaused = `${btnBase} bg-accent-amber/20 text-accent-amber hover:bg-accent-amber/30`;
 const btnGreen = `${btnBase} bg-surface-channel text-status-online hover:bg-surface-elevated`;
 
 /**
@@ -24,7 +27,9 @@ export function VoiceControlBar({ revealed = false }: { revealed?: boolean }) {
   const { t } = useTranslation(['voice', 'common']);
   const isMuted = useVoiceStore((s) => s.isMuted);
   const isDeafened = useVoiceStore((s) => s.isDeafened);
+  const isAfk = useVoiceStore((s) => s.afkPreviousAudio !== null);
   const isScreenSharing = useVoiceStore((s) => s.isScreenSharing);
+  const isScreenSharePaused = useVoiceStore(selectIsLocalScreenSharePaused);
   const voiceChatOpen = useUIStore((s) => s.voiceChatOpen);
   const toggleVoiceChat = useUIStore((s) => s.toggleVoiceChat);
   const voiceFullscreen = useUIStore((s) => s.voiceFullscreen);
@@ -117,7 +122,8 @@ export function VoiceControlBar({ revealed = false }: { revealed?: boolean }) {
         {/* Mute */}
         <button
           onClick={handleMute}
-          className={(isSpaceMuted || isSpaceDeafened)
+          disabled={isAfk}
+          className={isAfk ? btnDisabled : (isSpaceMuted || isSpaceDeafened)
             ? `${btnBase} bg-accent-amber/20 text-accent-amber cursor-not-allowed`
             : isMuted || isDeafened
               ? `${btnBase} bg-accent-rose/20 text-txt-danger hover:bg-accent-rose/30`
@@ -137,7 +143,8 @@ export function VoiceControlBar({ revealed = false }: { revealed?: boolean }) {
         {/* Deafen */}
         <button
           onClick={handleDeafen}
-          className={isSpaceDeafened
+          disabled={isAfk}
+          className={isAfk ? btnDisabled : isSpaceDeafened
             ? `${btnBase} bg-accent-amber/20 text-accent-amber cursor-not-allowed`
             : isDeafened
               ? `${btnBase} bg-accent-rose/20 text-txt-danger hover:bg-accent-rose/30`
@@ -151,9 +158,16 @@ export function VoiceControlBar({ revealed = false }: { revealed?: boolean }) {
           </svg>
         </button>
 
+        <AfkButton className={btnDefault} />
+
         {/* Camera */}
         {canSpeak && (
-          <CameraControl className={btnDefault} activeClassName={btnGreen} onMenuOpenChange={setCameraMenuOpen} />
+          <CameraControl
+            className={btnDefault}
+            activeClassName={btnGreen}
+            pausedClassName={btnPaused}
+            onMenuOpenChange={setCameraMenuOpen}
+          />
         )}
 
         {/* Screen Share — picker when idle, settings + stop menu when live */}
@@ -161,17 +175,22 @@ export function VoiceControlBar({ revealed = false }: { revealed?: boolean }) {
           <>
             <button
               ref={shareBtnRef}
+              disabled={isAfk && !isScreenSharing}
               onClick={handleScreenShare}
               // Idle the button starts a share; live it toggles a menu, so it
               // only claims a popup in the state where it actually opens one.
               aria-haspopup={isScreenSharing ? 'dialog' : undefined}
               aria-expanded={isScreenSharing ? shareMenuOpen : undefined}
-              className={isScreenSharing ? btnGreen : btnDefault}
-              title={isScreenSharing ? t('voice:controls.shareOptions') : t('voice:controls.shareScreen')}
+              className={isScreenSharePaused ? btnPaused : isScreenSharing ? btnGreen : btnDefault}
+              aria-label={isScreenSharing ? t('voice:controls.shareOptions') : t('voice:controls.shareScreen')}
+              title={isScreenSharePaused ? t('voice:stream.paused') : isScreenSharing ? t('voice:controls.shareOptions') : t('voice:controls.shareScreen')}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M20 18C21.1 18 22 17.1 22 16V6C22 4.9 21.1 4 20 4H4C2.9 4 2 4.9 2 6V16C2 17.1 2.9 18 4 18H0V20H24V18H20ZM4 6H20V16H4V6Z" />
                 <path d="M15 11L11 14V12H9V10H11V8L15 11Z" />
+                {isScreenSharePaused && (
+                  <line x1="2" y1="2" x2="22" y2="22" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                )}
               </svg>
             </button>
             <ScreenShareSettingsPopover

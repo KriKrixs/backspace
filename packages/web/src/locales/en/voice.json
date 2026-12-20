@@ -4,6 +4,7 @@
     "close": "Close Chat"
   },
   "badges": {
+    "afk": "AFK",
     "mutedNoPermission": "Muted (No Speak Permission)",
     "spaceMuted": "Space Muted",
     "mutedSpaceDeafened": "Muted (Space Deafened)",
@@ -187,6 +188,8 @@
   },
   "channelDuration": "Channel active for {{duration}}",
   "controls": {
+    "goAfk": "Go AFK",
+    "leaveAfk": "Leave AFK mode",
     "spaceMutedSelfMuted": "Space Muted (self-muted)",
     "unmuteShortcut": "Unmute (M)",
     "muteShortcut": "Mute (M)",

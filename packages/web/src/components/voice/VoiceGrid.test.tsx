@@ -10,7 +10,7 @@ import { toggleStreamFullscreen } from '../../utils/voiceActions';
 import { deriveGridTiles, findFocusedTile } from '../../hooks/useLiveKit';
 
 vi.mock('../../audio/AudioManager', () => ({
-  AudioManager: { getInstance: () => ({}) },
+  AudioManager: { getInstance: () => ({ playSound: vi.fn() }) },
 }));
 
 vi.mock('../../hooks/useLiveKit', async (importOriginal) => {
@@ -555,12 +555,27 @@ describe('VoiceGrid merged sharer tile', () => {
     expect(useVoiceStore.getState().focusedParticipantId).toBeNull();
   });
 
+  it('centers a paused stream in the viewer grid and keeps the watch control available', async () => {
+    useVoiceStore.setState({ focusedParticipantId: null, watchingStreams: new Set() });
+    const bob = { ...withCamera(streamer('bob', false)), isScreenSharePaused: true };
+    render(<VoiceGrid participants={[participant('ada', true), bob]} />);
+
+    const placeholder = screen.getByTestId('stream-tile-placeholder');
+    expect(placeholder).toHaveClass('flex-col', 'items-center', 'justify-center');
+    expect(within(placeholder).getByText('Screen sharing paused')).toBeInTheDocument();
+
+    await userEvent.click(within(placeholder).getByRole('button', { name: /watch stream/i }));
+    expect(useVoiceStore.getState().watchingStreams.has('bob')).toBe(true);
+    expect(within(placeholder).queryByRole('button', { name: /watch stream/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('stream-tile-caption')).not.toBeInTheDocument();
+  });
+
   it('keeps a watched stream focused through pause and resumes its video in place', () => {
     useVoiceStore.setState({ focusedParticipantId: 'bob:stream', watchingStreams: new Set(['bob']) });
     const bob = withCamera(streamer('bob', false));
     const { rerender } = render(<VoiceGrid participants={[bob]} />);
 
-    rerender(<VoiceGrid participants={[{ ...bob, isScreenSharePaused: true, screenTrack: null, lkScreenTrack: null }]} />);
+    rerender(<VoiceGrid participants={[{ ...bob, isScreenSharePaused: true }]} />);
     const focused = within(screen.getByTestId('focused-tile-container'));
     expect(focused.getByText('Screen sharing paused')).toBeInTheDocument();
     expect(focused.queryByRole('button', { name: /watch stream/i })).not.toBeInTheDocument();

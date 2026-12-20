@@ -10,12 +10,14 @@ import { handleCameraAction, handleCameraPauseAction } from '../../utils/voiceAc
 interface CameraControlProps {
   className: string;
   activeClassName: string;
+  pausedClassName: string;
   devices?: MediaDeviceInfo[];
   onMenuOpenChange?: (open: boolean) => void;
 }
 
-export function CameraControl({ className, activeClassName, devices, onMenuOpenChange }: CameraControlProps) {
+export function CameraControl({ className, activeClassName, pausedClassName, devices, onMenuOpenChange }: CameraControlProps) {
   const { t } = useTranslation('voice');
+  const isAfk = useVoiceStore((s) => s.afkPreviousAudio !== null);
   const isCameraOn = useVoiceStore((s) => s.isCameraOn);
   const isPaused = useVoiceStore((s) => s.participants.some((p) => p.isLocal && p.isCameraPaused));
   const deviceId = useVoiceStore((s) => s.cameraDeviceId);
@@ -85,9 +87,10 @@ export function CameraControl({ className, activeClassName, devices, onMenuOpenC
       <button
         ref={anchorRef}
         type="button"
-        className={isCameraOn && !isPaused ? activeClassName : className}
-        title={label}
+        className={isPaused ? pausedClassName : isCameraOn ? activeClassName : className}
+        title={isPaused ? t('camera.paused') : label}
         aria-label={label}
+        disabled={isAfk && !isCameraOn}
         aria-haspopup={isCameraOn ? 'dialog' : undefined}
         aria-expanded={isCameraOn ? open : undefined}
         onClick={() => {
@@ -110,7 +113,7 @@ export function CameraControl({ className, activeClassName, devices, onMenuOpenC
           aria-label={label}
           className="w-56 max-h-[calc(65*var(--app-dvh))] overflow-y-auto glass rounded-lg p-1.5 text-txt-primary"
         >
-          <button ref={pauseRef} type="button" className={itemClass} onClick={changePause} disabled={busy}>
+          <button ref={pauseRef} type="button" className={itemClass} onClick={changePause} disabled={busy || (isAfk && isPaused)}>
             {t(isPaused ? 'camera.resume' : 'camera.pause')}
           </button>
           <button

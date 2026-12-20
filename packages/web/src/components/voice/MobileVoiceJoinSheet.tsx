@@ -563,6 +563,7 @@ export function MobileVoiceJoinSheet({
                       avatarColor={avatarColor ?? undefined}
                       isMuted={isMuted}
                       isDeafened={isDeafened}
+                      isAfk={wsStatus?.isAfk}
                       isCameraOn={isCameraOn}
                       isScreenSharing={isScreenSharing}
                       isServerMuted={isSpaceMuted}

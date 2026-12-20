@@ -174,6 +174,40 @@ describe('connectionManager.buildSpaceVoiceState', () => {
     expect(snap.spaceVoiceStates[`${spaceId}:u-perm`]?.permissionMuted).toBe(true);
   });
 
+  it('broadcasts AFK to a voice channel and clears it on a later audio status', async () => {
+    const cm = await importManager();
+    const { handleClientEvent } = await import('./events.js');
+    const spaceId = 'sp-afk';
+    const voiceCh = 'vc-afk';
+    const userId = 'u-afk';
+    const ws = fakeWs();
+    seedSpace(spaceId);
+    seedMember(spaceId, userId);
+    seedChannel(voiceCh, spaceId, 'voice');
+    cm.createRoom(voiceCh, 'space', { type: 'space', spaceId });
+    cm.joinRoom(voiceCh, userId);
+    const sendToRoom = vi.spyOn(cm, 'sendToRoom');
+    const status = { type: 'voice_status', isMuted: true, isDeafened: true, isCameraOn: true, isScreenSharing: true };
+
+    handleClientEvent({ ...status, isAfk: true }, userId, userId, ws as never, false);
+
+    expect(sendToRoom).toHaveBeenLastCalledWith(voiceCh, expect.objectContaining({ type: 'voice_status_update', isAfk: true }));
+    expect(cm.buildSpaceVoiceState(spaceId, 'owner').voiceUserStates[userId]?.isAfk).toBe(true);
+
+    handleClientEvent({ ...status, isMuted: false, isDeafened: false }, userId, userId, ws as never, false);
+
+    expect(sendToRoom).toHaveBeenLastCalledWith(voiceCh, {
+      type: 'voice_status_update',
+      channelId: voiceCh,
+      userId,
+      isMuted: false,
+      isDeafened: false,
+      isCameraOn: true,
+      isScreenSharing: true,
+    });
+    expect(cm.buildSpaceVoiceState(spaceId, 'owner').voiceUserStates[userId]?.isAfk).toBeUndefined();
+  });
+
   it('returns empty maps for a space with no active voice participants', async () => {
     const cm = await importManager();
     const spaceId = 'sp-build-empty';

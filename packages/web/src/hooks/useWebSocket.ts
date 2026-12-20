@@ -462,7 +462,7 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
       // Populate voice user statuses (mute/deafen/camera/screenshare) from server
       if (event.voiceUserStates) {
         for (const [uid, status] of Object.entries(event.voiceUserStates)) {
-          setVoiceUserStatus(uid, status.isMuted, status.isDeafened, status.isCameraOn, status.isScreenSharing);
+          setVoiceUserStatus(uid, status.isMuted, status.isDeafened, status.isCameraOn, status.isScreenSharing, status.isAfk);
         }
       }
       // Build new restriction Sets atomically from ready payload, then apply in one setState
@@ -770,7 +770,7 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
       break;
 
     case 'voice_status_update':
-      setVoiceUserStatus(event.userId, event.isMuted, event.isDeafened, event.isCameraOn, event.isScreenSharing);
+      setVoiceUserStatus(event.userId, event.isMuted, event.isDeafened, event.isCameraOn, event.isScreenSharing, event.isAfk);
       break;
 
     case 'space_voice_state':
@@ -818,11 +818,8 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
         // Import dynamically to avoid circular deps — joinVoiceChannel handles
         // leaving old channel, setting new channel, and triggering LiveKit reconnect
         import('../utils/voice').then(({ joinVoiceChannel }) => {
-          // Force-set the channel (joinVoiceChannel skips if same channel)
-          const vs = useVoiceStore.getState();
-          // Clear current channel first so joinVoiceChannel doesn't bail
-          vs.setCurrentVoiceChannel(null);
-          joinVoiceChannel(event.newChannelId, vs.connectFn ?? undefined);
+          const { connectFn } = useVoiceStore.getState();
+          joinVoiceChannel(event.newChannelId, connectFn ?? undefined);
         });
       }
       break;

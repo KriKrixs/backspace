@@ -885,6 +885,7 @@ function UserAreaPanel({
 }) {
   const { t } = useTranslation(['spaces', 'common', 'admin']);
   const [openPanel, setOpenPanel] = useState<'input' | 'output' | null>(null);
+  const isAfk = useVoiceStore((s) => s.afkPreviousAudio !== null);
   const inputDeviceId = useVoiceStore((s) => s.inputDeviceId);
   const outputDeviceId = useVoiceStore((s) => s.outputDeviceId);
   const setInputDevice = useVoiceStore((s) => s.setInputDevice);
@@ -1190,8 +1191,10 @@ function UserAreaPanel({
           {/* Mic */}
           <button
             onClick={onMicToggle}
-            className={`w-8 h-8 flex items-center justify-center hover:bg-interactive-hover rounded-l-[4px] transition-colors ${
-              (isSpaceMuted || isSpaceDeafened || isPermissionMuted) ? 'text-accent-amber cursor-not-allowed'
+            disabled={isAfk}
+            className={`w-8 h-8 flex items-center justify-center enabled:hover:bg-interactive-hover rounded-l-[4px] transition-colors ${
+              isAfk ? 'text-accent-amber/[.68] cursor-not-allowed'
+                : (isSpaceMuted || isSpaceDeafened || isPermissionMuted) ? 'text-accent-amber cursor-not-allowed'
                 : isMuted || isDeafened ? 'text-txt-danger' : 'text-txt-tertiary hover:text-txt-primary'
             }`}
             title={(isPermissionMuted) ? t('spaces:sidebar.userArea.permissionMuted') : (isSpaceMuted || isSpaceDeafened) ? t('spaces:sidebar.userArea.spaceMuted') : isMuted ? t('spaces:sidebar.userArea.unmute') : t('spaces:sidebar.userArea.mute')}
@@ -1218,8 +1221,10 @@ function UserAreaPanel({
           {/* Headphones */}
           <button
             onClick={onDeafenToggle}
-            className={`w-8 h-8 flex items-center justify-center hover:bg-interactive-hover rounded-l-[4px] transition-colors ${
-              isSpaceDeafened ? 'text-accent-amber cursor-not-allowed'
+            disabled={isAfk}
+            className={`w-8 h-8 flex items-center justify-center enabled:hover:bg-interactive-hover rounded-l-[4px] transition-colors ${
+              isAfk ? 'text-accent-amber/[.68] cursor-not-allowed'
+                : isSpaceDeafened ? 'text-accent-amber cursor-not-allowed'
                 : isDeafened ? 'text-txt-danger' : 'text-txt-tertiary hover:text-txt-primary'
             }`}
             title={isSpaceDeafened ? t('spaces:sidebar.userArea.spaceDeafened') : isDeafened ? t('spaces:sidebar.userArea.undeafen') : t('spaces:sidebar.userArea.deafen')}

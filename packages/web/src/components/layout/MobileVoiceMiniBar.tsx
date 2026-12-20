@@ -16,6 +16,7 @@ export function MobileVoiceMiniBar() {
   const mobileStack = useUIStore((s) => s.mobileStack);
 
   const currentVoiceChannelId = useVoiceStore((s) => s.currentVoiceChannelId);
+  const isAfk = useVoiceStore((s) => s.afkPreviousAudio !== null);
   const isMuted = useVoiceStore((s) => s.isMuted);
   const isDeafened = useVoiceStore((s) => s.isDeafened);
   const voiceUsers = useVoiceStore((s) => s.voiceUsers);
@@ -94,8 +95,10 @@ export function MobileVoiceMiniBar() {
       <div className="flex items-center gap-1 shrink-0">
         <button
           onClick={(e) => { e.stopPropagation(); toggleMuteFromControl(); }}
+          disabled={isAfk}
           className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
-            isMuted ? 'bg-accent-rose/20 text-accent-rose' : 'text-txt-secondary hover:text-txt-primary hover:bg-interactive-hover'
+            isAfk ? 'text-accent-amber/[.68] cursor-not-allowed'
+              : isMuted ? 'bg-accent-rose/20 text-accent-rose' : 'text-txt-secondary hover:text-txt-primary hover:bg-interactive-hover'
           }`}
           aria-label={isMuted ? t('voice:controls.unmute') : t('voice:controls.mute')}
         >
@@ -113,8 +116,10 @@ export function MobileVoiceMiniBar() {
 
         <button
           onClick={(e) => { e.stopPropagation(); toggleDeafenFromControl(); }}
+          disabled={isAfk}
           className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
-            isDeafened ? 'bg-accent-rose/20 text-accent-rose' : 'text-txt-secondary hover:text-txt-primary hover:bg-interactive-hover'
+            isAfk ? 'text-accent-amber/[.68] cursor-not-allowed'
+              : isDeafened ? 'bg-accent-rose/20 text-accent-rose' : 'text-txt-secondary hover:text-txt-primary hover:bg-interactive-hover'
           }`}
           aria-label={isDeafened ? t('voice:controls.undeafen') : t('voice:controls.deafen')}
         >

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../../stores/uiStore';
-import { useVoiceStore } from '../../stores/voiceStore';
+import { selectIsLocalScreenSharePaused, useVoiceStore } from '../../stores/voiceStore';
 import { useSpaceStore } from '../../stores/spaceStore';
 import { useActiveDmCall } from '../../hooks/useActiveDmCall';
 import {
@@ -11,10 +11,16 @@ import {
   toggleMuteFromControl,
 } from '../../utils/voiceActions';
 import { VoiceGrid } from '../voice/VoiceGrid';
+import { AfkButton } from '../voice/AfkButton';
 import { CameraControl } from '../voice/CameraControl';
 import { ScreenShareSettingsPopover } from '../voice/ScreenShareSettingsPopover';
 import { deriveGridTiles } from '../../hooks/useLiveKit';
 import { requestMicPermission } from '../../utils/voice';
+
+const mediaButton = 'w-12 h-12 rounded-full flex items-center justify-center transition-colors';
+const mediaButtonIdle = `${mediaButton} bg-surface-elevated text-txt-primary hover:bg-interactive-hover`;
+const mediaButtonActive = `${mediaButton} bg-accent-mint/20 text-accent-mint`;
+const mediaButtonPaused = `${mediaButton} bg-accent-amber/20 text-accent-amber hover:bg-accent-amber/30`;
 
 /**
  * Full-screen mobile voice/video call view.
@@ -38,7 +44,9 @@ export function MobileVoiceFullScreen() {
   const currentVoiceChannelId = useVoiceStore((s) => s.currentVoiceChannelId);
   const isMuted = useVoiceStore((s) => s.isMuted);
   const isDeafened = useVoiceStore((s) => s.isDeafened);
+  const isAfk = useVoiceStore((s) => s.afkPreviousAudio !== null);
   const isScreenSharing = useVoiceStore((s) => s.isScreenSharing);
+  const isScreenSharePaused = useVoiceStore(selectIsLocalScreenSharePaused);
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const shareBtnRef = useRef<HTMLButtonElement>(null);
   const activeDmCall = useVoiceStore((s) => s.activeDmCall);
@@ -315,16 +323,19 @@ export function MobileVoiceFullScreen() {
 
       {/* Control bar */}
       <div
-        className="glass-bubble mx-2 mb-2 rounded-2xl flex items-center justify-center gap-4 px-4 py-3 shrink-0"
+        className="glass-bubble mx-2 mb-2 rounded-2xl flex items-center justify-center gap-1.5 px-2 py-3 shrink-0"
         style={{ marginBottom: 'calc(0.5rem + var(--safe-bottom))' }}
       >
         {/* Mute */}
         <button
           onClick={toggleMuteFromControl}
+          disabled={isAfk}
           className={`w-12 h-12 rounded-full flex items-center justify-center transition-colors ${
-            isMuted
-              ? 'bg-accent-rose/20 text-accent-rose'
-              : 'bg-surface-elevated text-txt-primary hover:bg-interactive-hover'
+            isAfk
+              ? 'bg-surface-elevated text-accent-amber/[.68] cursor-not-allowed'
+              : isMuted
+                ? 'bg-accent-rose/20 text-accent-rose'
+                : 'bg-surface-elevated text-txt-primary hover:bg-interactive-hover'
           }`}
           aria-label={isMuted ? t('voice:controls.unmute') : t('voice:controls.mute')}
         >
@@ -353,10 +364,13 @@ export function MobileVoiceFullScreen() {
         {/* Deafen */}
         <button
           onClick={toggleDeafenFromControl}
+          disabled={isAfk}
           className={`w-12 h-12 rounded-full flex items-center justify-center transition-colors ${
-            isDeafened
-              ? 'bg-accent-rose/20 text-accent-rose'
-              : 'bg-surface-elevated text-txt-primary hover:bg-interactive-hover'
+            isAfk
+              ? 'bg-surface-elevated text-accent-amber/[.68] cursor-not-allowed'
+              : isDeafened
+                ? 'bg-accent-rose/20 text-accent-rose'
+                : 'bg-surface-elevated text-txt-primary hover:bg-interactive-hover'
           }`}
           aria-label={isDeafened ? t('voice:controls.undeafen') : t('voice:controls.deafen')}
         >
@@ -382,26 +396,27 @@ export function MobileVoiceFullScreen() {
           </svg>
         </button>
 
+        <AfkButton className="w-12 h-12 shrink-0 rounded-full bg-surface-elevated text-txt-primary hover:bg-interactive-hover" />
+
         <CameraControl
-          className="w-12 h-12 rounded-full flex items-center justify-center transition-colors bg-surface-elevated text-txt-primary hover:bg-interactive-hover"
-          activeClassName="w-12 h-12 rounded-full flex items-center justify-center transition-colors bg-accent-mint/20 text-accent-mint"
+          className={mediaButtonIdle}
+          activeClassName={mediaButtonActive}
+          pausedClassName={mediaButtonPaused}
           devices={cameraDevices}
         />
 
         <button
           ref={shareBtnRef}
+          disabled={isAfk && !isScreenSharing}
           onClick={() => {
             if (isScreenSharing) setShareMenuOpen((open) => !open);
             else void handleScreenShareAction();
           }}
-          className={`w-12 h-12 rounded-full flex items-center justify-center transition-colors ${
-            isScreenSharing
-              ? 'bg-accent-mint/20 text-accent-mint'
-              : 'bg-surface-elevated text-txt-primary hover:bg-interactive-hover'
-          }`}
+          className={isScreenSharePaused ? mediaButtonPaused : isScreenSharing ? mediaButtonActive : mediaButtonIdle}
           aria-label={
             isScreenSharing ? t('voice:controls.shareOptions') : t('voice:mobileCall.shareScreen')
           }
+          title={isScreenSharePaused ? t('voice:stream.paused') : undefined}
           aria-haspopup={isScreenSharing ? 'dialog' : undefined}
           aria-expanded={isScreenSharing ? shareMenuOpen : undefined}
         >
@@ -417,6 +432,9 @@ export function MobileVoiceFullScreen() {
               strokeLinejoin="round"
               d="M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a9 9 0 01-9 9m0 0a9 9 0 01-9-9"
             />
+            {isScreenSharePaused && (
+              <line x1="2" y1="2" x2="22" y2="22" strokeWidth="2.5" strokeLinecap="round" />
+            )}
           </svg>
         </button>
         <ScreenShareSettingsPopover

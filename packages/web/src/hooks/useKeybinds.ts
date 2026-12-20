@@ -40,6 +40,10 @@ function dispatchKeybindAction(actionId: string, pressed: boolean, deduplicate =
       if (pressed) handleDisconnectAction();
       break;
     case 'pushToTalk':
+      if (pressed && voice.afkPreviousAudio) {
+        toggleMuteFromControl();
+        break;
+      }
       voice.setMuted(!pressed); // pressed=true → unmute, pressed=false → mute
       broadcastVoiceStatus();
       break;

@@ -18,7 +18,7 @@ import { getApiForOrigin, getChannelOrigin, getMyUserIdForOrigin, useSpaceStore 
 import { homeIdentityOf } from '../utils/identity';
 import { refreshStreamHostLimits, useStreamHostLimits } from '../utils/streamHostLimits';
 import { wsSend } from './useWebSocket';
-import { useVoiceStore, type VoiceConnectionQuality } from '../stores/voiceStore';
+import { selectIsLocalScreenSharePaused, useVoiceStore, type VoiceConnectionQuality } from '../stores/voiceStore';
 import { myRowForOrigin } from '../stores/authStore';
 import { useUIStore } from '../stores/uiStore';
 import type { User } from '@backspace/shared';
@@ -40,6 +40,7 @@ import {
   resolveNativeOverdrive,
   syncScreenShareAudio,
   setScreenSharePaused,
+  stopScreenShare,
 } from '../utils/screenShare';
 import { encodeStreamWatch, parseShareSignal, parseStreamWatch, streamWatchFor, streamWatchKey } from '../utils/streamWatchProtocol';
 import { StreamRepublishTracker } from '../utils/streamRepublish';
@@ -93,15 +94,18 @@ export function handleScreenSharePauseAction(paused: boolean): Promise<void> {
   const room = getActiveRoom();
   if (!room) return Promise.resolve();
   const capture = room.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track?.mediaStreamTrack;
-  if (!capture) return Promise.resolve();
+  if (!capture && !paused) return Promise.resolve();
   // Finish any pending codec swap or audio publication before muting the share.
   _activeTrackUpdate = _activeTrackUpdate.then(async () => {
     if (room !== getActiveRoom() || room.state === ConnectionState.Disconnected) return;
     const currentCapture = room.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track?.mediaStreamTrack;
-    if (capture !== currentCapture) return;
+    if (capture && capture !== currentCapture) return;
     await setScreenSharePaused(room, paused);
   }).catch((err: unknown) => {
     console.error('[ScreenShare] Failed to change pause state:', err);
+    if (paused && room === getActiveRoom() && useVoiceStore.getState().afkPreviousAudio) {
+      return stopScreenShare(room);
+    }
   });
   return _activeTrackUpdate;
 }
@@ -367,7 +371,7 @@ export function useLiveKit() {
   const isDeafened = useVoiceStore((s) => s.isDeafened);
   const isCameraOn = useVoiceStore((s) => s.isCameraOn);
   const isScreenSharing = useVoiceStore((s) => s.isScreenSharing);
-  const isScreenSharePaused = useVoiceStore((s) => s.participants.some((p) => p.isLocal && p.isScreenSharePaused));
+  const isScreenSharePaused = useVoiceStore(selectIsLocalScreenSharePaused);
   const screenShareConfig = useVoiceStore((s) => s.screenShareConfig);
   // The host's limits shape the effective config, so a document that arrives
   // after the share started must reach the running encoder too.
@@ -1263,7 +1267,8 @@ export function useLiveKit() {
     const updateActiveTracks = async () => {
       if (superseded) return;
       // Wait until resume before changing settings that can publish new tracks.
-      if (isScreenSharing && !room.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.isMuted) {
+      if (isScreenSharing && !useVoiceStore.getState().afkPreviousAudio &&
+          !room.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.isMuted) {
         // System Audio first: a toggle change publishes or withdraws only the
         // audio track, never the video.
         await syncScreenShareAudio(room);

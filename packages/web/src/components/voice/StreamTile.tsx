@@ -221,6 +221,7 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
 
   const { participant, representsParticipant } = tile;
   const isLocal = participant.isLocal;
+  const isAfk = useVoiceStore((s) => s.afkPreviousAudio !== null);
   const isPaused = participant.isScreenSharePaused === true;
   const userId = participant.userId;
   const avatarUserId = participant.homeUserId ?? userId;
@@ -237,7 +238,7 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
   const localConnectionQuality = useVoiceStore((s) => s.connectionQuality);
   const publisherConnectionQuality = useVoiceStore((s) => s.connectionQualities.get(participant.identity) ?? 'unknown');
 
-  const liveScreenTrack = tile.screenTrack?.readyState === 'live' ? tile.screenTrack : null;
+  const liveScreenTrack = !isPaused && tile.screenTrack?.readyState === 'live' ? tile.screenTrack : null;
   const liveLkScreenTrack = liveScreenTrack ? tile.lkScreenTrack : null;
 
   // Quality badge state: the raw dimensions, rendered through the catalog so a language switch relabels them.
@@ -325,6 +326,7 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
           key: 'pause-streaming',
           type: 'action',
           label: t(isPaused ? 'voice:controls.resumeSharing' : 'voice:controls.pauseSharing'),
+          disabled: isAfk && isPaused,
           onClick: () => handleScreenSharePauseAction(!isPaused),
         });
         items.push({
@@ -442,7 +444,7 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
 
       openContextMenu({ x: e.clientX, y: e.clientY }, items);
     },
-    [isLocal, isPaused, userId, participant.identity, representsParticipant, currentVoiceChannelId, openContextMenu, t],
+    [isLocal, isPaused, isAfk, userId, participant.identity, representsParticipant, currentVoiceChannelId, openContextMenu, t],
   );
 
   const handleWatch = useCallback(() => {
@@ -457,6 +459,20 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
   // button), so there the voice badges join the top status row.
   const statusVoiceBadges = representsParticipant && !showsVideo && voiceBadges.any;
   const captionVoiceBadges = representsParticipant && voiceBadges.any;
+
+  const compactPausedWatch = isPaused && !isLocal && !isWatching && !large;
+  const watchButton = !isLocal && !(isPaused && isWatching) && (
+    <button
+      onClick={handleWatch}
+      aria-label={t('voice:stream.watch')}
+      className={`whitespace-nowrap bg-accent-primary hover:bg-accent-primary/80 rounded text-white font-semibold transition-colors ${
+        large ? 'mt-2 px-4 py-1.5'
+          : compactPausedWatch ? 'min-h-6 px-3 text-[11px]' : 'mt-2 w-full min-h-7 px-3 py-1 text-[11px]'
+      }`}
+    >
+      {t(large ? 'voice:stream.watch' : 'voice:stream.watchShort')}
+    </button>
+  );
 
   const overlayFade = chromeVisible ? 'opacity-100' : 'opacity-0 pointer-events-none';
 
@@ -489,13 +505,13 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
           muted
           className="w-full h-full object-contain bg-black"
         />
-      ) : isLocal && isPaused ? (
-        <div data-testid="stream-tile-placeholder" className="w-full h-full flex flex-col items-center justify-center gap-3 bg-surface-channel">
+      ) : isPaused ? (
+        <div data-testid="stream-tile-placeholder" className={`w-full h-full flex flex-col items-center justify-center bg-surface-channel ${compactPausedWatch ? 'gap-0.5' : 'gap-3'}`}>
           <div className="relative flex">
             <ProfileAvatar
               src={avatar}
               name={displayName}
-              size={large ? 100 : 64}
+              size={large ? 100 : compactPausedWatch ? 36 : 64}
               userId={avatarUserId}
               user={user ?? undefined}
               origin={userOrigin}
@@ -505,6 +521,7 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
             )}
           </div>
           <p className="text-center text-xs font-medium text-txt-secondary">{t('voice:stream.paused')}</p>
+          {watchButton}
         </div>
       ) : (
         <div data-testid="stream-tile-placeholder" className={`w-full h-full min-h-0 flex items-center justify-center bg-surface-channel ${large ? 'px-4 py-6' : 'px-4 pt-9 pb-3'}`}>
@@ -517,17 +534,9 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
             </div>
             <div className={`${large ? 'text-center' : 'text-left flex-1'} min-w-0`}>
               <p className={`text-txt-primary font-semibold ${large ? 'text-sm' : 'text-xs leading-tight line-clamp-2'}`}>
-                {isPaused ? t('voice:stream.paused') : t('voice:stream.isStreaming', { name: displayName })}
+                {t('voice:stream.isStreaming', { name: displayName })}
               </p>
-              {!isLocal && !(isPaused && isWatching) && (
-                <button
-                  onClick={handleWatch}
-                  aria-label={t('voice:stream.watch')}
-                  className={`${large ? 'mt-2 px-4 py-1.5' : 'mt-2 w-full min-h-7 px-3 py-1 text-[11px]'} whitespace-nowrap bg-accent-primary hover:bg-accent-primary/80 rounded text-white font-semibold transition-colors`}
-                >
-                  {t(large ? 'voice:stream.watch' : 'voice:stream.watchShort')}
-                </button>
-              )}
+              {watchButton}
             </div>
           </div>
         </div>
