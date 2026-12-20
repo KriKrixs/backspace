@@ -123,6 +123,7 @@ export async function resolveEmbeds(
   channelId: string,
   isDm: boolean,
   spaceId: string | null,
+  suppliedEmbeds: Embed[] = [],
 ): Promise<void> {
   const urls = extractUrls(content);
   if (urls.length === 0) return;
@@ -243,7 +244,7 @@ export async function resolveEmbeds(
       type: 'embeds_resolved',
       messageId,
       channelId,
-      embeds: resolvedEmbeds,
+      embeds: [...suppliedEmbeds, ...resolvedEmbeds],
     });
   }
 }
