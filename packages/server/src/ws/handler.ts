@@ -20,6 +20,7 @@ import type {
   SpaceFolder,
   SpaceLayoutItem,
   ReadState,
+  PinState,
   ActiveCallInfo,
   Activity,
   PresenceIdentity,
@@ -40,6 +41,7 @@ import { memberRolesView, rolesForViewer } from '../utils/permissionDataView.js'
 import { canCountUnread, readyMentionCounts, readyUnreadCounts, unreadCountFollowUp } from './channelUnreadCounts.js';
 import { userWrittenMessages } from '../db/userWrittenMessages.js';
 import { readDmSidebarPins } from '../utils/dmSidebarPins.js';
+import { pinStatesForUser } from '../utils/pinStates.js';
 
 // ─── Heartbeat State ──────────────────────────────────────────────────────────
 const wsIsAlive: WeakMap<WebSocket, boolean> = new WeakMap();
@@ -1531,6 +1533,8 @@ export function buildReadyPayload(userId: string): {
   voiceUserStates: Record<string, VoiceUserStatus>;
   spaceVoiceStates: Record<string, { spaceMuted: boolean; spaceDeafened: boolean; permissionMuted: boolean }>;
   supportsPoke: boolean;
+  supportsPins: boolean;
+  pinStates: Record<string, PinState>;
   unreadCounts: Record<string, number>;
   unreadMentionCounts: Record<string, number>;
   readStates: ReadState[];
@@ -2016,7 +2020,10 @@ export function buildReadyPayload(userId: string): {
   const cursors = new Map(readStateRows.map(rs => [rs.channelId, rs.lastReadMessageId]));
   const unreadCounts = readyUnreadCounts(userId, countableChannelIds, dmChannels.map(dm => dm.id), cursors);
   const unreadMentionCounts = readyMentionCounts(userId, countableChannelIds, cursors);
-  return { supportsPoke: true, unreadCounts, unreadMentionCounts, user, spaces, dmChannels, folders, spaceLayout, layoutUpdatedAt, dmPins, dmPinsUpdatedAt, voiceStates, voiceChannelElapsedSeconds, voiceUserStates, spaceVoiceStates, readStates, activeCalls, userActivities, userActivityIdentities, rejectedPeerOrigins, awaitingApprovalPeerOrigins, activePeerOrigins, pendingApprovalCount };
+  // Pins of the channels whose history the user can read, and of their DMs
+  // (websocket.md, "Pinned messages").
+  const pinStates = pinStatesForUser(userId, countableChannelIds, dmChannels.map(dm => dm.id));
+  return { supportsPoke: true, supportsPins: true, pinStates, unreadCounts, unreadMentionCounts, user, spaces, dmChannels, folders, spaceLayout, layoutUpdatedAt, dmPins, dmPinsUpdatedAt, voiceStates, voiceChannelElapsedSeconds, voiceUserStates, spaceVoiceStates, readStates, activeCalls, userActivities, userActivityIdentities, rejectedPeerOrigins, awaitingApprovalPeerOrigins, activePeerOrigins, pendingApprovalCount };
 }
 
 export async function registerWebSocket(app: FastifyInstance): Promise<void> {

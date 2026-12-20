@@ -259,8 +259,9 @@ export async function filesRoutes(app: FastifyInstance): Promise<void> {
       // Privacy: drop a JPEG's EXIF (GPS, capture time, device) before
       // anything reads or serves it. Lossless and non-fatal; the Orientation
       // tag is kept so the photo still displays upright. See jpegMetadata.ts.
-      if (mimetype === 'image/jpeg') {
-        await stripJpegFileMetadata(srcPath);
+      if (mimetype === 'image/jpeg' && await stripJpegFileMetadata(srcPath)) {
+        // Parts staged before the rewrite belong to the original bytes and size.
+        await datastore.abandon(upload.id);
       }
       try {
         if (isResizableImage(mimetype)) {
@@ -301,8 +302,7 @@ export async function filesRoutes(app: FastifyInstance): Promise<void> {
         width = null; height = null; duration = null; playable = null;
       }
 
-      // The staged file's own size, not the declared Upload-Length: the
-      // metadata strip above can make a JPEG smaller than what was uploaded.
+      // Use the staged size for the new storage reservation and attachment.
       const size = fs.statSync(srcPath).size;
       const stagedThumb = stagedThumbName ? path.join(config.tusUploadDir, stagedThumbName) : null;
       let thumbnailFilename: string | null;

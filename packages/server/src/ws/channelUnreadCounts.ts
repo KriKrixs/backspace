@@ -49,7 +49,7 @@ export function countChannelUnread(userId: string, channelId: string, cursor: st
   const unread = db.select({ one: sql<number>`1`.as('one') }).from(schema.messages).where(and(
     eq(schema.messages.channelId, channelId),
     sql`CAST(${schema.messages.id} AS INTEGER) > CAST(${cursor} AS INTEGER)`,
-    ne(schema.messages.userId, userId),
+    sql`${schema.messages.userId} IS NOT ${userId}`,
     userWrittenMessages(),
   )).limit(UNREAD_COUNT_CAP).as('unread');
   return db.select({ count: sql<number>`count(*)` }).from(unread).get()?.count ?? 0;
@@ -98,7 +98,7 @@ export function countChannelMentions(userId: string, channelId: string, cursor: 
   const rows = getDb().select({ content: schema.messages.content }).from(schema.messages).where(and(
     eq(schema.messages.channelId, channelId),
     sql`CAST(${schema.messages.id} AS INTEGER) > CAST(${cursor} AS INTEGER)`,
-    ne(schema.messages.userId, userId),
+    sql`${schema.messages.userId} IS NOT ${userId}`,
     userWrittenMessages(),
   )).orderBy(desc(sql`CAST(${schema.messages.id} AS INTEGER)`)).limit(UNREAD_COUNT_CAP).all();
   let mentions = 0;

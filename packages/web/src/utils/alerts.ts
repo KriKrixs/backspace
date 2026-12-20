@@ -9,6 +9,7 @@ import { osNotificationsEnabled } from '../stores/desktopNotificationStore';
 import { isAlertAllowed, isMessageAlert, type AlertKind } from '@backspace/shared/src/messageAlerts';
 import { getSfxVolume } from './sfx';
 import { getChannelNotificationPolicy } from '../hooks/useNotificationSettings';
+import { isChannelInView } from './windowAttention';
 
 /**
  * The only way the client raises an alert (see `AlertKind`). Both outputs, the
@@ -56,6 +57,11 @@ const DM_POLICY = { level: 'all', muted: false } as const;
  * The channel is the event's `channelId`, the id `addRealtimeMessage` filed the
  * message under, which is authoritative for space and DM messages alike.
  *
+ * A message in a channel the user is looking at (`isChannelInView`: its
+ * message list is on screen and the window has their attention) never
+ * alerts, whatever the rule below says: they see it arrive. DMs, mentions
+ * and the every-message preference included.
+ *
  * A space channel's notification settings (level and mute, inherited from
  * its space) are read here, at alert time, from the instance that hosts the
  * space (`getChannelNotificationPolicy`), so the sound and the notification
@@ -70,6 +76,8 @@ export function messageAlertsUser(
   options: { everyMessage?: boolean } = {},
 ): boolean {
   if (!event.channelId) return false;
+  // The user sees it arrive: a client fact, not part of the message rule.
+  if (isChannelInView(event.channelId)) return false;
   const origin = getChannelOrigin(event.channelId);
   const isDm = isDmChannel(event.channelId);
   return isMessageAlert({

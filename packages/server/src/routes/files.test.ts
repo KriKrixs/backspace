@@ -8,8 +8,11 @@ import os from 'node:os';
 import jwt from 'jsonwebtoken';
 import sharp from 'sharp';
 import { eq } from 'drizzle-orm';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import * as schema from '../db/schema.js';
+import { uploadStore } from '../storage/index.js';
+import type { StagedUpload } from '../storage/store.js';
 import { setWorkerId } from '../utils/snowflake.js';
 import { signJwt } from '../utils/auth.js';
 
@@ -29,6 +32,11 @@ vi.mock('../db/index.js', () => ({
   getRawDb: () => sqlite,
   schema,
 }));
+
+vi.mock(import('../storage/index.js'), async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, uploadStore: vi.fn(actual.uploadStore) };
+});
 
 // Mock heavy media-processing so tests don't need real files / ffmpeg.
 vi.mock('../utils/thumbnail.js', () => ({
@@ -108,6 +116,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await app.close();
+  vi.mocked(uploadStore).mockReset();
   // FileStore.checkOrCreateDirectory() fires an async fs.mkdir in its
   // constructor callback. Deleting the tree before that callback resolves
   // causes an ENOENT uncaught error. We drain one I/O tick to let the
@@ -482,6 +491,96 @@ describe('POST /api/files — tus upload endpoint', () => {
     expect(json.size).toBe(stored.length);
     const row = testDb.select().from(schema.attachments).where(eq(schema.attachments.id, json.id)).get();
     expect(row?.size).toBe(stored.length);
+  });
+
+  it('restarts multipart upload after stripping metadata from a JPEG sent in three PATCHes', async () => {
+    const partSize = 5 * 1024 * 1024;
+    const device = 'MULTIPART-GPS-PHONE';
+    const body = await sharp(randomBytes(2048 * 1536 * 3), {
+      raw: { width: 2048, height: 1536, channels: 3 },
+    })
+      .jpeg({ quality: 100, chromaSubsampling: '4:4:4' })
+      .withMetadata({ orientation: 6 })
+      .withExifMerge({
+        IFD0: { Model: device },
+        IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '48/1 51/1 24/1' },
+      })
+      .toBuffer();
+    expect(body.length).toBeGreaterThan(partSize + 1);
+
+    const localStore = uploadStore();
+    const events: string[] = [];
+    let originalPart: Buffer | undefined;
+    function reserveUpload(filename: string, stagedPath: string, size: number): StagedUpload {
+      events.push(`reserve:${size}`);
+      let stagedPart = Buffer.alloc(0);
+      return {
+        async stage(available) {
+          if (available < partSize || stagedPart.length) return;
+          stagedPart = fs.readFileSync(stagedPath).subarray(0, partSize);
+          originalPart = stagedPart;
+        },
+        async abort() {
+          await new Promise<void>(resolve => setImmediate(resolve));
+          events.push(`abort:${size}`);
+        },
+        async commit() {
+          const staged = fs.readFileSync(stagedPath);
+          if (staged.length !== size) throw new Error('Truncated staged upload');
+          await localStore.putBytes(filename, Buffer.concat([stagedPart, staged.subarray(stagedPart.length)]));
+          fs.unlinkSync(stagedPath);
+          events.push(`commit:${size}`);
+        },
+      };
+    }
+    vi.mocked(uploadStore).mockReturnValue({
+      ...localStore,
+      reserveUpload,
+      beginMultipart: async () => { throw new Error('Expected to reserve the multipart upload'); },
+    });
+
+    const token = signJwt({ userId: USER_A_ID, username: 'user_a' });
+    const headers = { authorization: `Bearer ${token}`, 'tus-resumable': '1.0.0' };
+    const created = await app.inject({
+      method: 'POST', url: '/api/files',
+      headers: {
+        ...headers,
+        'upload-length': String(body.length),
+        'upload-metadata': tusMetadata({ originalName: 'multipart.jpg' }),
+        'content-length': '0',
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    const url = new URL(created.headers.location as string, 'http://localhost').pathname;
+    const patch = (offset: number, end?: number) => app.inject({
+      method: 'PATCH', url, payload: body.subarray(offset, end),
+      headers: {
+        ...headers,
+        'upload-offset': String(offset),
+        'content-type': 'application/offset+octet-stream',
+      },
+    });
+
+    expect((await patch(0, partSize)).statusCode).toBe(204);
+    expect(originalPart?.includes(device)).toBe(true);
+    const finalOffset = Math.floor((body.length + partSize) / 2);
+    expect((await patch(partSize, finalOffset)).statusCode).toBe(204);
+    expect(events).toEqual([`reserve:${body.length}`]);
+
+    const finished = await patch(finalOffset);
+    expect(finished.statusCode).toBe(200);
+    const receipt = finished.json<{ id: string; filename: string; size: number }>();
+    const stored = fs.readFileSync(path.join(tmpDir, receipt.filename));
+    expect(stored.includes(device)).toBe(false);
+    expect((await sharp(stored).metadata()).orientation).toBe(6);
+    expect(stored.length).toBeLessThan(body.length);
+    expect(receipt.size).toBe(stored.length);
+    const row = testDb.select().from(schema.attachments).where(eq(schema.attachments.id, receipt.id)).get();
+    expect(row?.size).toBe(stored.length);
+    expect(events).toEqual([
+      `reserve:${body.length}`, `abort:${body.length}`,
+      `reserve:${stored.length}`, `commit:${stored.length}`,
+    ]);
   });
 
   it('oversize Upload-Length returns 413', async () => {

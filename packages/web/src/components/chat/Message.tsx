@@ -1,4 +1,5 @@
 import { isStickerMessage } from '../../utils/stickerMessages';
+import { WebhookBadge } from './WebhookBadge';
 import { StickerMessage } from './StickerMessage';
 import { useAuthorMenu } from './useAuthorMenu';
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
@@ -39,6 +40,10 @@ import {
 import { useTransferStore } from '../../stores/transferStore';
 import { useMessageJump } from './messageJumpContext';
 import { ReactionPill } from './ReactionPill';
+import { PinIcon } from './PinIcon';
+import { PinConfirmDialog } from './PinConfirmDialog';
+import { usePinPermissions } from './PinnedMessagesPopover';
+import { pinMessage, unpinMessage } from '../../utils/pinActions';
 import { memberNameColor } from '../../utils/memberGroups';
 import { isEditableTarget } from '../../utils/editableTarget';
 import { describeContentImage, MessageImagePreviewContext, type MessageImage } from './messageImagePreview';
@@ -215,7 +220,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   // The instance that issued this message and its rows.
   const messageOrigin = useSpaceStore((s) => s.channelOriginMap.get(channelKey) ?? '');
   const self = useSelfIdentity();
-  const isAuthor = isMine(message.user, messageOrigin, self);
+  const isAuthor = !message.webhookId && isMine(message.user, messageOrigin, self);
   // The channel whose origin issued this message's ids; mentions resolve there.
   const mentionChannelId = channelKey || null;
   const selfIdHere = useSelfIdInChannel(mentionChannelId);
@@ -248,6 +253,22 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   const canSendMessages = isDmMessage || hasPermissionBit(myChPerms, PermissionBits.SEND_MESSAGES);
   const canDelete = isAuthor || canManageMessages;
   const canAddReactions = (isDmMessage || hasPermissionBit(myChPerms, PermissionBits.ADD_REACTIONS)) && !isDeadDmThread;
+  // Pinning: PIN_MESSAGES in a space channel, any member in a DM, never a
+  // message still being sent (docs/systems/websocket.md, "Pinned messages").
+  const { canPin: canPinHere } = usePinPermissions(channelKey, isDmMessage, isDeadDmThread);
+  const canPin = canPinHere && !pending;
+  const isPinned = !isPendingMessage(message) && message.pinnedAt != null;
+  const [pinConfirm, setPinConfirm] = useState<'pin' | 'unpin' | null>(null);
+  // A plain click asks first; Shift skips the question.
+  const requestPinToggle = (skipConfirm: boolean): void => {
+    if (!channelKey) return;
+    const mode = isPinned ? 'unpin' : 'pin';
+    if (!skipConfirm) {
+      setPinConfirm(mode);
+      return;
+    }
+    void (mode === 'pin' ? pinMessage(channelKey, message.id) : unpinMessage(channelKey, message.id));
+  };
 
   const addReaction = useChatStore((s) => s.addReaction);
   const removeReaction = useChatStore((s) => s.removeReaction);
@@ -305,10 +326,10 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
     return () => clearTimeout(confirmDeleteTimeout.current);
   }, []);
 
-  const isGifOnly = isGifOnlyMessage(message.content);
+  const isGifOnly = !message.webhookId && isGifOnlyMessage(message.content);
   // A sticker draws its own image: no edit (its content is a token, not
   // text), and no embed (an older instance unfurls the asset URL into one).
-  const isSticker = isStickerMessage(message.content);
+  const isSticker = !message.webhookId && isStickerMessage(message.content);
   const canEdit = isAuthor && !isSticker;
   const imageEmbedSourceUrl = isGifOnly ? null : getImageEmbedSourceUrl(message.content, message.embeds || []);
   // sourceUrl: the original URL for context menu Copy/Open Link actions
@@ -370,6 +391,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
         setReactionPicker('row');
       }),
       onMarkUnread: (msgId: string) => markUnread(channelKey, msgId),
+      pinAction: canPin ? { pinned: isPinned, onToggle: leavingPreview(() => requestPinToggle(false)) } : null,
     });
   };
 
@@ -456,7 +478,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   // Display identity: the user's own messages, from any instance, show their
   // session row; anyone else's go through the userViews cache so a stale copy
   // shows the best-known profile. `displayOrigin` issued the row shown.
-  const displayIdentity = isAuthor && currentUser
+  const displayIdentity = message.webhookId ? message.user : isAuthor && currentUser
     ? currentUser
     : (_rawMsgUser ? _canonicalMsgUser : message.user);
   const displayOrigin = isAuthor && currentUser ? '' : messageOrigin;
@@ -560,17 +582,21 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
       {/* Avatar or timestamp column */}
       <div className="w-10 flex-shrink-0 flex items-start justify-start">
         {isFirstInGroup || message.replyTo ? (
-          <div className="mt-0.5 relative" data-poke-user={message.userId} onContextMenu={handleAuthorMenu}>
-            <ProfileAvatar
-              src={displayIdentity.avatar}
-              name={displayName}
-              size={40}
-              user={displayIdentity}
-              origin={displayOrigin}
-              member={authorMember}
-              className="hover:drop-shadow-md transition-all active:translate-y-[1px]"
-            />
-          </div>
+          message.webhookId ? (
+            <Avatar src={displayIdentity.avatar} name={displayName} size={40} user={displayIdentity} className="mt-0.5" />
+          ) : (
+            <div className="mt-0.5 relative" data-poke-user={message.userId} onContextMenu={handleAuthorMenu}>
+              <ProfileAvatar
+                src={displayIdentity.avatar}
+                name={displayName}
+                size={40}
+                user={displayIdentity}
+                origin={displayOrigin}
+                member={authorMember}
+                className="hover:drop-shadow-md transition-all active:translate-y-[1px]"
+              />
+            </div>
+          )
         ) : (
           <span className={`text-[11px] text-txt-tertiary opacity-0 group-hover:opacity-100 select-none w-full text-right whitespace-nowrap leading-[1.375rem]`}>
             {formatHoverTime(message.createdAt)}
@@ -582,7 +608,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
       <div className="flex-1 min-w-0">
         {message.replyTo && (() => {
           const replyTo = message.replyTo;
-          const replyIdentity = isMine(replyTo.user, messageOrigin, self) && currentUser
+          const replyIdentity = replyTo.webhookId ? replyTo.user : isMine(replyTo.user, messageOrigin, self) && currentUser
             ? currentUser
             : (_rawReplyUser ? _canonicalReplyUser : replyTo.user);
           const replyDisplayName = spaceMemberName(spaceMemberOf(replyTo.userId), replyIdentity);
@@ -595,6 +621,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
                 className="text-[14px] font-bold text-txt-primary"
                 style={replyRoleColor(replyTo)}
               />
+              {replyTo.webhookId && <WebhookBadge name={replyTo.webhookName} />}
               <span className="text-[14px] text-txt-message truncate max-w-[400px] group-hover/reply:text-txt-primary transition-colors">
                 {replyTo.content ? <InlineMessageText content={replyTo.content} channelId={mentionChannelId} /> : ''}
               </span>
@@ -618,21 +645,28 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
 
         {(isFirstInGroup || message.replyTo) && (
           <div className="flex items-baseline gap-2 mb-0.5">
-            <span
-              role="button"
-              tabIndex={0}
-              onClick={handleUsernameClick}
-              onContextMenu={handleAuthorMenu}
-              onKeyDown={handleUsernameKeyDown}
-              className="rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
-            >
-              <PersonName
-                name={displayName}
-                person={displayIdentity}
-                className="font-semibold cursor-pointer hover:underline text-[15px] leading-tight"
-                style={roleColor}
-              />
-            </span>
+            {message.webhookId ? (
+              <>
+                <span className="font-semibold text-[15px] leading-tight truncate">{displayName}</span>
+                <WebhookBadge name={message.webhookName} />
+              </>
+            ) : (
+              <span
+                role="button"
+                tabIndex={0}
+                onClick={handleUsernameClick}
+                onContextMenu={handleAuthorMenu}
+                onKeyDown={handleUsernameKeyDown}
+                className="rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+              >
+                <PersonName
+                  name={displayName}
+                  person={displayIdentity}
+                  className="font-semibold cursor-pointer hover:underline text-[15px] leading-tight"
+                  style={roleColor}
+                />
+              </span>
+            )}
             <span className="text-[11px] text-txt-tertiary leading-tight hover:cursor-default">
               {formatMessageTimestamp(t, fmt, message.createdAt)}
             </span>
@@ -859,6 +893,16 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
               <path d="M10 9V5L3 12L10 19V14.9C15 14.9 18.5 16.5 21 20C20 15 17 10 10 9Z" />
             </svg>
           </button>
+          {canPin && (
+            <button
+              onClick={(e) => requestPinToggle(e.shiftKey)}
+              className={`px-2 h-full transition-all flex items-center justify-center hover:bg-interactive-hover ${isPinned ? 'text-accent-primary hover:text-accent-primary-hover' : 'text-txt-tertiary hover:text-txt-primary'}`}
+              title={isPinned ? t('chat:menu.unpinMessage') : t('chat:menu.pinMessage')}
+              aria-label={isPinned ? t('chat:menu.unpinMessage') : t('chat:menu.pinMessage')}
+            >
+              <PinIcon size={18} />
+            </button>
+          )}
           {canEdit && (
             <button
               onClick={startEditing}
@@ -913,11 +957,24 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   );
 
   return (
-    <div data-context-menu onContextMenu={handleContextMenu}>
-      {/* A message still being sent has no menu, so its images open the plain preview. */}
-      <MessageImagePreviewContext.Provider value={pending ? null : openImagePreviewFromMessage}>
-        {content}
-      </MessageImagePreviewContext.Provider>
-    </div>
+    <>
+      <div data-context-menu onContextMenu={handleContextMenu}>
+        {/* A message still being sent has no menu, so its images open the plain preview. */}
+        <MessageImagePreviewContext.Provider value={pending ? null : openImagePreviewFromMessage}>
+          {content}
+        </MessageImagePreviewContext.Provider>
+      </div>
+      {/* Outside the row: React events bubble through portals, and the
+          dialog's clicks and right-clicks are not the row's. */}
+      {!isPendingMessage(message) && (
+        <PinConfirmDialog
+          mode={pinConfirm}
+          message={message}
+          channelId={channelKey}
+          isDm={isDmMessage}
+          onClose={() => setPinConfirm(null)}
+        />
+      )}
+    </>
   );
 }

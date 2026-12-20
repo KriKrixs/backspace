@@ -1,5 +1,7 @@
 import { receiveChannelPoke } from '../components/chat/channelPoke';
 import { useChannelPokeStore } from '../stores/channelPokeStore';
+import { usePinStore } from '../stores/pinStore';
+import { applyPinUpdate } from '../utils/pinActions';
 import { applySpaceMemberUpdate } from '../stores/spaceMemberUpdates';
 import { useUnreadCountStore } from '../stores/unreadCountStore';
 import React, { useEffect, useRef } from 'react';
@@ -272,6 +274,20 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
     case 'channel_unread_count':
       useUnreadCountStore.getState().updateCounts(origin, event.counts, event.mentionCounts);
       break;
+    case 'message_pin_updated':
+      // A space channel's pin carries its system row, which joins the
+      // timeline as a passive system message, like a poke's. A DM's arrives
+      // as its own dm_message_created.
+      if (event.systemMessage) {
+        if (!isHome) normalizeMessageAssets(event.systemMessage, origin);
+        if (event.systemMessage.user) upsertUserView(event.systemMessage.user, origin);
+        addRealtimeMessage(event.systemMessage.channelId, event.systemMessage);
+      }
+      applyPinUpdate(event.channelId, event.messageId, event.pinnedAt, event.lastPinAt);
+      break;
+    case 'pins_ack':
+      usePinStore.getState().markSeen(event.channelId, event.seenAt);
+      break;
     case 'ready':
       useChannelPokeStore.getState().setHost(origin, event.supportsPoke === true);
       // This instance names the signed-in user's row there (the home's is the
@@ -388,6 +404,16 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
       }
 
       useUnreadCountStore.getState().hydrate(origin, event.unreadCounts, event.unreadMentionCounts);
+      // Pins of this origin's channels and DMs (websocket.md, "Pinned messages").
+      usePinStore.getState().setHost(origin, event.supportsPins === true);
+      {
+        const { channelOriginMap } = useSpaceStore.getState();
+        const originChannelIds = new Set<string>();
+        for (const [channelId, chOrigin] of channelOriginMap) {
+          if (chOrigin === origin) originChannelIds.add(channelId);
+        }
+        usePinStore.getState().hydrate(originChannelIds, event.pinStates);
+      }
       // Initialize/update unread tracking for this origin (home or remote)
       if (event.readStates) {
         const { channelLastMessageIds, channelOriginMap } = useSpaceStore.getState();
@@ -693,6 +719,7 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
 
     case 'message_deleted':
       removeMessage(event.messageId, event.channelId);
+      usePinStore.getState().onMessageDeleted(event.channelId, event.messageId);
       break;
 
     case 'typing': {
@@ -980,6 +1007,7 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
     case 'dm_message_deleted':
       if (!isHome && !activePeerOrigins.has(origin)) break;
       removeMessage(event.messageId, event.dmChannelId);
+      usePinStore.getState().onMessageDeleted(event.dmChannelId, event.messageId);
       break;
 
     case 'embeds_resolved': {
