@@ -35,6 +35,7 @@ export function usePermissionNames(): Record<PermissionKey, string> {
     MANAGE_WEBHOOKS: t('spaces:permissions.names.manageWebhooks'),
     ATTACH_FILES: t('spaces:permissions.names.attachFiles'),
     MENTION_EVERYONE: t('spaces:permissions.names.mentionEveryone'),
+    PIN_MESSAGES: t('spaces:permissions.names.pinMessages'),
     READ_MESSAGE_HISTORY: t('spaces:permissions.names.readMessageHistory'),
     ADD_REACTIONS: t('spaces:permissions.names.addReactions'),
     CONNECT: t('spaces:permissions.names.connect'),

@@ -40,6 +40,10 @@ import {
 import { useTransferStore } from '../../stores/transferStore';
 import { useMessageJump } from './messageJumpContext';
 import { ReactionPill } from './ReactionPill';
+import { PinIcon } from './PinIcon';
+import { PinConfirmDialog } from './PinConfirmDialog';
+import { usePinPermissions } from './PinnedMessagesPopover';
+import { pinMessage, unpinMessage } from '../../utils/pinActions';
 import { memberNameColor } from '../../utils/memberGroups';
 import { isEditableTarget } from '../../utils/editableTarget';
 import { describeContentImage, MessageImagePreviewContext, type MessageImage } from './messageImagePreview';
@@ -249,6 +253,22 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   const canSendMessages = isDmMessage || hasPermissionBit(myChPerms, PermissionBits.SEND_MESSAGES);
   const canDelete = isAuthor || canManageMessages;
   const canAddReactions = (isDmMessage || hasPermissionBit(myChPerms, PermissionBits.ADD_REACTIONS)) && !isDeadDmThread;
+  // Pinning: PIN_MESSAGES in a space channel, any member in a DM, never a
+  // message still being sent (docs/systems/websocket.md, "Pinned messages").
+  const { canPin: canPinHere } = usePinPermissions(channelKey, isDmMessage, isDeadDmThread);
+  const canPin = canPinHere && !pending;
+  const isPinned = !isPendingMessage(message) && message.pinnedAt != null;
+  const [pinConfirm, setPinConfirm] = useState<'pin' | 'unpin' | null>(null);
+  // A plain click asks first; Shift skips the question.
+  const requestPinToggle = (skipConfirm: boolean): void => {
+    if (!channelKey) return;
+    const mode = isPinned ? 'unpin' : 'pin';
+    if (!skipConfirm) {
+      setPinConfirm(mode);
+      return;
+    }
+    void (mode === 'pin' ? pinMessage(channelKey, message.id) : unpinMessage(channelKey, message.id));
+  };
 
   const addReaction = useChatStore((s) => s.addReaction);
   const removeReaction = useChatStore((s) => s.removeReaction);
@@ -371,6 +391,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
         setReactionPicker('row');
       }),
       onMarkUnread: (msgId: string) => markUnread(channelKey, msgId),
+      pinAction: canPin ? { pinned: isPinned, onToggle: leavingPreview(() => requestPinToggle(false)) } : null,
     });
   };
 
@@ -872,6 +893,16 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
               <path d="M10 9V5L3 12L10 19V14.9C15 14.9 18.5 16.5 21 20C20 15 17 10 10 9Z" />
             </svg>
           </button>
+          {canPin && (
+            <button
+              onClick={(e) => requestPinToggle(e.shiftKey)}
+              className={`px-2 h-full transition-all flex items-center justify-center hover:bg-interactive-hover ${isPinned ? 'text-accent-primary hover:text-accent-primary-hover' : 'text-txt-tertiary hover:text-txt-primary'}`}
+              title={isPinned ? t('chat:menu.unpinMessage') : t('chat:menu.pinMessage')}
+              aria-label={isPinned ? t('chat:menu.unpinMessage') : t('chat:menu.pinMessage')}
+            >
+              <PinIcon size={18} />
+            </button>
+          )}
           {canEdit && (
             <button
               onClick={startEditing}
@@ -926,11 +957,24 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   );
 
   return (
-    <div data-context-menu onContextMenu={handleContextMenu}>
-      {/* A message still being sent has no menu, so its images open the plain preview. */}
-      <MessageImagePreviewContext.Provider value={pending ? null : openImagePreviewFromMessage}>
-        {content}
-      </MessageImagePreviewContext.Provider>
-    </div>
+    <>
+      <div data-context-menu onContextMenu={handleContextMenu}>
+        {/* A message still being sent has no menu, so its images open the plain preview. */}
+        <MessageImagePreviewContext.Provider value={pending ? null : openImagePreviewFromMessage}>
+          {content}
+        </MessageImagePreviewContext.Provider>
+      </div>
+      {/* Outside the row: React events bubble through portals, and the
+          dialog's clicks and right-clicks are not the row's. */}
+      {!isPendingMessage(message) && (
+        <PinConfirmDialog
+          mode={pinConfirm}
+          message={message}
+          channelId={channelKey}
+          isDm={isDmMessage}
+          onClose={() => setPinConfirm(null)}
+        />
+      )}
+    </>
   );
 }

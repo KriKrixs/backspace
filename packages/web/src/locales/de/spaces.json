@@ -471,6 +471,7 @@
       "sendMessages": "Nachrichten senden",
       "manageWebhooks": "Webhooks verwalten",
       "manageMessages": "Nachrichten verwalten",
+      "pinMessages": "Nachrichten anheften",
       "attachFiles": "Dateien anhängen",
       "readMessageHistory": "Nachrichtenverlauf lesen",
       "addReactions": "Reaktionen hinzufügen",

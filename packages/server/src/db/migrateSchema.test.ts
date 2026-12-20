@@ -61,9 +61,11 @@ describe('0033 channel webhooks migration', () => {
       const cols = sqlite.pragma('table_info("webhooks")') as Array<{ name: string }>;
       expect(cols.map(c => c.name)).toEqual(['id', 'channel_id', 'issuer_id', 'name', 'avatar_url', 'token_seed', 'created_at']);
 
-      // messages has the new columns and the author CHECK constraint.
+      // messages has the new columns and the author CHECK constraint. The
+      // rebuild writes these columns in this order; later migrations append
+      // theirs after them (0034 adds pinned_at).
       const mcols = sqlite.pragma('table_info("messages")') as Array<{ name: string }>;
-      expect(mcols.map(c => c.name)).toEqual(['id', 'channel_id', 'user_id', 'webhook', 'reply_to_id', 'content', 'type', 'edited_at', 'created_at']);
+      expect(mcols.map(c => c.name).slice(0, 9)).toEqual(['id', 'channel_id', 'user_id', 'webhook', 'reply_to_id', 'content', 'type', 'edited_at', 'created_at']);
       const checks = sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'messages'").get() as { sql: string } | undefined;
       expect(checks?.sql).toMatch(/messages_author_check/);
 

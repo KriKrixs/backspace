@@ -15,6 +15,7 @@ import { spaceRoutes } from './routes/spaces.js';
 import { channelRoutes } from './routes/channels.js';
 import { webhookRoutes } from './routes/webhooks.js';
 import { messageRoutes } from './routes/messages.js';
+import { pinRoutes } from './routes/pins.js';
 import { stickerRoutes } from './routes/stickers.js';
 import { uploadRoutes } from './routes/uploads.js';
 import { filesRoutes } from './routes/files.js';
@@ -225,6 +226,7 @@ async function main(): Promise<void> {
   await app.register(channelRoutes);
   await app.register(messageRoutes);
   await app.register(webhookRoutes);
+  await app.register(pinRoutes);
   await app.register(uploadRoutes);
   await app.register(stickerRoutes);
   await app.register(filesRoutes);
