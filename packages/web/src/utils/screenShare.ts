@@ -1056,6 +1056,24 @@ function scheduleEncoderDetection(
   void inspect();
 }
 
+/** Mute the existing publications so viewers stay subscribed to the same share. */
+export async function setScreenSharePaused(room: Room, paused: boolean): Promise<void> {
+  if (_stopping || !useVoiceStore.getState().isScreenSharing) return;
+  const video = room.localParticipant.getTrackPublication(Track.Source.ScreenShare);
+  if (video?.track?.mediaStreamTrack.readyState !== 'live' || video.isMuted === paused) return;
+  const audio = room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio);
+
+  if (paused) {
+    await audio?.mute();
+    await video.mute();
+  } else {
+    await video.unmute();
+    if (!_stopping && video.track?.mediaStreamTrack.readyState === 'live' && useVoiceStore.getState().screenShareConfig.shareAudio) {
+      await audio?.unmute();
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Stop screen sharing
 // ---------------------------------------------------------------------------

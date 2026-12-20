@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import type { Room } from 'livekit-client';
 
 // Stub the module graph screenShare.ts pulls in; only the broadcast matters here.
 vi.mock('livekit-client', () => ({
@@ -20,7 +21,7 @@ vi.mock('./hwOverdrive', () => ({ activate: vi.fn(), deactivate: vi.fn() }));
 vi.mock('../stores/screenShareSetupStore', () => ({ openScreenShareSetup: vi.fn() }));
 vi.mock('../i18n', () => ({ default: { t: (k: string) => k } }));
 
-import { stopScreenShare, handleScreenShareUnpublished, republishScreenShare } from './screenShare';
+import { setScreenSharePaused, stopScreenShare, handleScreenShareUnpublished, republishScreenShare } from './screenShare';
 import { broadcastVoiceStatus } from './voice';
 import { useVoiceStore } from '../stores/voiceStore';
 
@@ -36,8 +37,38 @@ function makeRoom(publications: Record<string, unknown> = {}) {
       getTrackPublication: vi.fn((source: string) => publications[source]),
       unpublishTrack: vi.fn(async () => {}),
     },
-  } as never;
+  } as unknown as Room;
 }
+
+it('pauses and resumes both screen tracks in place, keeping the share and microphone live', async () => {
+  vi.clearAllMocks();
+  useVoiceStore.setState({
+    isScreenSharing: true,
+    screenShareConfig: { ...useVoiceStore.getState().screenShareConfig, shareAudio: true },
+  });
+  const publication = () => ({
+    track: { mediaStreamTrack: { readyState: 'live' } },
+    isMuted: false,
+    mute: vi.fn(async function (this: { isMuted: boolean }) { this.isMuted = true; }),
+    unmute: vi.fn(async function (this: { isMuted: boolean }) { this.isMuted = false; }),
+  });
+  const video = publication();
+  const audio = publication();
+  const microphone = publication();
+  const room = makeRoom({ screen_share: video, screen_share_audio: audio, microphone });
+
+  await setScreenSharePaused(room, true);
+  expect(video.isMuted).toBe(true);
+  expect(audio.isMuted).toBe(true);
+  expect(microphone.isMuted).toBe(false);
+  expect(useVoiceStore.getState().isScreenSharing).toBe(true);
+
+  await setScreenSharePaused(room, false);
+  expect(video.isMuted).toBe(false);
+  expect(audio.isMuted).toBe(false);
+  expect(room.localParticipant.unpublishTrack).not.toHaveBeenCalled();
+  expect(broadcastVoiceStatus).not.toHaveBeenCalled();
+});
 
 describe('screen-share stop paths broadcast voice status', () => {
   beforeEach(() => {

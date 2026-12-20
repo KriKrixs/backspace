@@ -33,14 +33,14 @@ export const FOCUSED_STREAM_CLICK_DELAY_MS = 300;
 
 /**
  * A tile can go fullscreen on its own when it is a remote screen share the
- * viewer is watching and its video is live. Own streams and streams not yet
- * joined show a placeholder, which there is nothing to enlarge in.
+ * viewer is watching. Keep fullscreen controls available during a pause so
+ * the viewer can stay on the stream or exit fullscreen.
  */
 function canFullscreenStream(tile: GridTile, watchingStreams: Set<string>): tile is StreamGridTile {
   return tile.kind === 'stream'
     && !tile.participant.isLocal
     && watchingStreams.has(tile.participant.userId)
-    && tile.screenTrack?.readyState === 'live';
+    && (tile.screenTrack?.readyState === 'live' || tile.participant.isScreenSharePaused === true);
 }
 
 function FullscreenIcon({ exit, size }: { exit: boolean; size: number }) {
@@ -167,8 +167,9 @@ export function VoiceGrid({ participants, fullscreen = false, chromeRevealed = t
   //   for them (they started sharing with the camera off) becomes that tile's
   //   key, so the focus follows the person and the store names what is shown;
   // - a stream tile beside its sharer's own tile is dropped once its video is
-  //   not live (ended, or not watched); a stream tile standing for its sharer
-  //   stays focused like their own tile would, placeholder included;
+  //   unavailable (ended, or not watched); a watched share stays focused
+  //   during a pause, and a stream tile standing for its sharer stays focused
+  //   with its placeholder;
   // - a stream tile that is gone (the share ended) is dropped.
   useEffect(() => {
     if (!focusedParticipantId) return;
@@ -178,6 +179,7 @@ export function VoiceGrid({ participants, fullscreen = false, chromeRevealed = t
       } else if (
         focusedTile.kind === 'stream'
         && !focusedTile.representsParticipant
+        && !(focusedTile.participant.isScreenSharePaused && watchingStreams.has(focusedTile.participant.userId))
         && focusedTile.screenTrack?.readyState !== 'live'
       ) {
         setFocusedParticipant(null);
@@ -187,7 +189,7 @@ export function VoiceGrid({ participants, fullscreen = false, chromeRevealed = t
     if (focusedParticipantId.endsWith(':stream')) {
       setFocusedParticipant(null);
     }
-  }, [focusedTile, focusedParticipantId, setFocusedParticipant]);
+  }, [focusedTile, focusedParticipantId, setFocusedParticipant, watchingStreams]);
 
   if (tiles.length === 0) {
     return (

@@ -44,7 +44,7 @@ export function useVoiceStatusBadges(participant: ParticipantInfo): VoiceStatusB
 
   const muted = participant.isMuted || isSpaceMuted || isSpaceDeafened || isPermissionMuted;
   const deafened = (isLocal ? isDeafened : participant.isDeafened) || isSpaceDeafened;
-  const cameraOn = !isLocal && participant.isCameraOn;
+  const cameraOn = !isLocal && participant.isCameraOn && !participant.isCameraPaused;
   const locallyMuted = !isLocal && (participantMutes.get(userId) ?? false);
 
   return {

@@ -632,7 +632,7 @@ See `docs/systems/mobile-ui.md` → "MobileVoiceFullScreen" for the auto-focus s
 - Screen-share: `StreamTile` lazily subscribes via `setStreamSubscription` only after the user taps "Watch Stream" (or auto-focus does so on mobile, which currently still requires the user to tap the in-tile "Watch Stream" CTA — auto-focus only sets the focused publisher; it does not auto-subscribe to bandwidth-heavy screen-share tracks).
 - Mute / deafen / speaking-ring overlays, watch/unwatch controls, local mute, volume sliders — identical between mobile and desktop.
 
-**Screen-share button wiring on mobile.** `MobileVoiceFullScreen`'s screen-share button calls `handleScreenShareAction()` from `utils/voiceActions`, **not** `voiceStore.toggleScreenShare`. The store action only flips the `isScreenSharing` boolean and never captures anything. The canonical `handleScreenShareAction` is shared with desktop's `VoiceControlBar` and the keybind manager; idle it opens `ScreenShareSetup`, live it calls `stopScreenShare(room)`, which broadcasts the new voice status itself. iOS Safari does not support `getDisplayMedia` (the call rejects); this is a platform limitation. Android Chrome supports it and works.
+**Screen-share button wiring on mobile.** The mobile screen-share button calls `handleScreenShareAction()` to open `ScreenShareSetup` when idle. During a share it opens the same settings menu as desktop, with Pause or Resume and Stop Sharing. Pause mutes the existing video and system audio publications, so viewers stay subscribed and the sharer can resume without choosing a source again. Stop calls `handleScreenShareAction()`, which delegates to `stopScreenShare(room)` and broadcasts voice status. Android Chrome supports screen capture. iOS Safari does not support `getDisplayMedia`.
 
 ---
 
@@ -803,7 +803,7 @@ Users pick a camera in **User Settings → Voice & Video → Video**. Selection 
 - Sister action: `pruneStaleDevices()` — sweeps mic, speaker, and camera persisted IDs, resetting any that aren't present in `enumerateDevices()`. Skips a kind whose enumerated set has no non-empty deviceIds (Firefox/Safari pre-permission obscures IDs and we cannot distinguish stale from obscured). Called from `AppLayout` mount and on every `devicechange` event.
 
 ### Camera enable path (canonical)
-`utils/voiceActions.handleCameraAction()` is the **sole** camera-toggle path — voice-bar button, mobile button, and keybind all call it. It applies `CAMERA_PRESET` (720p30 H.264) and injects `cameraDeviceId` into `VideoCaptureOptions.deviceId` when non-null.
+`utils/voiceActions.handleCameraAction()` applies `CAMERA_PRESET` (720p30 H.264) and the configured `cameraDeviceId` when turning the camera on. Turning it off unpublishes the track and ends the camera session. While the camera is on, `handleCameraPauseAction()` mutes or unmutes the existing publication. LiveKit releases its camera capture while muted and reacquires the device on resume. The named publication lets viewers distinguish a paused camera from the unnamed, muted publication older clients leave when they turn their camera off.
 
 ### Hot-swap mid-call
 `useLiveKit`'s `syncCamera` effect watches `cameraDeviceId`, `isCameraOn`, `isConnected`. When the published track's actual `getSettings().deviceId` differs from the store target (and target is non-null), it calls `room.switchActiveDevice('videoinput', targetId)` — an in-place source swap, no re-publish. Failure path: try to restore the previous deviceId in store (if its track is still live), else disable the camera entirely; toast `"Could not switch camera"`. The `null` ("Auto") target is intentionally a no-op: no force-switch of an already-live publication.
@@ -811,12 +811,7 @@ Users pick a camera in **User Settings → Voice & Video → Video**. Selection 
 `isConnected` here is strictly `state === ConnectionState.Connected` (`useLiveKit.ts`). Do **not** broaden it to include `Reconnecting` without revisiting the effect — `switchActiveDevice` against a reconnecting room would fail.
 
 ### Track-end detection
-On `RoomEvent.LocalTrackPublished` for the camera, the underlying `MediaStreamTrack` gets an `onended` listener. When it fires:
-1. If `consumeIntentionalCameraOff()` returns true (user clicked the camera off; flag was set in `handleCameraAction`'s disable branch), bail — no probe, no toast.
-2. Else re-probe `getUserMedia({video:{deviceId}})` to distinguish causes: `NotAllowedError` → `"Camera permission was revoked"` (macOS Privacy revoke); `NotFoundError` → `"Camera disconnected"` (unplug); other → `"Camera unavailable"`.
-3. Tear down camera state via the unified path: `markIntentionalCameraOff()` → `setCameraEnabled(false)` → `isCameraOn = false` → `broadcastVoiceStatus()` → toast.
-
-The `_intentionalCameraOff` module-level flag in `voiceActions.ts` is the gate. Producers: `handleCameraAction` disable branch, `syncCamera` rollback, the track-end handler's own teardown. Consumer: the track-end handler.
+On `RoomEvent.LocalTrackPublished` and `TrackEvent.Restarted`, the current camera track gets an `onended` listener. On unexpected track loss, it probes `getUserMedia` to distinguish permission revocation, disconnection, and an unavailable device. If the publication still owns the same track after the probe, the handler ends the camera session and shows the corresponding warning. An intentional pause leaves the muted publication in the room.
 
 ### Two-mode preview (in `VideoSection.tsx`)
 | Mode | Triggered when | Source |
@@ -824,7 +819,7 @@ The `_intentionalCameraOff` module-level flag in `voiceActions.ts` is the gate. 
 | In-call | An LK camera publication exists | Attach the LK `MediaStreamTrack` to the preview `<video>` |
 | Pre-call | No room or no publication | Open a `getUserMedia({ video: { deviceId } })` stream for the selected device |
 
-Mode is reactive on `isCameraOn` changes. Pre-call streams stop on tab hide (`visibilitychange`), modal close, panel switch, and component unmount; in-call attaches detach the same way but the LK track keeps running.
+The settings preview shows the paused state while the in-call attachment is detached. Pre-call streams stop on tab hide (`visibilitychange`), modal close, panel switch, and component unmount. Detaching the in-call preview leaves the call in control of the track.
 
 **Privacy: dormant-by-default.** The pre-call mode never auto-starts. On section mount, `navigator.permissions.query({ name: 'camera' as PermissionName })` reports the permission state without firing the camera. The preview tile is dormant (placeholder + "Click to test camera" overlay) until the user explicitly clicks it, or until the prompt-state CTA button triggers `getUserMedia` (which both grants permission and opens preview in one step). Rationale: macOS holds the camera LED on for ~2s after release, so any incidental `getUserMedia` call (probe, transient mount) flashes the LED — a privacy/UX defect. The only entry points to `getUserMedia` are explicit user gestures: dormant-tile click, prompt CTA, "Try again" in the denied banner, and dropdown change while preview is already running.
 

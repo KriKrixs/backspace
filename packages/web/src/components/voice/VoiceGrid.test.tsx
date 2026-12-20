@@ -515,7 +515,7 @@ describe('VoiceGrid merged sharer tile', () => {
     fireEvent.contextMenu(screen.getByTestId('stream-tile-caption'));
 
     const keys = useContextMenuStore.getState().menu?.items.map((i) => i.key) ?? [];
-    expect(keys).toEqual(['stop-streaming', 'change-stream', 'quality-sep', 'stream-quality']);
+    expect(keys).toEqual(['pause-streaming', 'stop-streaming', 'change-stream', 'quality-sep', 'stream-quality']);
   });
 
   it('leaves the participant items out of a merged tile outside a voice channel (DM call)', () => {
@@ -553,6 +553,22 @@ describe('VoiceGrid merged sharer tile', () => {
     render(<VoiceGrid participants={[participant('ada', true), bob]} />);
 
     expect(useVoiceStore.getState().focusedParticipantId).toBeNull();
+  });
+
+  it('keeps a watched stream focused through pause and resumes its video in place', () => {
+    useVoiceStore.setState({ focusedParticipantId: 'bob:stream', watchingStreams: new Set(['bob']) });
+    const bob = withCamera(streamer('bob', false));
+    const { rerender } = render(<VoiceGrid participants={[bob]} />);
+
+    rerender(<VoiceGrid participants={[{ ...bob, isScreenSharePaused: true, screenTrack: null, lkScreenTrack: null }]} />);
+    const focused = within(screen.getByTestId('focused-tile-container'));
+    expect(focused.getByText('Screen sharing paused')).toBeInTheDocument();
+    expect(focused.queryByRole('button', { name: /watch stream/i })).not.toBeInTheDocument();
+    expect(useVoiceStore.getState().focusedParticipantId).toBe('bob:stream');
+    expect(useVoiceStore.getState().watchingStreams.has('bob')).toBe(true);
+
+    rerender(<VoiceGrid participants={[bob]} />);
+    expect(focused.getByTestId('stream-tile-caption')).toBeInTheDocument();
   });
 
   it('drops the focus when the focused merged share ends', () => {

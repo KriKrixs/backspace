@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { useVoiceStore } from '../../stores/voiceStore';
 import { useSpaceStore } from '../../stores/spaceStore';
 import { ScreenShareSettingsPopover } from './ScreenShareSettingsPopover';
+import { CameraControl } from './CameraControl';
 import { ConnectionInfoPopover } from './ConnectionInfoPopover';
 import { hasPermissionBit, PermissionBits } from '../../utils/permissions';
-import { handleCameraAction, handleDisconnectAction, handleScreenShareAction, reconnectVoice } from '../../utils/voiceActions';
+import { handleDisconnectAction, handleScreenShareAction, reconnectVoice } from '../../utils/voiceActions';
 
 /**
  * VoiceControls renders the voice status + button rows.
@@ -14,7 +15,6 @@ import { handleCameraAction, handleDisconnectAction, handleScreenShareAction, re
 export function VoiceControls() {
   const { t } = useTranslation(['voice', 'common']);
   const currentVoiceChannelId = useVoiceStore((s) => s.currentVoiceChannelId);
-  const isCameraOn = useVoiceStore((s) => s.isCameraOn);
   const isScreenSharing = useVoiceStore((s) => s.isScreenSharing);
   const rnnoiseEnabled = useVoiceStore((s) => s.rnnoiseEnabled);
   const setRnnoiseEnabled = useVoiceStore((s) => s.setRnnoiseEnabled);
@@ -165,26 +165,10 @@ export function VoiceControls() {
       {/* Row 2: Camera, Screen Share, Noise Suppression */}
       <div className="relative flex items-center gap-1 px-3 pb-2 pt-1">
         {canSpeak && (
-          <button
-            onClick={handleCameraAction}
-            className={`${btnBase} ${
-              isCameraOn
-                ? 'bg-surface-base text-status-online hover:bg-surface-channel'
-                : btnDefaultStyle
-            }`}
-            title={isCameraOn ? t('voice:controls.cameraOff') : t('voice:controls.cameraOn')}
-          >
-            {isCameraOn ? (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M17 10.5V7C17 6.45 16.55 6 16 6H4C3.45 6 3 6.45 3 7V17C3 17.55 3.45 18 4 18H16C16.55 18 17 17.55 17 17V13.5L21 17.5V6.5L17 10.5Z" />
-              </svg>
-            ) : (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M17 10.5V7C17 6.45 16.55 6 16 6H4C3.45 6 3 6.45 3 7V17C3 17.55 3.45 18 4 18H16C16.55 18 17 17.55 17 17V13.5L21 17.5V6.5L17 10.5Z" />
-                <line x1="2" y1="2" x2="22" y2="22" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-              </svg>
-            )}
-          </button>
+          <CameraControl
+            className={`${btnBase} ${btnDefaultStyle}`}
+            activeClassName={`${btnBase} bg-surface-base text-status-online hover:bg-surface-channel`}
+          />
         )}
 
         {canStream && (

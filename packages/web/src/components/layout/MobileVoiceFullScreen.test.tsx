@@ -13,6 +13,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { DmChannel } from '@backspace/shared';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -42,6 +43,7 @@ vi.mock('../../hooks/useLiveKit', async (importOriginal) => {
   return {
     ...actual,
     getActiveRoom: () => null,
+    handleScreenSharePauseAction: vi.fn(),
     setStreamSubscription: vi.fn(),
     setCameraSubscription: vi.fn(),
   };
@@ -54,6 +56,7 @@ vi.mock('../../audio/AudioManager', () => ({
 
 vi.mock('../../utils/voiceActions', async () => ({
   handleCameraAction: vi.fn(),
+  handleCameraPauseAction: vi.fn(),
   handleDisconnectAction: vi.fn(),
   handleScreenShareAction: vi.fn(),
   toggleMuteFromControl: vi.fn(),
@@ -318,13 +321,48 @@ describe('MobileVoiceFullScreen', () => {
       ],
     });
 
-    const { container } = renderScreen();
-    const btn = container.querySelector(
-      'button[aria-label="Share screen"], button[aria-label="Stop sharing screen"]',
-    ) as HTMLButtonElement | null;
-    expect(btn).toBeTruthy();
-    btn?.click();
+    renderScreen();
+    await userEvent.click(screen.getByRole('button', { name: 'Share screen' }));
     expect(handleScreenShareAction).toHaveBeenCalled();
+  });
+
+  it('offers pause, resume and stop from the active screen-share menu', async () => {
+    const { handleScreenSharePauseAction } = await import('../../hooks/useLiveKit');
+    const { handleScreenShareAction } = await import('../../utils/voiceActions');
+    const sharer = makeParticipant({ isLocal: true, isScreenSharing: true });
+    useVoiceStore.setState({ isScreenSharing: true, participants: [sharer] });
+    vi.mocked(handleScreenSharePauseAction).mockImplementation(async (paused) => {
+      useVoiceStore.setState({ participants: [{ ...sharer, isScreenSharePaused: paused }] });
+    });
+
+    renderScreen();
+    await userEvent.click(screen.getByRole('button', { name: 'Screen Share Options' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Pause Sharing' }));
+    expect(handleScreenSharePauseAction).toHaveBeenLastCalledWith(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Resume Sharing' }));
+    expect(handleScreenSharePauseAction).toHaveBeenLastCalledWith(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Stop Sharing' }));
+    expect(handleScreenShareAction).toHaveBeenCalled();
+  });
+
+  it('offers pause, resume and turn off from the active camera menu', async () => {
+    const { handleCameraAction, handleCameraPauseAction } = await import('../../utils/voiceActions');
+    const participant = makeParticipant({ isLocal: true, isCameraOn: true });
+    useVoiceStore.setState({ isCameraOn: true, participants: [participant] });
+    vi.mocked(handleCameraAction).mockClear();
+    vi.mocked(handleCameraPauseAction).mockImplementation(async (paused) => {
+      useVoiceStore.setState({ participants: [{ ...participant, isCameraPaused: paused }] });
+    });
+
+    renderScreen();
+    await userEvent.click(screen.getByRole('button', { name: 'Camera options' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Pause camera' }));
+    expect(handleCameraPauseAction).toHaveBeenLastCalledWith(true);
+    expect(screen.getByText('Camera paused')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Resume camera' }));
+    expect(handleCameraPauseAction).toHaveBeenLastCalledWith(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Turn camera off' }));
+    expect(handleCameraAction).toHaveBeenCalledOnce();
   });
 });
 
