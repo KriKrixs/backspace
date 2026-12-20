@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
 import { buffer } from 'node:stream/consumers';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -37,7 +37,7 @@ let refusePuts = false;
 let refuseParts = false;
 let holdWrites: Promise<void> | undefined;
 let holdCompletion: Promise<void> | undefined;
-const s3 = createServer(async (req, res) => {
+async function handleS3(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const { pathname, searchParams } = new URL(req.url!, 'http://localhost');
   const key = decodeURIComponent(pathname.slice('/bucket/'.length));
   requests.push([req.method, pathname, req.headers.range].filter(Boolean).join(' '));
@@ -141,6 +141,17 @@ const s3 = createServer(async (req, res) => {
   }
   res.setHeader('content-length', bytes.length);
   res.end(bytes);
+}
+
+const s3 = createServer((req, res) => {
+  handleS3(req, res).catch((error: unknown) => {
+    // Once one part upload fails, the store aborts the others in flight
+    // (S3Store's AbortController), so a body still being read here can end in
+    // a client abort. That request has no one left to answer. Anything else
+    // stays an unhandled rejection, which fails the run.
+    if (req.destroyed && (error as NodeJS.ErrnoException).code === 'ECONNRESET') return;
+    throw error;
+  });
 });
 
 const app = Fastify();
