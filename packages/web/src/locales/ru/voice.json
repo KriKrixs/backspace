@@ -194,6 +194,8 @@
   "controls": {
     "goAfk": "Включить режим AFK",
     "leaveAfk": "Выйти из режима AFK",
+    "cameraAfkDisabled": "Выйдите из AFK, чтобы включить камеру",
+    "screenAfkDisabled": "Выйдите из AFK, чтобы начать трансляцию экрана",
     "spaceMutedSelfMuted": "Микрофон отключён в пространстве и у вас",
     "unmuteShortcut": "Включить микрофон (M)",
     "muteShortcut": "Отключить микрофон (M)",

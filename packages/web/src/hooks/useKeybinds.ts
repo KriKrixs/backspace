@@ -40,6 +40,9 @@ function dispatchKeybindAction(actionId: string, pressed: boolean, deduplicate =
       if (pressed) handleDisconnectAction();
       break;
     case 'pushToTalk':
+      // Press while AFK ends AFK via the same path as the mute button,
+      // which also resumes the paused camera / screen share. The plain
+      // setMuted(false) below does too, via the store's resumePausedAfkMedia.
       if (pressed && voice.afkPreviousAudio) {
         toggleMuteFromControl();
         break;

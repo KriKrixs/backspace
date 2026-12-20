@@ -54,15 +54,21 @@ vi.mock('../../audio/AudioManager', () => ({
   AudioManager: { getInstance: () => ({ resumeContext: vi.fn() }) },
 }));
 
-vi.mock('../../utils/voiceActions', async (importOriginal) => ({
-  handleAfkAction: (await importOriginal<typeof import('../../utils/voiceActions')>()).handleAfkAction,
+vi.mock('../../utils/voiceActions', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../utils/voiceActions')>();
+  return {
+  handleAfkAction: original.handleAfkAction,
+  // The store resumes paused AFK media via this hook; with no active room it
+  // is a no-op, so the real implementation is safe to use here.
+  resumeAfkMedia: original.resumeAfkMedia,
   handleCameraAction: vi.fn(),
   handleCameraPauseAction: vi.fn(),
   handleDisconnectAction: vi.fn(),
   handleScreenShareAction: vi.fn(),
   toggleMuteFromControl: vi.fn(),
   toggleDeafenFromControl: vi.fn(),
-}));
+  }
+});
 
 function makeFakeMediaStreamTrack(
   kind: 'video' | 'audio',

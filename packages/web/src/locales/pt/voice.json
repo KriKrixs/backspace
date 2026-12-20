@@ -192,6 +192,8 @@
   "controls": {
     "goAfk": "Ativar modo AFK",
     "leaveAfk": "Sair do modo AFK",
+    "cameraAfkDisabled": "Saia do AFK para iniciar sua câmera",
+    "screenAfkDisabled": "Saia do AFK para iniciar o compartilhamento de tela",
     "spaceMutedSelfMuted": "Silenciado no espaço (você também se silenciou)",
     "unmuteShortcut": "Reativar microfone (M)",
     "muteShortcut": "Silenciar (M)",

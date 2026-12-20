@@ -416,7 +416,9 @@ export function MobileVoiceFullScreen() {
           aria-label={
             isScreenSharing ? t('voice:controls.shareOptions') : t('voice:mobileCall.shareScreen')
           }
-          title={isScreenSharePaused ? t('voice:stream.paused') : undefined}
+          title={isAfk && !isScreenSharing
+            ? t('voice:controls.screenAfkDisabled')
+            : isScreenSharePaused ? t('voice:stream.paused') : undefined}
           aria-haspopup={isScreenSharing ? 'dialog' : undefined}
           aria-expanded={isScreenSharing ? shareMenuOpen : undefined}
         >

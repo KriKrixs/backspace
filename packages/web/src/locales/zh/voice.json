@@ -188,6 +188,8 @@
   "controls": {
     "goAfk": "进入暂离模式",
     "leaveAfk": "退出暂离模式",
+    "cameraAfkDisabled": "离开暂离模式以开启摄像头",
+    "screenAfkDisabled": "离开暂离模式以开始屏幕共享",
     "spaceMutedSelfMuted": "空间静音（自身已静音）",
     "unmuteShortcut": "取消静音 (M)",
     "muteShortcut": "静音 (M)",

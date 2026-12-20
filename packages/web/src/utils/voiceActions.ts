@@ -18,6 +18,12 @@ const afkMedia = new WeakMap<Room, {
   screenCapture?: MediaStreamTrack;
 }>();
 
+// Any path that clears `afkPreviousAudio` (the AFK button, push-to-talk, an
+// unmute/undeafen, leaving the channel) must resume the paused media. The
+// store calls `resumeAfkMedia` (imported here) directly at every such clear
+// site, so the mute/deafen/AFK handlers never call it themselves — no path
+// can miss it or double it.
+
 export function queueCameraUpdate<T>(room: Room, update: () => Promise<T>): Promise<T> {
   const pending = cameraUpdates.get(room);
   const next = pending ? pending.catch(() => {}).then(update) : update();
@@ -43,13 +49,14 @@ export async function stopCamera(room: Room): Promise<void> {
  */
 export function handleMuteAction(isSpaceMuted: boolean, isSpaceDeafened: boolean): void {
   if (isSpaceMuted || isSpaceDeafened) return;
-  const { isDeafened: wasDeafened, afkPreviousAudio, toggleMic } = useVoiceStore.getState();
+  const { isDeafened: wasDeafened, toggleMic } = useVoiceStore.getState();
   toggleMic();
   broadcastVoiceStatus();
   if (wasDeafened && !useVoiceStore.getState().isDeafened) {
     broadcastDeafenViaLiveKit();
   }
-  if (afkPreviousAudio) void resumeAfkMedia();
+  // Resuming paused media happens at the store's afkPreviousAudio clear sites
+  // (resumePausedAfkMedia), which also covers the setMuted/toggleDeafen paths.
 }
 
 /**
@@ -57,21 +64,23 @@ export function handleMuteAction(isSpaceMuted: boolean, isSpaceDeafened: boolean
  */
 export function handleDeafenAction(isSpaceDeafened: boolean): void {
   if (isSpaceDeafened) return;
-  const { afkPreviousAudio, toggleDeafen } = useVoiceStore.getState();
+  const { toggleDeafen } = useVoiceStore.getState();
   toggleDeafen();
   broadcastVoiceStatus();
   broadcastDeafenViaLiveKit();
-  if (afkPreviousAudio) void resumeAfkMedia();
+  // Resuming paused media happens at the store's afkPreviousAudio clear sites
+  // (resumePausedAfkMedia), which also covers the setMuted/toggleMic paths.
 }
 
 export async function handleAfkAction(): Promise<void> {
   const voice = useVoiceStore.getState();
   if (!voice.currentVoiceChannelId || voice.activeDmCall) return;
+  const wasAfk = voice.afkPreviousAudio !== null;
   voice.toggleAfk();
   broadcastVoiceStatus();
   broadcastDeafenViaLiveKit();
-  if (voice.afkPreviousAudio) {
-    await resumeAfkMedia();
+  if (wasAfk) {
+    // Exiting AFK: the store's clear site already called resumeAfkMedia.
     return;
   }
 
@@ -99,7 +108,7 @@ export async function handleAfkAction(): Promise<void> {
   ]);
 }
 
-async function resumeAfkMedia(): Promise<void> {
+export async function resumeAfkMedia(): Promise<void> {
   const room = getActiveRoom();
   if (!room) return;
   const media = afkMedia.get(room);

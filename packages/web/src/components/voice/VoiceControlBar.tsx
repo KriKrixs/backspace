@@ -183,7 +183,9 @@ export function VoiceControlBar({ revealed = false }: { revealed?: boolean }) {
               aria-expanded={isScreenSharing ? shareMenuOpen : undefined}
               className={isScreenSharePaused ? btnPaused : isScreenSharing ? btnGreen : btnDefault}
               aria-label={isScreenSharing ? t('voice:controls.shareOptions') : t('voice:controls.shareScreen')}
-              title={isScreenSharePaused ? t('voice:stream.paused') : isScreenSharing ? t('voice:controls.shareOptions') : t('voice:controls.shareScreen')}
+              title={isAfk && !isScreenSharing
+                ? t('voice:controls.screenAfkDisabled')
+                : isScreenSharePaused ? t('voice:stream.paused') : isScreenSharing ? t('voice:controls.shareOptions') : t('voice:controls.shareScreen')}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M20 18C21.1 18 22 17.1 22 16V6C22 4.9 21.1 4 20 4H4C2.9 4 2 4.9 2 6V16C2 17.1 2.9 18 4 18H0V20H24V18H20ZM4 6H20V16H4V6Z" />

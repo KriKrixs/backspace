@@ -190,6 +190,8 @@
   "controls": {
     "goAfk": "Go AFK",
     "leaveAfk": "Leave AFK mode",
+    "cameraAfkDisabled": "Leave AFK to start your camera",
+    "screenAfkDisabled": "Leave AFK to start screen sharing",
     "spaceMutedSelfMuted": "Space Muted (self-muted)",
     "unmuteShortcut": "Unmute (M)",
     "muteShortcut": "Mute (M)",

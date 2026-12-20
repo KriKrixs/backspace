@@ -99,6 +99,10 @@ export function broadcastDeafenViaLiveKit(): void {
  * sidebar updates immediately, without waiting for the server's leave
  * broadcast.
  */
+// Note: this clears `afkPreviousAudio` without firing the store's AFK-exit
+// hook (voice.ts sits in the circular import chain and cannot reach it). That
+// is deliberate — a DM call is never reached with paused AFK media, so there
+// is nothing to resume.
 export function clearSpaceVoiceForDmCall(): void {
   const { currentVoiceChannelId, removeVoiceUser, activeDmCall } = useVoiceStore.getState();
   if (!currentVoiceChannelId) return;

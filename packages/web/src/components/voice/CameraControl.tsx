@@ -88,7 +88,7 @@ export function CameraControl({ className, activeClassName, pausedClassName, dev
         ref={anchorRef}
         type="button"
         className={isPaused ? pausedClassName : isCameraOn ? activeClassName : className}
-        title={isPaused ? t('camera.paused') : label}
+        title={isAfk && !isCameraOn ? t('controls.cameraAfkDisabled') : isPaused ? t('camera.paused') : label}
         aria-label={label}
         disabled={isAfk && !isCameraOn}
         aria-haspopup={isCameraOn ? 'dialog' : undefined}
