@@ -452,7 +452,7 @@
   },
   "packages/web/src/hooks/useLiveKit.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 4

@@ -110,6 +110,9 @@ export function VoiceUser({ tile, large, edgeToEdge = false, chromeVisible = tru
               <div className="absolute -inset-1.5 rounded-full ring-[3px] ring-status-online animate-pulse" />
             )}
           </div>
+          {participant.isCameraPaused && (
+            <p className="text-xs font-medium text-txt-secondary">{t('voice:camera.paused')}</p>
+          )}
         </div>
       )}
 

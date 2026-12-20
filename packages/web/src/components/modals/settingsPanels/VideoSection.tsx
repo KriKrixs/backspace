@@ -77,10 +77,11 @@ function buildDisplayLabels(
 }
 
 export function VideoSection() {
-  const { t } = useTranslation('settings');
+  const { t } = useTranslation(['settings', 'voice']);
   const cameraDeviceId = useVoiceStore((s) => s.cameraDeviceId);
   const setCameraDeviceId = useVoiceStore((s) => s.setCameraDeviceId);
   const isCameraOn = useVoiceStore((s) => s.isCameraOn);
+  const isCameraPaused = useVoiceStore((s) => s.participants.some((p) => p.isLocal && p.isCameraPaused));
 
   const [permState, setPermState] = useState<PermissionStatus>('unknown');
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -266,9 +267,7 @@ export function VideoSection() {
   // (no auto-restart of getUserMedia) per the privacy model.
   useEffect(() => {
     if (permState !== 'granted') return;
-    if (!isCameraOn) {
-      // Camera turned off — detach any in-call attachment. Tile becomes dormant
-      // unless the user has an active opt-in pre-call preview running.
+    if (!isCameraOn || isCameraPaused) {
       detachInCall();
       if (!previewActive) setActiveDeviceId(null);
       return;
@@ -308,7 +307,7 @@ export function VideoSection() {
     // already idempotent. Including it would re-run the attach on every
     // user-driven start/stop click, causing visible flicker on the tile.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [permState, isCameraOn, cameraDeviceId]);
+  }, [permState, isCameraOn, isCameraPaused, cameraDeviceId]);
 
   // When the user changes the dropdown WHILE the pre-call preview is running,
   // re-open getUserMedia for the new device. (Same effect was previously
@@ -511,7 +510,7 @@ export function VideoSection() {
   // The preview tile is "dormant" when no in-call track is attached AND no
   // user-initiated preview is running. In dormant state we render a play-icon
   // overlay and a click handler that calls startPreviewFromUser.
-  const inCallAttached = isCameraOn && activeDeviceId !== null && !previewActive;
+  const inCallAttached = isCameraOn && !isCameraPaused && activeDeviceId !== null && !previewActive;
   const isDormant = !previewActive && !inCallAttached;
 
   return (
@@ -526,10 +525,15 @@ export function VideoSection() {
             muted
             playsInline
             autoPlay
-            className={`w-full h-full object-cover ${isDormant ? 'invisible' : ''}`}
+            className={`w-full h-full object-cover ${isDormant || isCameraPaused ? 'invisible' : ''}`}
             style={{ transform: 'scaleX(-1)' }}
           />
-          {isDormant && (
+          {isCameraPaused && (
+            <div className="absolute inset-0 flex items-center justify-center text-xs text-txt-tertiary">
+              {t('voice:camera.paused')}
+            </div>
+          )}
+          {isDormant && !isCameraPaused && (
             <button
               type="button"
               onClick={startPreviewFromUser}
@@ -555,7 +559,7 @@ export function VideoSection() {
               {t('voice.video.preview.stop')}
             </button>
           )}
-          {previewError && (
+          {previewError && !isCameraPaused && (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-surface-base/90 text-xs text-txt-tertiary text-center px-4 gap-2">
               <div>{t(`voice.video.previewError.${previewError}`)}</div>
               <button

@@ -1,4 +1,4 @@
-import type { VideoCaptureOptions } from 'livekit-client';
+import { Track, type Room, type VideoCaptureOptions } from 'livekit-client';
 import { useVoiceStore, type ActiveDmCall } from '../stores/voiceStore';
 import { useUIStore } from '../stores/uiStore';
 import { getActiveRoom } from '../hooks/useLiveKit';
@@ -9,23 +9,28 @@ import { dmCallOrigin, dmCallRoomKey, sendDmCallEnd } from './dmCall';
 import { CAMERA_PRESET, stopScreenShare } from './screenShare';
 import { openScreenShareSetup } from '../stores/screenShareSetupStore';
 
-/**
- * One-shot flag used to distinguish user-initiated camera-off from unexpected
- * track-end events (hardware unplug, OS permission revoke). Set right before
- * `setCameraEnabled(false)` in any deliberate disable path; consumed-and-cleared
- * by the camera-track `ended` handler in useLiveKit. Module-level by design:
- * never persisted, never on the store, single producer + single consumer.
- */
-let _intentionalCameraOff = false;
+// Older clients leave an unnamed, muted publication when they turn their camera off.
+export const CAMERA_TRACK_NAME = 'camera';
+const cameraActions = new WeakSet<Room>();
+const cameraUpdates = new WeakMap<Room, Promise<unknown>>();
 
-export function markIntentionalCameraOff(): void {
-  _intentionalCameraOff = true;
+export function queueCameraUpdate<T>(room: Room, update: () => Promise<T>): Promise<T> {
+  const pending = cameraUpdates.get(room);
+  const next = pending ? pending.catch(() => {}).then(update) : update();
+  cameraUpdates.set(room, next);
+  const clear = () => {
+    if (cameraUpdates.get(room) === next) cameraUpdates.delete(room);
+  };
+  void next.then(clear, clear);
+  return next;
 }
 
-export function consumeIntentionalCameraOff(): boolean {
-  const v = _intentionalCameraOff;
-  _intentionalCameraOff = false;
-  return v;
+export async function stopCamera(room: Room): Promise<void> {
+  const track = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
+  if (track) await room.localParticipant.unpublishTrack(track, true);
+  if (room !== getActiveRoom() || !useVoiceStore.getState().isCameraOn) return;
+  useVoiceStore.setState({ isCameraOn: false });
+  broadcastVoiceStatus();
 }
 
 /**
@@ -89,43 +94,51 @@ export function toggleDeafenFromControl(): void {
  */
 export async function handleCameraAction(): Promise<void> {
   const room = getActiveRoom();
-  if (!room) return;
+  if (!room || cameraActions.has(room)) return;
+  cameraActions.add(room);
   const isCameraOn = useVoiceStore.getState().isCameraOn;
   try {
-    const willEnable = !isCameraOn;
-    if (willEnable) {
-      const cameraDeviceId = useVoiceStore.getState().cameraDeviceId;
-      const captureOpts: VideoCaptureOptions = {
-        resolution: CAMERA_PRESET.resolution,
-        frameRate: CAMERA_PRESET.encoding.maxFramerate,
-      };
-      if (cameraDeviceId) captureOpts.deviceId = cameraDeviceId;
-      await room.localParticipant.setCameraEnabled(
-        true,
-        captureOpts,
-        {
-          videoCodec: CAMERA_PRESET.codec,
-          videoEncoding: CAMERA_PRESET.encoding,
-          simulcast: true,
-        }
-      );
-    } else {
-      // Mark this disable as intentional so the track-`ended` handler skips
-      // its unplug/permission-revoke probe + toast.
-      markIntentionalCameraOff();
-      try {
-        await room.localParticipant.setCameraEnabled(false);
-      } catch (err) {
-        // Disable rejected — consume the flag so it doesn't poison the
-        // next genuine unplug. Re-throw to the outer catch for logging.
-        consumeIntentionalCameraOff();
-        throw err;
-      }
+    if (isCameraOn) {
+      await queueCameraUpdate(room, () => stopCamera(room));
+      return;
     }
-    useVoiceStore.getState().toggleCamera();
+    const cameraDeviceId = useVoiceStore.getState().cameraDeviceId;
+    const captureOpts: VideoCaptureOptions = {
+      resolution: CAMERA_PRESET.resolution,
+      frameRate: CAMERA_PRESET.encoding.maxFramerate,
+    };
+    if (cameraDeviceId) captureOpts.deviceId = cameraDeviceId;
+    const publication = await room.localParticipant.setCameraEnabled(true, captureOpts, {
+      name: CAMERA_TRACK_NAME,
+      videoCodec: CAMERA_PRESET.codec,
+      videoEncoding: CAMERA_PRESET.encoding,
+      simulcast: true,
+    });
+    if (!publication || room !== getActiveRoom()) return;
+    useVoiceStore.setState({ isCameraOn: true });
     broadcastVoiceStatus();
   } catch (err) {
     console.error('[voiceActions] Failed to toggle camera:', err);
+  } finally {
+    cameraActions.delete(room);
+  }
+}
+
+export async function handleCameraPauseAction(paused: boolean): Promise<void> {
+  const room = getActiveRoom();
+  if (!room || cameraActions.has(room) || !useVoiceStore.getState().isCameraOn) return;
+  const publication = room.localParticipant.getTrackPublication(Track.Source.Camera);
+  if (publication?.trackName !== CAMERA_TRACK_NAME || !publication.track || publication.isMuted === paused) return;
+
+  cameraActions.add(room);
+  try {
+    await queueCameraUpdate(room, async () => {
+      if (room !== getActiveRoom() || room.localParticipant.getTrackPublication(Track.Source.Camera) !== publication) return;
+      if (paused) await publication.mute();
+      else await publication.unmute();
+    });
+  } finally {
+    cameraActions.delete(room);
   }
 }
 

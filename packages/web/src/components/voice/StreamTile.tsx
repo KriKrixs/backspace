@@ -2,9 +2,10 @@ import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormatters } from '../../i18n/formatters';
 import { Avatar } from '../ui/Avatar';
+import { ProfileAvatar } from '../ui/ProfileAvatar';
 import { useVoiceStore } from '../../stores/voiceStore';
 import { useContextMenuStore, type ContextMenuItem } from '../../stores/contextMenuStore';
-import { getActiveRoom, setStreamSubscription } from '../../hooks/useLiveKit';
+import { getActiveRoom, handleScreenSharePauseAction, setStreamSubscription } from '../../hooks/useLiveKit';
 import { stopScreenShare, changeScreenShare, effectiveScreenShareConfig } from '../../utils/screenShare';
 import { useStreamHostLimits } from '../../utils/streamHostLimits';
 import { DEFAULT_STREAMING_LIMITS } from '../../stores/settingsStore';
@@ -220,9 +221,10 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
 
   const { participant, representsParticipant } = tile;
   const isLocal = participant.isLocal;
+  const isPaused = participant.isScreenSharePaused === true;
   const userId = participant.userId;
   const avatarUserId = participant.homeUserId ?? userId;
-  const { displayName, avatar, user } = useVoiceParticipantMeta(participant);
+  const { displayName, avatar, user, origin: userOrigin } = useVoiceParticipantMeta(participant);
 
   // A tile that stands for its sharer (no camera tile beside it) carries what
   // their own tile would: the speaking ring and the voice badges.
@@ -262,7 +264,8 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
     jitter: screenStat?.jitter ?? null,
     freezeCountDelta: screenStat?.freezeCountDelta ?? null,
   });
-  const healthWarning = useStreamHealthWarning(healthCandidate, stats);
+  const streamHealthWarning = useStreamHealthWarning(isPaused ? null : healthCandidate, stats);
+  const healthWarning = isPaused ? null : streamHealthWarning;
 
   // --- VIDEO --- use LiveKit's track.attach() to register the element
   // with the adaptive stream observer (enables SFU layer switching by viewport size)
@@ -318,7 +321,12 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
       const items: ContextMenuItem[] = [];
 
       if (isLocal) {
-        // Local stream: stop, change, quality
+        items.push({
+          key: 'pause-streaming',
+          type: 'action',
+          label: t(isPaused ? 'voice:controls.resumeSharing' : 'voice:controls.pauseSharing'),
+          onClick: () => handleScreenSharePauseAction(!isPaused),
+        });
         items.push({
           key: 'stop-streaming',
           type: 'action',
@@ -434,7 +442,7 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
 
       openContextMenu({ x: e.clientX, y: e.clientY }, items);
     },
-    [isLocal, userId, participant.identity, representsParticipant, currentVoiceChannelId, openContextMenu, t],
+    [isLocal, isPaused, userId, participant.identity, representsParticipant, currentVoiceChannelId, openContextMenu, t],
   );
 
   const handleWatch = useCallback(() => {
@@ -481,6 +489,23 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
           muted
           className="w-full h-full object-contain bg-black"
         />
+      ) : isLocal && isPaused ? (
+        <div data-testid="stream-tile-placeholder" className="w-full h-full flex flex-col items-center justify-center gap-3 bg-surface-channel">
+          <div className="relative flex">
+            <ProfileAvatar
+              src={avatar}
+              name={displayName}
+              size={large ? 100 : 64}
+              userId={avatarUserId}
+              user={user ?? undefined}
+              origin={userOrigin}
+            />
+            {isSpeaking && (
+              <div data-testid="stream-tile-speaking-ring" className="absolute -inset-1.5 rounded-full ring-[3px] ring-status-online animate-pulse" />
+            )}
+          </div>
+          <p className="text-center text-xs font-medium text-txt-secondary">{t('voice:stream.paused')}</p>
+        </div>
       ) : (
         <div data-testid="stream-tile-placeholder" className={`w-full h-full min-h-0 flex items-center justify-center bg-surface-channel ${large ? 'px-4 py-6' : 'px-4 pt-9 pb-3'}`}>
           <div className={large ? 'flex flex-col items-center gap-3 min-w-0' : 'flex w-full max-w-[280px] min-w-0 items-center gap-3'}>
@@ -492,9 +517,9 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
             </div>
             <div className={`${large ? 'text-center' : 'text-left flex-1'} min-w-0`}>
               <p className={`text-txt-primary font-semibold ${large ? 'text-sm' : 'text-xs leading-tight line-clamp-2'}`}>
-                {t('voice:stream.isStreaming', { name: displayName })}
+                {isPaused ? t('voice:stream.paused') : t('voice:stream.isStreaming', { name: displayName })}
               </p>
-              {!isLocal && (
+              {!isLocal && !(isPaused && isWatching) && (
                 <button
                   onClick={handleWatch}
                   aria-label={t('voice:stream.watch')}
@@ -513,8 +538,8 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
           never runs under the status chips. */}
       <div data-testid="stream-tile-top-row" className={`absolute top-2 left-2 ${statusRightClass} flex items-start gap-1.5 pointer-events-none transition-opacity duration-300 ease-out ${overlayFade}`}>
         <div className="flex flex-shrink-0 items-center gap-1">
-          <div className="px-1.5 py-0.5 bg-accent-rose rounded text-[11px] font-bold text-white uppercase tracking-wide">
-            {t('voice:badges.live')}
+          <div className={`px-1.5 py-0.5 rounded text-[11px] font-bold text-white uppercase tracking-wide ${isPaused ? 'bg-black/75' : 'bg-accent-rose'}`}>
+            {t(isPaused ? 'voice:badges.paused' : 'voice:badges.live')}
           </div>
           {isLocal && <StreamWatchersBadge sharerIdentity={participant.identity} interactive={chromeVisible} />}
         </div>

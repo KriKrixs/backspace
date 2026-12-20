@@ -10,6 +10,7 @@
     "spaceDeafened": "Space Deafened",
     "locallyMuted": "Locally Muted",
     "live": "LIVE",
+    "paused": "Paused",
     "you": "(you)"
   },
   "moderation": {
@@ -164,6 +165,7 @@
     "watchShort": "Watch",
     "mute": "Mute Stream",
     "isStreaming": "{{name}} is streaming",
+    "paused": "Screen sharing paused",
     "watchersLabel_one": "{{count}} person watching your stream",
     "watchersLabel_other": "{{count}} people watching your stream",
     "watchersTitle": "Who's watching",
@@ -197,6 +199,8 @@
     "cameraOff": "Turn Off Camera",
     "cameraOn": "Turn On Camera",
     "stopSharing": "Stop Sharing",
+    "pauseSharing": "Pause Sharing",
+    "resumeSharing": "Resume Sharing",
     "shareScreen": "Share Screen",
     "shareOptions": "Screen Share Options",
     "toggleChat": "Toggle Chat",
@@ -220,6 +224,11 @@
     "retry": "Retry"
   },
   "camera": {
+    "options": "Camera options",
+    "pause": "Pause camera",
+    "resume": "Resume camera",
+    "paused": "Camera paused",
+    "pauseChangeFailed": "Could not change camera pause state.",
     "auto": "Auto",
     "autoSystemDefault": "Auto (system default)",
     "selected": "Selected camera",

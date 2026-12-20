@@ -10,6 +10,7 @@
     "spaceDeafened": "Ensurdecido no espaço",
     "locallyMuted": "Silenciado localmente",
     "live": "AO VIVO",
+    "paused": "Em pausa",
     "you": "(você)"
   },
   "moderation": {
@@ -164,6 +165,7 @@
     "watchShort": "Assistir",
     "mute": "Silenciar transmissão",
     "isStreaming": "{{name}} está transmitindo",
+    "paused": "Compartilhamento de tela pausado",
     "watchersLabel_one": "{{count}} pessoa assistindo à sua transmissão",
     "watchersLabel_many": "{{count}} pessoas assistindo à sua transmissão",
     "watchersLabel_other": "{{count}} pessoas assistindo à sua transmissão",
@@ -199,6 +201,8 @@
     "cameraOff": "Desligar câmera",
     "cameraOn": "Ligar câmera",
     "stopSharing": "Parar de compartilhar",
+    "pauseSharing": "Pausar compartilhamento",
+    "resumeSharing": "Retomar compartilhamento",
     "shareScreen": "Compartilhar tela",
     "shareOptions": "Opções de compartilhamento de tela",
     "toggleChat": "Alternar chat",
@@ -222,6 +226,11 @@
     "retry": "Tentar novamente"
   },
   "camera": {
+    "options": "Opções da câmera",
+    "pause": "Pausar câmera",
+    "resume": "Retomar câmera",
+    "paused": "Câmera pausada",
+    "pauseChangeFailed": "Não foi possível alterar o estado de pausa da câmera.",
     "auto": "Automático",
     "autoSystemDefault": "Automático (padrão do sistema)",
     "selected": "Câmera selecionada",
