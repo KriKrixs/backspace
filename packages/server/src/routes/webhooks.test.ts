@@ -55,7 +55,7 @@ describe('incoming webhooks', () => {
     const { countChannelUnread, countChannelMentions } = await import('../ws/channelUnreadCounts.js');
     const cursor = (BigInt(id) - 1n).toString();
     expect(countChannelUnread('viewer', RESTRICTED, cursor)).toBe(1);
-    expect(countChannelMentions('viewer', RESTRICTED, cursor, { roleIds: [], suppressEveryone: false, suppressRoles: false })).toBe(1);
+    expect(countChannelMentions('viewer', RESTRICTED, cursor, { roleIds: [], ownsSpace: false, suppressEveryone: false, suppressRoles: false })).toBe(1);
     expect((await app.inject({ method: 'PATCH', url: `/api/messages/${id}`, payload: { content: 'Changed' } })).statusCode).toBe(403);
     setCurrentUser('viewer');
     expect((await app.inject({ method: 'DELETE', url: `/api/messages/${id}` })).statusCode).toBe(403);

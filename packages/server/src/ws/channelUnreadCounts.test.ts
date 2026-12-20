@@ -195,7 +195,7 @@ describe('follow-up events', () => {
 });
 
 describe('mention counts', () => {
-  const none = { roleIds: [], suppressEveryone: false, suppressRoles: false };
+  const none = { roleIds: [], ownsSpace: false, suppressEveryone: false, suppressRoles: false };
 
   it('counts unread messages that mention the reader directly, by a role they hold, or by @everyone', () => {
     addMessage(newId(1), 'chat', 'other', 'hello');
@@ -213,7 +213,7 @@ describe('mention counts', () => {
     addMessage(newId(1), 'chat', 'other', '<@me>');
     addMessage(newId(2), 'chat', 'other', '@here');
     addMessage(newId(3), 'chat', 'other', '<@&mods>');
-    expect(countChannelMentions('me', 'chat', '0', { roleIds: ['mods'], suppressEveryone: true, suppressRoles: true })).toBe(1);
+    expect(countChannelMentions('me', 'chat', '0', { roleIds: ['mods'], ownsSpace: false, suppressEveryone: true, suppressRoles: true })).toBe(1);
   });
 
   it('reads roles and switches from the database, and puts every counted channel in the ready snapshot', () => {
@@ -222,7 +222,7 @@ describe('mention counts', () => {
       INSERT INTO notification_settings (user_id, space_id, channel_id, level, muted, suppress_everyone, suppress_roles, updated_at)
         VALUES ('me', 'space', NULL, NULL, 0, 1, 0, 1);
     `);
-    expect(mentionContext('me', 'space')).toEqual({ roleIds: ['mods'], suppressEveryone: true, suppressRoles: false });
+    expect(mentionContext('me', 'space')).toEqual({ roleIds: ['mods'], ownsSpace: false, suppressEveryone: true, suppressRoles: false });
     addMessage(newId(1), 'chat', 'other', '<@&mods> and @everyone');
     addMessage(newId(2), 'chat', 'other', '@everyone');
     expect(readyMentionCounts('me', ['chat', 'hidden'], new Map())).toEqual({ chat: 1, hidden: 0 });

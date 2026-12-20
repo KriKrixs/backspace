@@ -23,7 +23,7 @@ import { loadFederatedMutuals, type TaggedMutualFriend, type MutualSpace } from 
 import { friendRequestTarget } from '../../utils/friendRequestTarget';
 import { presenceLabel } from '../../i18n/presence';
 import { replaceEmojiShortcodes, useEmojiShortcodeNames } from '../../utils/emojiShortcodes';
-import { getProfileMember, useProfileMemberRoles } from '../../hooks/useProfileMember';
+import { getProfileMember, useProfileMemberRoles, useProfileOwnedSpace } from '../../hooks/useProfileMember';
 import { useShownStatus } from '../../hooks/useShownStatus';
 import { ProfileRoles } from '../ui/ProfileRoles';
 import { usePortalContainer } from '../../hooks/usePortalContainer';
@@ -67,6 +67,7 @@ export function UserProfileModal() {
   const memberSpaceId = memberContext?.spaceId;
   const memberUserId = memberContext?.userId;
   const roles = useProfileMemberRoles(memberContext);
+  const ownedSpace = useProfileOwnedSpace(memberContext);
 
   // Determine friendship status (federation-safe canonical matching)
   const friendship: FriendshipStatus = user
@@ -328,7 +329,7 @@ export function UserProfileModal() {
                 </div>
               )}
 
-              <ProfileRoles roles={roles} />
+              <ProfileRoles roles={roles} ownerSpace={ownedSpace} />
 
               {/* Member Since */}
               <div>
