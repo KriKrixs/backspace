@@ -27,6 +27,10 @@ export class TusFileStore extends FileStore {
     return session.upload;
   }
 
+  async abandon(id: string): Promise<void> {
+    await this.take(id)?.abort();
+  }
+
   finish(id: string, filename: string, stagedPath: string, size: number): StagedUpload | undefined {
     // A small file or a single PATCH may never have opened a session.
     return this.take(id) ?? uploadStore().reserveUpload?.(filename, stagedPath, size);
@@ -64,7 +68,7 @@ export class TusFileStore extends FileStore {
   }
 
   override async remove(id: string): Promise<void> {
-    await this.take(id)?.abort();
+    await this.abandon(id);
     await super.remove(id);
   }
 
