@@ -45,7 +45,6 @@ export function DirectoryListingHint({ saveFirst, saving }: {
     const ui = useUIStore.getState();
     // The same steps as picking the space in the rail, so closing the space
     // settings leaves the admin in that space rather than where they were.
-    if (ui.isMobile) ui.setMobileTab('spaces');
     ui.setShowDms(false);
     setCurrentSpace(target.id);
     navigate(`/channels/${target.id}`);

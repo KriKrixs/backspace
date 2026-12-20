@@ -213,7 +213,6 @@ export function MobileDmsScreen() {
   );
 
   const handleDmTap = (dmId: string) => {
-    navigate(`/channels/@me/${dmId}`);
     pushMobileScreen('channel-chat', { channelId: dmId, spaceId: '@me' });
   };
 

@@ -71,7 +71,6 @@ export function SpaceInviteCard({ payload, senderName }: Props) {
     const ui = useUIStore.getState();
     if (ui.isMobile) {
       useSpaceStore.getState().setCurrentSpace(spaceId);
-      ui.setMobileTab('spaces');
     }
     navigate(`/channels/${spaceId}`);
   };

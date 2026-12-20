@@ -27,15 +27,27 @@ import { getProfileMember, useProfileMemberRoles } from '../../hooks/useProfileM
 import { useShownStatus } from '../../hooks/useShownStatus';
 import { ProfileRoles } from '../ui/ProfileRoles';
 import { usePortalContainer } from '../../hooks/usePortalContainer';
+import { MobileScreenHeader } from '../layout/MobileScreenHeader';
 
 type Tab = 'about' | 'friends' | 'spaces';
 
 export function UserProfileModal() {
+  const mobileProfile = useUIStore((s) => {
+    const top = s.mobileStack.at(-1);
+    return s.isMobile && top?.screen === 'user-profile' ? top.params : undefined;
+  });
+  const profileKey = mobileProfile && JSON.stringify([
+    mobileProfile.userId, mobileProfile.origin, mobileProfile.spaceId, mobileProfile.memberUserId,
+  ]);
+  return <UserProfileDialog key={profileKey} mobileProfile={mobileProfile} />;
+}
+
+function UserProfileDialog({ mobileProfile }: { mobileProfile?: Record<string, string> }) {
   useEmojiShortcodeNames();
   const { t } = useTranslation(['social', 'common']);
   const activeModal = useUIStore((s) => s.activeModal);
   const modalData = useUIStore((s) => s.modalData);
-  const closeModal = useUIStore((s) => s.closeModal);
+  const closeModal = useUIStore((s) => mobileProfile ? s.popMobileScreen : s.closeModal);
   const addToast = useUIStore((s) => s.addToast);
   const navigate = useNavigate();
   const f = useFormatters();
@@ -59,11 +71,15 @@ export function UserProfileModal() {
   const [loadingMutuals, setLoadingMutuals] = useState(false);
   const [friendActionLoading, setFriendActionLoading] = useState(false);
 
-  const isOpen = activeModal === 'userProfile';
-  const userId = modalData?.userId as string | undefined;
-  const passedUser = modalData?.user as User | undefined;
-  const passedOrigin = (modalData?.origin as string | undefined) ?? '';
-  const memberContext = (modalData?.member as ProfileMemberContext | null | undefined) ?? null;
+  const isOpen = !!mobileProfile || activeModal === 'userProfile';
+  const userId = mobileProfile ? mobileProfile.userId : modalData.userId as string | undefined;
+  const passedUser = mobileProfile ? undefined : modalData.user as User | undefined;
+  const passedOrigin = (mobileProfile ? mobileProfile.origin : modalData.origin as string | undefined) ?? '';
+  const memberContext = mobileProfile
+    ? mobileProfile.spaceId && mobileProfile.memberUserId
+      ? { spaceId: mobileProfile.spaceId, userId: mobileProfile.memberUserId }
+      : null
+    : (modalData.member as ProfileMemberContext | null | undefined) ?? null;
   const memberSpaceId = memberContext?.spaceId;
   const memberUserId = memberContext?.userId;
   const roles = useProfileMemberRoles(memberContext);
@@ -147,7 +163,15 @@ export function UserProfileModal() {
 
   const shownStatus = useShownStatus(user, userOrigin, user?.status);
 
-  if (!isOpen || !user) return null;
+  if (!isOpen) return null;
+  if (!user) {
+    return mobileProfile ? createPortal(
+      <div className="fixed inset-0 z-[200] bg-surface-base">
+        <MobileScreenHeader title={t('common:states.loading')} />
+      </div>,
+      portalContainer,
+    ) : null;
+  }
 
   const { baseName, domain } = parseFederatedUsername(user.username);
   const displayName = user.displayName ?? baseName;
@@ -168,7 +192,7 @@ export function UserProfileModal() {
     try {
       const rowId = await openDirectMessage(user, userOrigin);
       useUIStore.getState().setShowDms(true);
-      closeModal();
+      if (!mobileProfile) closeModal();
       navigate(`/channels/@me/${rowId}`);
     } catch (err) {
       addToast(t('social:sendMessage.failed', { reason: describeError(err) }), 'warning');
@@ -220,6 +244,10 @@ export function UserProfileModal() {
 
   const handleViewFriend = (friend: TaggedMutualFriend) => {
     const friendOrigin = friend._instanceOrigin;
+    if (mobileProfile) {
+      useUIStore.getState().pushMobileScreen('user-profile', { userId: friend.id, origin: friendOrigin });
+      return;
+    }
     setUserOrigin(friendOrigin);
     setUser(friend);
     loadMutuals(friend.id, friend);
@@ -229,7 +257,7 @@ export function UserProfileModal() {
   };
 
   const handleGoToSpace = (spaceId: string) => {
-    closeModal();
+    if (!mobileProfile) closeModal();
     navigate(`/channels/${spaceId}`);
   };
 
@@ -253,6 +281,8 @@ export function UserProfileModal() {
         >
           {/* Close button */}
           <button
+            type="button"
+            aria-label={t(mobileProfile ? 'common:actions.back' : 'common:actions.close')}
             onClick={closeModal}
             className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 flex items-center justify-center transition-colors"
           >

@@ -31,12 +31,13 @@ function connectedOriginsKey(instances: { origin: string; status: string }[]): s
   return instances.filter((i) => i.status === 'connected').map((i) => i.origin).sort().join('\n');
 }
 
-export function ExplorePage() {
+export function ExplorePage({ mobile = false }: { mobile?: boolean }) {
   const { t } = useTranslation(['spaces', 'common']);
   const f = useFormatters();
   const navigate = useNavigate();
   const setCurrentSpace = useSpaceStore((s) => s.setCurrentSpace);
   const openModal = useUIStore((s) => s.openModal);
+  const popMobileScreen = useUIStore((s) => s.popMobileScreen);
 
   const spaces = useExploreStore((s) => s.spaces);
   const isLoading = useExploreStore((s) => s.isLoading);
@@ -234,6 +235,14 @@ export function ExplorePage() {
     <div className="flex-1 flex flex-col bg-surface-chat h-full">
       {/* Header */}
       <div className="h-12 px-4 flex items-center shadow-header flex-shrink-0 z-10 bg-surface-chat">
+        {mobile && (
+          <button type="button" onClick={popMobileScreen} aria-label={t('common:actions.back')}
+            className="w-8 h-8 shrink-0 flex items-center justify-center text-txt-secondary">
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+            </svg>
+          </button>
+        )}
         <div className="flex items-center gap-2 mr-4">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" className="text-txt-tertiary">
             <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-5.5-2.5l7.51-3.49L17.5 6.5 9.99 9.99 6.5 17.5zm5.5-6.6c.61 0 1.1.49 1.1 1.1s-.49 1.1-1.1 1.1-1.1-.49-1.1-1.1.49-1.1 1.1-1.1z" />
