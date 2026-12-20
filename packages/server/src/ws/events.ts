@@ -528,10 +528,7 @@ function handleVoiceJoin(event: Record<string, unknown>, userId: string, ws: Web
         type: 'voice_status_update',
         userId,
         channelId,
-        isMuted: status.isMuted,
-        isDeafened: status.isDeafened,
-        isCameraOn: status.isCameraOn,
-        isScreenSharing: status.isScreenSharing,
+        ...status,
       });
     }
 
@@ -631,10 +628,7 @@ function handleVoiceJoin(event: Record<string, unknown>, userId: string, ws: Web
       type: 'voice_status_update',
       userId,
       channelId,
-      isMuted: status.isMuted,
-      isDeafened: status.isDeafened,
-      isCameraOn: status.isCameraOn,
-      isScreenSharing: status.isScreenSharing,
+      ...status,
     });
   }
 
@@ -734,7 +728,8 @@ function handleVoiceStatus(event: Record<string, unknown>, userId: string, ws: W
   const effectiveMuted = (isSpaceMuted || isPermMuted) ? true : isMuted;
   const effectiveDeafened = isSpaceDeafened ? true : isDeafened;
 
-  connectionManager.setVoiceUserStatus(userId, effectiveMuted, effectiveDeafened, isCameraOn, isScreenSharing);
+  const isAfk = userRoom.room.roomType === 'space' && isMuted && isDeafened && event.isAfk === true;
+  connectionManager.setVoiceUserStatus(userId, effectiveMuted, effectiveDeafened, isCameraOn, isScreenSharing, isAfk);
 
   // sendToRoom routes to sendToSpace for space rooms, sendToDmMembers for DM rooms
   connectionManager.sendToRoom(userRoom.roomId, {
@@ -745,6 +740,7 @@ function handleVoiceStatus(event: Record<string, unknown>, userId: string, ws: W
     isDeafened: effectiveDeafened,
     isCameraOn,
     isScreenSharing,
+    ...(isAfk ? { isAfk } : {}),
   });
 }
 
@@ -2391,10 +2387,7 @@ function handleVoiceMove(event: Record<string, unknown>, userId: string): void {
       type: 'voice_status_update',
       userId: targetUserId,
       channelId: targetChannelId,
-      isMuted: status.isMuted,
-      isDeafened: status.isDeafened,
-      isCameraOn: status.isCameraOn,
-      isScreenSharing: status.isScreenSharing,
+      ...status,
     });
   }
 }

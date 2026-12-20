@@ -79,6 +79,7 @@ export function VoiceChannel({ channelId, channelName, onClick, locked, canManag
     return serverVoiceUsers;
   }, [currentVoiceChannel, channelId, isLiveKitConnected, participants, serverVoiceUsers]);
   const localIsDeafened = useVoiceStore((s) => s.isDeafened);
+  const localIsAfk = useVoiceStore((s) => s.afkPreviousAudio !== null);
   const localIsMuted = useVoiceStore((s) => s.isMuted);
   const voiceUserStates = useVoiceStore((s) => s.voiceUserStates);
   const spaceMutedUserIds = useVoiceStore((s) => s.spaceMutedUserIds);
@@ -261,6 +262,7 @@ export function VoiceChannel({ channelId, channelName, onClick, locked, canManag
                   avatarColor={avatarColor ?? undefined}
                   isMuted={isMuted}
                   isDeafened={isParticipantDeafened}
+                  isAfk={isActive && userId === myIdHere ? localIsAfk : wsStatus?.isAfk}
                   isCameraOn={hasCamera}
                   isUnwatchedCamera={userId !== myIdHere && unwatchedCameras.has(userId)}
                   isScreenSharing={isScreenSharing}

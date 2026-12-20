@@ -4,6 +4,7 @@
     "close": "Chat schließen"
   },
   "badges": {
+    "afk": "AFK",
     "mutedNoPermission": "Stummgeschaltet (keine Sprechberechtigung)",
     "spaceMuted": "Im Space stummgeschaltet",
     "mutedSpaceDeafened": "Stummgeschaltet (Ton im Space ausgeschaltet)",
@@ -187,6 +188,10 @@
   },
   "channelDuration": "Kanal seit {{duration}} aktiv",
   "controls": {
+    "goAfk": "AFK-Modus aktivieren",
+    "leaveAfk": "AFK-Modus verlassen",
+    "cameraAfkDisabled": "Verlasse AFK, um deine Kamera zu starten",
+    "screenAfkDisabled": "Verlasse AFK, um den Bildschirm zu freigeben",
     "spaceMutedSelfMuted": "Im Space stummgeschaltet (auch selbst stummgeschaltet)",
     "unmuteShortcut": "Stummschaltung aufheben (M)",
     "muteShortcut": "Stummschalten (M)",

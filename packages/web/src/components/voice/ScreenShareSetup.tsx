@@ -382,7 +382,13 @@ export function ScreenShareSetup() {
   }, [isOpen, settingsOpen, handleClose]);
   useEffect(() => () => stopStagedCapture(stagedRef.current), []);
 
+  const isAfk = useVoiceStore((s) => s.afkPreviousAudio !== null);
+  useEffect(() => {
+    if (isOpen && isAfk && !starting) handleClose();
+  }, [isOpen, isAfk, starting, handleClose]);
+
   const handleStart = useCallback(async () => {
+    if (useVoiceStore.getState().afkPreviousAudio) return;
     const stream = stagedRef.current;
     const room = getActiveRoom();
     if (!stream || !room) { setError('startFailed'); return; }

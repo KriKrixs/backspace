@@ -1,10 +1,11 @@
+import type { VoiceUserStatus } from '@backspace/shared';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { ParticipantInfo } from '../hooks/useLiveKit';
 import { AudioManager } from '../audio/AudioManager';
 import { useSpaceStore, getChannelOrigin, getMyUserIdForOrigin } from './spaceStore';
-import { useAuthStore } from './authStore';
 import { isElectron } from '../platform/platform';
+import { resumeAfkMedia } from '../utils/voiceActions';
 
 export interface ScreenShareConfig {
   height: number | 'native';
@@ -108,6 +109,8 @@ export interface VoiceState {
   currentVoiceChannelId: string | null;
   isMuted: boolean;
   isDeafened: boolean;
+  /** Audio intent to restore when AFK ends through its own button or the session ends. */
+  afkPreviousAudio: Pick<VoiceUserStatus, 'isMuted' | 'isDeafened'> | null;
   isCameraOn: boolean;
   isScreenSharing: boolean;
   /**
@@ -216,6 +219,7 @@ export interface VoiceState {
   toggleCamera: () => void;
   toggleScreenShare: () => void;
   toggleDeafen: () => void;
+  toggleAfk: () => void;
   setFocusedParticipant: (id: string | null) => void;
   setScreenShareConfig: (config: Partial<ScreenShareConfig>) => void;
   setLastScreenShareSourceId: (sourceId: string | null) => void;
@@ -229,8 +233,8 @@ export interface VoiceState {
   deafenedUserIds: Set<string>;
   setUserDeafened: (userId: string, deafened: boolean) => void;
   // WebSocket-based voice user status (visible without joining LiveKit)
-  voiceUserStates: Map<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }>;
-  setVoiceUserStatus: (userId: string, isMuted: boolean, isDeafened: boolean, isCameraOn: boolean, isScreenSharing: boolean) => void;
+  voiceUserStates: Map<string, VoiceUserStatus>;
+  setVoiceUserStatus: (userId: string, isMuted: boolean, isDeafened: boolean, isCameraOn: boolean, isScreenSharing: boolean, isAfk?: boolean) => void;
   clearVoiceUserStatus: (userId: string) => void;
   // Space mute/deafen state (moderator action)
   spaceMutedUserIds: Set<string>; // Stores "spaceId:userId"
@@ -299,6 +303,27 @@ export function isInVoiceRoom(state: Pick<VoiceState, 'isLiveKitConnected' | 'vo
   return state.isLiveKitConnected || state.voiceConnectionStatus === 'reconnecting';
 }
 
+export function selectIsLocalScreenSharePaused(state: VoiceState): boolean {
+  return state.participants.some((p) => p.isLocal && p.isScreenSharePaused);
+}
+
+/**
+ * Resume the media paused by the AFK button (no-op when there is no active
+ * room or nothing was paused). Called when returning to the active room.
+ *
+ * The static import is safe despite the voiceStore ↔ voiceActions cycle:
+ * `resumeAfkMedia` is a hoisted function declaration that only reads the
+ * store at call time, and every call site here runs on user-initiated exits
+ * (clicks, keybinds) — long after both modules have evaluated.
+ */
+function resumePausedAfkMedia(): void {
+  try {
+    void resumeAfkMedia();
+  } catch (err) {
+    console.error('[voiceStore] failed to resume AFK-paused media:', err);
+  }
+}
+
 export const useVoiceStore = create<VoiceState>()(
   persist(
     (set, get) => ({
@@ -308,6 +333,7 @@ export const useVoiceStore = create<VoiceState>()(
       isMuted: false,
       pttActive: false,
       isDeafened: false,
+      afkPreviousAudio: null,
       isCameraOn: false,
       isScreenSharing: false,
       screenShareAudio: null,
@@ -531,10 +557,11 @@ export const useVoiceStore = create<VoiceState>()(
         });
       },
 
-      setCurrentVoiceChannel: (channelId) => set({ 
+      setCurrentVoiceChannel: (channelId) => set((state) => ({
+        ...(!channelId && { ...state.afkPreviousAudio, afkPreviousAudio: null }),
         currentVoiceChannelId: channelId,
-        activeDmCall: null // Clear active DM call when joining a server channel
-      }),
+        activeDmCall: null,
+      })),
 
       setParticipants: (participants) => set({ participants }),
       setSpeakingParticipants: (ids) => {
@@ -600,28 +627,57 @@ export const useVoiceStore = create<VoiceState>()(
         }
       },
 
-      setMuted: (muted: boolean) => set({ isMuted: muted }),
+      setMuted: (muted) => {
+        const exitsAfk = get().afkPreviousAudio !== null && !muted;
+        set((state) => {
+          if (!state.afkPreviousAudio) return { isMuted: muted };
+          if (!muted) return { isMuted: false, isDeafened: false, afkPreviousAudio: null };
+          return { afkPreviousAudio: { ...state.afkPreviousAudio, isMuted: true } };
+        });
+        if (exitsAfk) resumePausedAfkMedia();
+      },
       setPttActive: (active: boolean) => set({ pttActive: active }),
 
-      toggleMic: () => set((state) => {
+      toggleMic: () => {
         // User intent toggle — effective state (intent || serverEnforcement) is
         // computed at broadcast/hardware time, so the mic stays off while server-muted
         // even if the user toggles isMuted to false.
-        if (state.isMuted && state.isDeafened) {
-          // Unmuting while deafened → clear both (Discord behavior)
-          return { isMuted: false, isDeafened: false };
-        }
-        return { isMuted: !state.isMuted };
-      }),
-      toggleDeafen: () => set((state) => {
+        const exitsAfk = get().afkPreviousAudio !== null && get().isDeafened;
+        set((state) => {
+          if (state.isMuted && state.isDeafened) {
+            // Unmuting while deafened → clear both (Discord behavior)
+            return { isMuted: false, isDeafened: false, afkPreviousAudio: null };
+          }
+          return { isMuted: !state.isMuted };
+        });
+        if (exitsAfk) resumePausedAfkMedia();
+      },
+      toggleDeafen: () => {
         // User intent toggle — same decoupled model as toggleMic.
-        if (state.isDeafened) {
-          // Undeafening → clear both
-          return { isMuted: false, isDeafened: false };
-        }
-        // Deafening → set both
-        return { isMuted: true, isDeafened: true };
-      }),
+        const exitsAfk = get().afkPreviousAudio !== null;
+        set((state) => {
+          if (state.isDeafened) {
+            // Undeafening → clear both
+            return { isMuted: false, isDeafened: false, afkPreviousAudio: null };
+          }
+          // Deafening → set both
+          return { isMuted: true, isDeafened: true };
+        });
+        if (exitsAfk) resumePausedAfkMedia();
+      },
+      toggleAfk: () => {
+        const exitsAfk = get().afkPreviousAudio !== null;
+        set((state) => {
+          if (!state.currentVoiceChannelId || state.activeDmCall) return state;
+          if (state.afkPreviousAudio) return { ...state.afkPreviousAudio, afkPreviousAudio: null };
+          return {
+            afkPreviousAudio: { isMuted: state.isMuted, isDeafened: state.isDeafened },
+            isMuted: true,
+            isDeafened: true,
+          };
+        });
+        if (exitsAfk) resumePausedAfkMedia();
+      },
       toggleCamera: () => set((state) => ({ isCameraOn: !state.isCameraOn })),
       toggleScreenShare: () => set((state) => ({ isScreenSharing: !state.isScreenSharing })),
 
@@ -647,10 +703,10 @@ export const useVoiceStore = create<VoiceState>()(
       },
 
       voiceUserStates: new Map(),
-      setVoiceUserStatus: (userId, isMuted, isDeafened, isCameraOn, isScreenSharing) => {
+      setVoiceUserStatus: (userId, isMuted, isDeafened, isCameraOn, isScreenSharing, isAfk) => {
         set((state) => {
           const newMap = new Map(state.voiceUserStates);
-          newMap.set(userId, { isMuted, isDeafened, isCameraOn, isScreenSharing });
+          newMap.set(userId, { isMuted, isDeafened, isCameraOn, isScreenSharing, ...(isAfk ? { isAfk } : {}) });
           return { voiceUserStates: newMap };
         });
       },
@@ -719,6 +775,8 @@ export const useVoiceStore = create<VoiceState>()(
         incomingCall: null,
         outgoingCall: null,
         activeDmCall: null,
+        ...get().afkPreviousAudio,
+        afkPreviousAudio: null,
         // Per-session media state
         isCameraOn: false,
         isScreenSharing: false,
@@ -772,6 +830,8 @@ export const useVoiceStore = create<VoiceState>()(
 
           return {
             currentVoiceChannelId: null,
+            ...state.afkPreviousAudio,
+            afkPreviousAudio: null,
             isCameraOn: false,
             isScreenSharing: false,
             participants: [],
@@ -814,9 +874,10 @@ export const useVoiceStore = create<VoiceState>()(
       // Force disconnect: clear local connection state but do NOT touch voiceUsers.
       // Used for involuntary disconnects (identity collision, server shutdown, etc.)
       // where the server is the authority on who's actually in voice.
-      handleForceDisconnect: () => {
-        set({
+      handleForceDisconnect: () => set({
           currentVoiceChannelId: null,
+          ...get().afkPreviousAudio,
+          afkPreviousAudio: null,
           isCameraOn: false,
           isScreenSharing: false,
           participants: [],
@@ -838,8 +899,7 @@ export const useVoiceStore = create<VoiceState>()(
           unwatchedCameras: new Set(),
           streamWatchers: new Map(),
           micPermissionDenied: false,
-        });
-      },
+      }),
 
       reset: () => set({
         voiceUsers: new Map(),
@@ -847,6 +907,7 @@ export const useVoiceStore = create<VoiceState>()(
         currentVoiceChannelId: null,
         isMuted: false,
         isDeafened: false,
+        afkPreviousAudio: null,
         isCameraOn: false,
         isScreenSharing: false,
         participants: [],
@@ -959,8 +1020,8 @@ export const useVoiceStore = create<VoiceState>()(
       // noiseSuppression is intentionally excluded — always true internally,
       // managed automatically by AudioManager based on RNNoise state.
       partialize: (state) => ({
-        isMuted: state.isMuted,
-        isDeafened: state.isDeafened,
+        isMuted: state.afkPreviousAudio?.isMuted ?? state.isMuted,
+        isDeafened: state.afkPreviousAudio?.isDeafened ?? state.isDeafened,
         inputVolume: state.inputVolume,
         outputVolume: state.outputVolume,
         inputDeviceId: state.inputDeviceId,

@@ -1,7 +1,7 @@
-import { Track, type Room, type VideoCaptureOptions } from 'livekit-client';
+import { Track, type LocalTrackPublication, type Room, type VideoCaptureOptions } from 'livekit-client';
 import { useVoiceStore, type ActiveDmCall } from '../stores/voiceStore';
 import { useUIStore } from '../stores/uiStore';
-import { getActiveRoom } from '../hooks/useLiveKit';
+import { getActiveRoom, handleScreenSharePauseAction } from '../hooks/useLiveKit';
 import { wsSend } from '../hooks/useWebSocket';
 import { getChannelOrigin, getMyUserIdForOrigin, useSpaceStore } from '../stores/spaceStore';
 import { broadcastVoiceStatus, broadcastDeafenViaLiveKit, preArmMicrophone } from './voice';
@@ -13,6 +13,16 @@ import { openScreenShareSetup } from '../stores/screenShareSetupStore';
 export const CAMERA_TRACK_NAME = 'camera';
 const cameraActions = new WeakSet<Room>();
 const cameraUpdates = new WeakMap<Room, Promise<unknown>>();
+const afkMedia = new WeakMap<Room, {
+  camera?: LocalTrackPublication;
+  screenCapture?: MediaStreamTrack;
+}>();
+
+// Any path that clears `afkPreviousAudio` (the AFK button, push-to-talk, an
+// unmute/undeafen, leaving the channel) must resume the paused media. The
+// store calls `resumeAfkMedia` (imported here) directly at every such clear
+// site, so the mute/deafen/AFK handlers never call it themselves — no path
+// can miss it or double it.
 
 export function queueCameraUpdate<T>(room: Room, update: () => Promise<T>): Promise<T> {
   const pending = cameraUpdates.get(room);
@@ -39,12 +49,14 @@ export async function stopCamera(room: Room): Promise<void> {
  */
 export function handleMuteAction(isSpaceMuted: boolean, isSpaceDeafened: boolean): void {
   if (isSpaceMuted || isSpaceDeafened) return;
-  const wasDeafened = useVoiceStore.getState().isDeafened;
-  useVoiceStore.getState().toggleMic();
+  const { isDeafened: wasDeafened, toggleMic } = useVoiceStore.getState();
+  toggleMic();
   broadcastVoiceStatus();
   if (wasDeafened && !useVoiceStore.getState().isDeafened) {
     broadcastDeafenViaLiveKit();
   }
+  // Resuming paused media happens at the store's afkPreviousAudio clear sites
+  // (resumePausedAfkMedia), which also covers the setMuted/toggleDeafen paths.
 }
 
 /**
@@ -52,9 +64,68 @@ export function handleMuteAction(isSpaceMuted: boolean, isSpaceDeafened: boolean
  */
 export function handleDeafenAction(isSpaceDeafened: boolean): void {
   if (isSpaceDeafened) return;
-  useVoiceStore.getState().toggleDeafen();
+  const { toggleDeafen } = useVoiceStore.getState();
+  toggleDeafen();
   broadcastVoiceStatus();
   broadcastDeafenViaLiveKit();
+  // Resuming paused media happens at the store's afkPreviousAudio clear sites
+  // (resumePausedAfkMedia), which also covers the setMuted/toggleMic paths.
+}
+
+export async function handleAfkAction(): Promise<void> {
+  const voice = useVoiceStore.getState();
+  if (!voice.currentVoiceChannelId || voice.activeDmCall) return;
+  const wasAfk = voice.afkPreviousAudio !== null;
+  voice.toggleAfk();
+  broadcastVoiceStatus();
+  broadcastDeafenViaLiveKit();
+  if (wasAfk) {
+    // Exiting AFK: the store's clear site already called resumeAfkMedia.
+    return;
+  }
+
+  const room = getActiveRoom();
+  if (!room) return;
+  const previous = afkMedia.get(room);
+  const camera = room.localParticipant.getTrackPublication(Track.Source.Camera);
+  const screen = room.localParticipant.getTrackPublication(Track.Source.ScreenShare);
+  const screenCapture = screen?.track?.mediaStreamTrack;
+  // A new AFK click can land while the previous resume is still queued.
+  // Keep the original media in that case, even if it is still muted.
+  afkMedia.set(room, {
+    camera: camera && (!camera.isMuted || previous?.camera === camera) ? camera : undefined,
+    screenCapture: screen && (!screen.isMuted || previous?.screenCapture === screenCapture) ? screenCapture : undefined,
+  });
+
+  await Promise.all([
+    handleCameraPauseAction(true).catch((err: unknown) => {
+      console.error('[voiceActions] Failed to pause camera:', err);
+      if (room === getActiveRoom() && useVoiceStore.getState().afkPreviousAudio) {
+        return queueCameraUpdate(room, () => stopCamera(room)).catch(console.error);
+      }
+    }),
+    handleScreenSharePauseAction(true),
+  ]);
+}
+
+export async function resumeAfkMedia(): Promise<void> {
+  const room = getActiveRoom();
+  if (!room) return;
+  const media = afkMedia.get(room);
+  if (!media) return;
+
+  try {
+    const camera = room.localParticipant.getTrackPublication(Track.Source.Camera);
+    const screenCapture = room.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track?.mediaStreamTrack;
+    await Promise.all([
+      media.camera && media.camera === camera ? handleCameraPauseAction(false) : undefined,
+      media.screenCapture && media.screenCapture === screenCapture ? handleScreenSharePauseAction(false) : undefined,
+    ]);
+  } catch (err) {
+    console.error('[voiceActions] Failed to resume media after AFK:', err);
+  } finally {
+    if (afkMedia.get(room) === media) afkMedia.delete(room);
+  }
 }
 
 /**
@@ -94,9 +165,9 @@ export function toggleDeafenFromControl(): void {
  */
 export async function handleCameraAction(): Promise<void> {
   const room = getActiveRoom();
-  if (!room || cameraActions.has(room)) return;
+  const { isCameraOn, afkPreviousAudio } = useVoiceStore.getState();
+  if (!room || cameraActions.has(room) || (afkPreviousAudio && !isCameraOn)) return;
   cameraActions.add(room);
-  const isCameraOn = useVoiceStore.getState().isCameraOn;
   try {
     if (isCameraOn) {
       await queueCameraUpdate(room, () => stopCamera(room));
@@ -115,6 +186,15 @@ export async function handleCameraAction(): Promise<void> {
       simulcast: true,
     });
     if (!publication || room !== getActiveRoom()) return;
+    if (useVoiceStore.getState().afkPreviousAudio) {
+      try {
+        await publication.mute();
+      } catch {
+        await stopCamera(room);
+        return;
+      }
+    }
+    if (room !== getActiveRoom()) return;
     useVoiceStore.setState({ isCameraOn: true });
     broadcastVoiceStatus();
   } catch (err) {
@@ -126,20 +206,17 @@ export async function handleCameraAction(): Promise<void> {
 
 export async function handleCameraPauseAction(paused: boolean): Promise<void> {
   const room = getActiveRoom();
-  if (!room || cameraActions.has(room) || !useVoiceStore.getState().isCameraOn) return;
-  const publication = room.localParticipant.getTrackPublication(Track.Source.Camera);
-  if (publication?.trackName !== CAMERA_TRACK_NAME || !publication.track || publication.isMuted === paused) return;
+  if (!room || !useVoiceStore.getState().isCameraOn) return;
 
-  cameraActions.add(room);
-  try {
-    await queueCameraUpdate(room, async () => {
-      if (room !== getActiveRoom() || room.localParticipant.getTrackPublication(Track.Source.Camera) !== publication) return;
-      if (paused) await publication.mute();
-      else await publication.unmute();
-    });
-  } finally {
-    cameraActions.delete(room);
-  }
+  const publication = room.localParticipant.getTrackPublication(Track.Source.Camera);
+  if (publication?.trackName !== CAMERA_TRACK_NAME || !publication.track) return;
+
+  await queueCameraUpdate(room, async () => {
+    if (room !== getActiveRoom() || room.localParticipant.getTrackPublication(Track.Source.Camera) !== publication) return;
+    if (publication.isMuted === paused || (!paused && useVoiceStore.getState().afkPreviousAudio)) return;
+    if (paused) await publication.mute();
+    else await publication.unmute();
+  });
 }
 
 /**
@@ -153,7 +230,7 @@ export async function handleScreenShareAction(): Promise<void> {
   const room = getActiveRoom();
   if (!room) return;
   if (!useVoiceStore.getState().isScreenSharing) {
-    openScreenShareSetup();
+    if (!useVoiceStore.getState().afkPreviousAudio) openScreenShareSetup();
     return;
   }
   try {

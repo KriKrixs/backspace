@@ -506,6 +506,15 @@ export async function publishScreenShare(
       isScreenSharing: true,
       screenShareAudio: audioToPublish ? 'published' : idleScreenShareAudioState(),
     });
+    if (useVoiceStore.getState().afkPreviousAudio) {
+      try {
+        await setScreenSharePaused(room, true);
+      } catch (err) {
+        console.error('[ScreenShare] Failed to pause during AFK:', err);
+        await stopScreenShare(room);
+        return false;
+      }
+    }
     scheduleScreenShareOverdrive(room);
     scheduleEncoderDetection(room, config.codec, videoTrack.id);
     return true;
@@ -1058,17 +1067,21 @@ function scheduleEncoderDetection(
 
 /** Mute the existing publications so viewers stay subscribed to the same share. */
 export async function setScreenSharePaused(room: Room, paused: boolean): Promise<void> {
-  if (_stopping || !useVoiceStore.getState().isScreenSharing) return;
+  const { isScreenSharing, afkPreviousAudio } = useVoiceStore.getState();
+  if (_stopping || !isScreenSharing || (!paused && afkPreviousAudio)) return;
   const video = room.localParticipant.getTrackPublication(Track.Source.ScreenShare);
-  if (video?.track?.mediaStreamTrack.readyState !== 'live' || video.isMuted === paused) return;
+  if (video?.track?.mediaStreamTrack.readyState !== 'live') return;
   const audio = room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio);
 
   if (paused) {
-    await audio?.mute();
-    await video.mute();
-  } else {
+    await Promise.all([
+      audio && !audio.isMuted ? audio.mute() : undefined,
+      video.isMuted ? undefined : video.mute(),
+    ]);
+  } else if (video.isMuted) {
     await video.unmute();
-    if (!_stopping && video.track?.mediaStreamTrack.readyState === 'live' && useVoiceStore.getState().screenShareConfig.shareAudio) {
+    if (!_stopping && video.track?.mediaStreamTrack.readyState === 'live' &&
+        !useVoiceStore.getState().afkPreviousAudio && useVoiceStore.getState().screenShareConfig.shareAudio) {
       await audio?.unmute();
     }
   }

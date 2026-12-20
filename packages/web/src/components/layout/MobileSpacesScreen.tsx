@@ -659,6 +659,7 @@ export function MobileSpacesScreen() {
                     avatarColor={avatarColor ?? undefined}
                     isMuted={isMuted}
                     isDeafened={isDeafened}
+                    isAfk={wsStatus?.isAfk}
                     isCameraOn={hasCamera}
                     isScreenSharing={isScreenSharing}
                     isServerMuted={isSpaceMuted}

@@ -16,6 +16,7 @@ import type {
   ChannelCategory,
   DmChannel,
   ServerEvent,
+  VoiceUserStatus,
   SpaceFolder,
   SpaceLayoutItem,
   ReadState,
@@ -137,7 +138,7 @@ class ConnectionManager implements ReplicaSessionHost {
   // O(1) reverse index: userId → roomId
   private userToRoom: Map<string, string> = new Map();
   // userId → { isMuted, isDeafened, isCameraOn, isScreenSharing } — voice user status
-  private voiceUserStates: Map<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }> = new Map();
+  private voiceUserStates: Map<string, VoiceUserStatus> = new Map();
   // userId → Timeout
   private pendingOfflineTimeouts: Map<string, NodeJS.Timeout> = new Map();
   // Voice has a longer grace than presence so a VPN/network handover can be
@@ -536,13 +537,13 @@ class ConnectionManager implements ReplicaSessionHost {
   buildSpaceVoiceState(spaceId: string, userId: string): {
     voiceStates: Record<string, string[]>;
     voiceChannelElapsedSeconds: Record<string, number>;
-    voiceUserStates: Record<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }>;
+    voiceUserStates: Record<string, VoiceUserStatus>;
     spaceVoiceStates: Record<string, { spaceMuted: boolean; spaceDeafened: boolean; permissionMuted: boolean }>;
   } {
     const db = getDb();
     const voiceStates: Record<string, string[]> = {};
     const voiceChannelElapsedSeconds: Record<string, number> = {};
-    const voiceUserStates: Record<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }> = {};
+    const voiceUserStates: Record<string, VoiceUserStatus> = {};
     const spaceVoiceStates: Record<string, { spaceMuted: boolean; spaceDeafened: boolean; permissionMuted: boolean }> = {};
 
     // Who is currently in each of this space's voice channels the user can VIEW.
@@ -1149,13 +1150,13 @@ class ConnectionManager implements ReplicaSessionHost {
     return this.voiceRooms;
   }
 
-  // ─── Voice User Status (unchanged) ────────────────────────────────────────
+  // ─── Voice User Status ────────────────────────────────────────
 
-  setVoiceUserStatus(userId: string, isMuted: boolean, isDeafened: boolean, isCameraOn: boolean, isScreenSharing: boolean): void {
-    this.voiceUserStates.set(userId, { isMuted, isDeafened, isCameraOn, isScreenSharing });
+  setVoiceUserStatus(userId: string, isMuted: boolean, isDeafened: boolean, isCameraOn: boolean, isScreenSharing: boolean, isAfk = false): void {
+    this.voiceUserStates.set(userId, { isMuted, isDeafened, isCameraOn, isScreenSharing, ...(isAfk ? { isAfk } : {}) });
   }
 
-  getVoiceUserStatus(userId: string): { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean } | undefined {
+  getVoiceUserStatus(userId: string): VoiceUserStatus | undefined {
     return this.voiceUserStates.get(userId);
   }
 
@@ -1218,7 +1219,7 @@ class ConnectionManager implements ReplicaSessionHost {
     return this.permissionMutedUsers.has(`${spaceId}:${userId}`);
   }
 
-  getAllVoiceUserStates(): Map<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }> {
+  getAllVoiceUserStates(): Map<string, VoiceUserStatus> {
     return this.voiceUserStates;
   }
 
@@ -1529,7 +1530,7 @@ export function buildReadyPayload(userId: string): {
   dmPinsUpdatedAt: number | undefined;
   voiceStates: Record<string, string[]>;
   voiceChannelElapsedSeconds: Record<string, number>;
-  voiceUserStates: Record<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }>;
+  voiceUserStates: Record<string, VoiceUserStatus>;
   spaceVoiceStates: Record<string, { spaceMuted: boolean; spaceDeafened: boolean; permissionMuted: boolean }>;
   supportsPoke: boolean;
   supportsPins: boolean;
@@ -1897,7 +1898,7 @@ export function buildReadyPayload(userId: string): {
   }
 
   // Build voice user states — includes both space and DM participants now
-  const voiceUserStates: Record<string, { isMuted: boolean; isDeafened: boolean; isCameraOn: boolean; isScreenSharing: boolean }> = {};
+  const voiceUserStates: Record<string, VoiceUserStatus> = {};
   for (const chId of Object.keys(voiceStates)) {
     const usersInChannel = voiceStates[chId];
     if (usersInChannel) {

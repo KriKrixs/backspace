@@ -21,7 +21,7 @@ export function broadcastVoiceStatus(overrideOrigin?: string): void {
   const vs = useVoiceStore.getState();
   const {
     isMuted, isDeafened, isCameraOn, isScreenSharing, currentVoiceChannelId,
-    activeDmCall, spaceMutedUserIds, spaceDeafenedUserIds,
+    activeDmCall, afkPreviousAudio, spaceMutedUserIds, spaceDeafenedUserIds,
   } = vs;
   if (!currentVoiceChannelId && !activeDmCall) return;
 
@@ -35,7 +35,14 @@ export function broadcastVoiceStatus(overrideOrigin?: string): void {
   const effectiveMuted = isMuted || spaceMutedUserIds.has(spaceKey);
   const effectiveDeafened = isDeafened || spaceDeafenedUserIds.has(spaceKey);
 
-  wsSend({ type: 'voice_status', isMuted: effectiveMuted, isDeafened: effectiveDeafened, isCameraOn, isScreenSharing }, origin);
+  wsSend({
+    type: 'voice_status',
+    isMuted: effectiveMuted,
+    isDeafened: effectiveDeafened,
+    isCameraOn,
+    isScreenSharing,
+    ...(currentVoiceChannelId && !activeDmCall && afkPreviousAudio ? { isAfk: true } : {}),
+  }, origin);
 }
 
 /**
@@ -92,6 +99,10 @@ export function broadcastDeafenViaLiveKit(): void {
  * sidebar updates immediately, without waiting for the server's leave
  * broadcast.
  */
+// Note: this clears `afkPreviousAudio` without firing the store's AFK-exit
+// hook (voice.ts sits in the circular import chain and cannot reach it). That
+// is deliberate — a DM call is never reached with paused AFK media, so there
+// is nothing to resume.
 export function clearSpaceVoiceForDmCall(): void {
   const { currentVoiceChannelId, removeVoiceUser, activeDmCall } = useVoiceStore.getState();
   if (!currentVoiceChannelId) return;
@@ -105,7 +116,11 @@ export function clearSpaceVoiceForDmCall(): void {
   const myId = getMyUserIdForOrigin(origin);
   if (myId) removeVoiceUser(currentVoiceChannelId, myId);
 
-  useVoiceStore.setState({ currentVoiceChannelId: null });
+  useVoiceStore.setState((state) => ({
+    ...state.afkPreviousAudio,
+    afkPreviousAudio: null,
+    currentVoiceChannelId: null,
+  }));
 }
 
 // ---------------------------------------------------------------------------

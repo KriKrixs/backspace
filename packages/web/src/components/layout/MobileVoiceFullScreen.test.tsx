@@ -54,14 +54,21 @@ vi.mock('../../audio/AudioManager', () => ({
   AudioManager: { getInstance: () => ({ resumeContext: vi.fn() }) },
 }));
 
-vi.mock('../../utils/voiceActions', async () => ({
+vi.mock('../../utils/voiceActions', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../utils/voiceActions')>();
+  return {
+  handleAfkAction: original.handleAfkAction,
+  // The store resumes paused AFK media via this hook; with no active room it
+  // is a no-op, so the real implementation is safe to use here.
+  resumeAfkMedia: original.resumeAfkMedia,
   handleCameraAction: vi.fn(),
   handleCameraPauseAction: vi.fn(),
   handleDisconnectAction: vi.fn(),
   handleScreenShareAction: vi.fn(),
   toggleMuteFromControl: vi.fn(),
   toggleDeafenFromControl: vi.fn(),
-}));
+  }
+});
 
 function makeFakeMediaStreamTrack(
   kind: 'video' | 'audio',
@@ -109,6 +116,7 @@ beforeEach(() => {
     currentVoiceChannelId: 'channel-A',
     isMuted: false,
     isDeafened: false,
+    afkPreviousAudio: null,
     isCameraOn: false,
     isScreenSharing: false,
     participants: [],
@@ -336,11 +344,17 @@ describe('MobileVoiceFullScreen', () => {
     });
 
     renderScreen();
-    await userEvent.click(screen.getByRole('button', { name: 'Screen Share Options' }));
+    const shareButton = screen.getByRole('button', { name: 'Screen Share Options' });
+    expect(shareButton).toHaveClass('text-accent-mint');
+    await userEvent.click(shareButton);
     await userEvent.click(screen.getByRole('button', { name: 'Pause Sharing' }));
     expect(handleScreenSharePauseAction).toHaveBeenLastCalledWith(true);
+    expect(shareButton).toHaveClass('text-accent-amber');
+    expect(shareButton).toHaveAttribute('title', 'Screen sharing paused');
+    expect(shareButton).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: 'Resume Sharing' }));
     expect(handleScreenSharePauseAction).toHaveBeenLastCalledWith(false);
+    expect(shareButton).toHaveClass('text-accent-mint');
     await userEvent.click(screen.getByRole('button', { name: 'Stop Sharing' }));
     expect(handleScreenShareAction).toHaveBeenCalled();
   });
@@ -359,6 +373,7 @@ describe('MobileVoiceFullScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Pause camera' }));
     expect(handleCameraPauseAction).toHaveBeenLastCalledWith(true);
     expect(screen.getByText('Camera paused')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Camera options' })).toHaveClass('text-accent-amber');
     await userEvent.click(screen.getByRole('button', { name: 'Resume camera' }));
     expect(handleCameraPauseAction).toHaveBeenLastCalledWith(false);
     await userEvent.click(screen.getByRole('button', { name: 'Turn camera off' }));
@@ -367,6 +382,27 @@ describe('MobileVoiceFullScreen', () => {
 });
 
 describe('MobileVoiceFullScreen mute and deafen', () => {
+  it('lets the user enter and leave AFK from the voice controls', async () => {
+    renderScreen();
+    const button = screen.getByRole('button', { name: 'AFK' });
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    const micButton = screen.getByRole('button', { name: 'Unmute' });
+    const soundButton = screen.getByRole('button', { name: 'Undeafen' });
+    expect(micButton).toBeDisabled();
+    expect(micButton).toHaveClass('text-accent-amber/[.68]', 'bg-surface-elevated');
+    expect(soundButton).toBeDisabled();
+    expect(soundButton).toHaveClass('text-accent-amber/[.68]', 'bg-surface-elevated');
+    expect(useVoiceStore.getState()).toMatchObject({ isMuted: true, isDeafened: true });
+
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Mute' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Deafen' })).toBeEnabled();
+    expect(useVoiceStore.getState()).toMatchObject({ isMuted: false, isDeafened: false });
+  });
+
+
   // The same path as the desktop controls, which broadcasts the change
   // (voiceActions.toggleMuteFromControl and its tests in MobileVoiceMiniBar).
   it('mutes and deafens through the shared voice actions', async () => {
@@ -403,6 +439,7 @@ describe('MobileVoiceFullScreen DM call title', () => {
     ], ORBIT);
     renderScreen();
     expect(screen.getByText('Bob')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'AFK' })).not.toBeInTheDocument();
     expect(screen.queryByText('Alice')).not.toBeInTheDocument();
   });
 

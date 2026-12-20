@@ -364,6 +364,19 @@ Three independent muting mechanisms:
 
 **Effective state:** `effectiveMuted = isMuted || spaceMuted || permissionMuted`
 
+### AFK (user self-AFK)
+Client-only state in `voiceStore.afkPreviousAudio` (`null` = not AFK; otherwise the pre-AFK `{ isMuted, isDeafened }` pair) — persisted across reloads via `partialize`, which folds the pre-AFK pair back into the `isMuted`/`isDeafened` fields that survive the round trip. The server treats AFK like self-mute/deafen: `voice_status` carries `isAfk?` (true while AFK), and every participant's badge renders from `voiceUserStates[userId].isAfk` (websocket.md documents the field on `voice_status`, `voice_status_update` and the ready payload's `voiceUserStates`).
+
+The button is `AfkButton` (`components/voice/AfkButton.tsx`), a `VoiceControls` entry between the screen-share button and the noise-suppression toggle — the label is `badges.afk` ("AFK"), the `title` is `controls.goAfk` / `controls.leaveAfk`, and it's amber (`aria-pressed`) while active. It renders only inside a voice channel (`currentVoiceChannelId` set and no `activeDmCall`) — during a DM call the mute/deafen semantics are different, so there's no AFK.
+
+Flow is `handleAfkAction()` (`utils/voiceActions.ts`):
+1. `toggleAfk()` — entry: stash `{ isMuted, isDeafened }` in `afkPreviousAudio` and force both to `true`; exit: restore the stashed pair and clear it.
+2. `broadcastVoiceStatus()` — sends `isAfk` on `voice_status`; `broadcastDeafenViaLiveKit()` syncs the LiveKit mute state so other clients see the mute change.
+3. **AFK pauses, it does not tear down, media.** Entry: `handleCameraPauseAction(true)` (mutes the camera publication in place, keeps it subscribed) and `handleScreenSharePauseAction(true)` (mutes the screen-share track). A `WeakMap<Room, { camera, screenCapture }>` (`afkMedia`) records exactly what was paused, so `resumeAfkMedia()` only un-mutes the same tracks — a new camera or screen source that replaces the old one while AFK is active is left untouched. The map also guards in-flight races: a second AFK click landing while a resume is still queued keeps the *original* track reference even if it's still muted, and the `afkMedia.get(room) === media` check in `finally` prevents an old resume from clearing a newer entry.
+4. The mute and deafen buttons are disabled while AFK. The camera and screen-share start buttons are also disabled, with a tooltip explaining how to leave AFK. An existing camera or share can still be stopped. Clicking AFK again restores the saved mute and deafen settings. The mute and deafen keybinds and push-to-talk exit AFK by unmuting and undeafening. Each of these exits resumes the media paused by AFK in the current room.
+
+Disconnecting clears AFK and restores the saved mute and deafen settings. The old room tears down its media. Switching between voice channels preserves AFK, and the camera and share belong to the old room.
+
 ### Move & Disconnect
 - `voice_move`: Requires MOVE_MEMBERS. Same space only. Preserves voice status.
 - `voice_disconnect`: Requires DISCONNECT_MEMBERS. Full teardown.
@@ -612,7 +625,7 @@ The camera test is `participant.isCameraOn` (a camera publication is enabled), n
 **A stream tile that stands for its sharer** carries what their own tile would have shown:
 
 - **Speaking ring.** The tile's `ring-[3px] ring-status-online` (not edge-to-edge in fullscreen, like `VoiceUser`), and on the "Watch Stream" placeholder the pulsing ring around the avatar.
-- **Voice badges.** `VoiceStatusBadges` / `useVoiceStatusBadges` (`components/voice/VoiceStatusBadges.tsx`), the same component `VoiceUser` renders: mic off and deafened (amber when the space enforces them, rose otherwise), camera (never on a merged tile, whose camera is off by definition) and locally muted. Over the video they sit at the right of the bottom caption, as on `VoiceUser`. The placeholder hides that caption so it never covers the Watch button, so there they join the top status row (`stream-tile-voice-badges`).
+- **Voice badges.** `VoiceStatusBadges` / `useVoiceStatusBadges` (`components/voice/VoiceStatusBadges.tsx`), the same component `VoiceUser` renders: AFK (amber pill when the participant's `voiceUserStates` carries `isAfk: true`), mic off and deafened (amber when the space enforces them, rose otherwise), camera (never on a merged tile, whose camera is off by definition) and locally muted. Over the video they sit at the right of the bottom caption, as on `VoiceUser`. The placeholder hides that caption so it never covers the Watch button, so there they join the top status row (`stream-tile-voice-badges`).
 - **Context menu.** `buildParticipantMenuItems(userId, channelId)` (`voiceMenuItems.tsx`, also what `VoiceUser` opens): moderation, Mute User and user volume, then a separator, then the stream items. Same conditions as `VoiceUser`: a remote participant, inside a voice channel. On our own merged tile the menu stays the own-stream one (Stop / Change / Quality); our own tile never had a menu.
 
 **Focus follows the person.** `findFocusedTile(tiles, focusedParticipantId)` also resolves a participant's own key to the stream tile standing for them, and `VoiceGrid` rewrites `focusedParticipantId` to that tile's key: someone focused who starts sharing with the camera off stays focused, now on their stream. A focused merged tile stays focused while not watched (its placeholder, large, with the Watch button), as their own tile would. A stream tile beside a camera tile keeps the older rule: focus is dropped once its video is not live. A focused stream tile that disappears (the share ended) drops the focus.
