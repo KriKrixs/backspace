@@ -110,15 +110,12 @@ export function NotificationController() {
       if (spaceId !== null && spaces.channelToSpaceMap.get(target.channelId) !== spaceId) return false;
       if (spaceId === null && !dmId) return false;
       const channelId = dmId ?? target.channelId;
-      const routeSpace = spaceId ?? '@me';
-      const routeSegment = spaceId ? encodeURIComponent(spaceId) : '@me';
       if (ui.isMobile) {
-        const top = ui.mobileStack.at(-1);
-        if (top?.screen !== 'channel-chat' || top.params?.channelId !== channelId) {
-          ui.pushMobileScreen('channel-chat', { channelId, spaceId: routeSpace });
-        }
+        ui.pushMobileScreen('channel-chat', { channelId, spaceId: spaceId ?? '@me' });
+      } else {
+        const routeSegment = spaceId ? encodeURIComponent(spaceId) : '@me';
+        navigate(`/channels/${routeSegment}/${encodeURIComponent(channelId)}`);
       }
-      navigate(`/channels/${routeSegment}/${encodeURIComponent(channelId)}`);
       return true;
     };
 

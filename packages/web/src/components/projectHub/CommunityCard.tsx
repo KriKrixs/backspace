@@ -344,8 +344,9 @@ export function CommunityCard(props: { target: CommunityTarget }): JSX.Element {
   const landOnSpace = useCallback((spaceId: string) => {
     useSpaceStore.getState().setCurrentSpace(spaceId);
     const ui = useUIStore.getState();
-    if (ui.isMobile) ui.setMobileTab('spaces');
-    navigate(`/channels/${spaceId}`);
+    const path = `/channels/${spaceId}`;
+    if (ui.isMobile) ui.setMobileTab('spaces', path);
+    else navigate(path);
   }, [navigate]);
 
   const resetToIdle = useCallback(() => setPhase({ kind: 'idle' }), []);

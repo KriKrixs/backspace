@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { useUIStore } from '../../stores/uiStore';
 
 interface MobileScreenStackProps {
@@ -7,11 +7,12 @@ interface MobileScreenStackProps {
 }
 
 export function MobileScreenStack({ rootScreen, screenMap }: MobileScreenStackProps) {
-  const mobileStack = useUIStore((s) => s.mobileStack);
+  const stack = useUIStore((s) => s.mobileStack);
+  // Profiles are portaled above the current screen.
+  const mobileStack = useMemo(() => stack.filter((entry) => entry.screen !== 'user-profile'), [stack]);
   const [transitioning, setTransitioning] = useState<'push' | 'pop' | null>(null);
   const [renderStack, setRenderStack] = useState(mobileStack);
   const prevStackRef = useRef(mobileStack);
-  const animatingRef = useRef(false);
 
   useEffect(() => {
     const prevStack = prevStackRef.current;
@@ -23,35 +24,30 @@ export function MobileScreenStack({ rootScreen, screenMap }: MobileScreenStackPr
       // Push — render new screen off-screen, then animate in on next frame
       setRenderStack(mobileStack);
       setTransitioning('push');
-      animatingRef.current = true;
-      // Use rAF to ensure the off-screen position is painted before animating
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          setTransitioning(null);
-          animatingRef.current = false;
-        });
+      let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => setTransitioning(null));
       });
-    } else if (newLen < prevLen) {
+      return () => cancelAnimationFrame(frame);
+    } else if (newLen === prevLen - 1) {
       // Pop — keep old screen visible during exit animation, then remove
       setTransitioning('pop');
-      animatingRef.current = true;
       const timer = setTimeout(() => {
         setRenderStack(mobileStack);
         setTransitioning(null);
-        animatingRef.current = false;
       }, 200);
       return () => clearTimeout(timer);
     } else {
       setRenderStack(mobileStack);
+      setTransitioning(null);
     }
   }, [mobileStack]);
 
   return (
     <div className="relative flex-1 overflow-hidden">
-      {/* Root screen — always rendered underneath, invisible when covered by stack */}
+      {/* Keep the root mounted so it can be revealed during the return animation. */}
       <div
         className="flex flex-col h-full"
-        style={{ visibility: renderStack.length > 0 ? 'hidden' : 'visible' }}
+        ref={(element) => { if (element) element.inert = stack.length > 0; }}
       >
         {rootScreen}
       </div>
@@ -72,13 +68,19 @@ export function MobileScreenStack({ rootScreen, screenMap }: MobileScreenStackPr
           // Animate out to the right
           className += ' transition-transform duration-200 ease-out';
           style.transform = 'translateX(100%)';
-        } else if (isTop && !transitioning && !animatingRef.current) {
+        } else if (isTop && !transitioning) {
           // Settled position
           className += ' transition-transform duration-200 ease-out';
         }
 
+        const covered = !isTop || stack.at(-1)?.screen === 'user-profile' || transitioning === 'pop';
         return (
-          <div key={`${entry.screen}-${index}`} className={className} style={style}>
+          <div
+            key={`${entry.screen}-${index}`}
+            ref={(element) => { if (element) element.inert = covered; }}
+            className={className}
+            style={style}
+          >
             {renderer(entry.params)}
           </div>
         );

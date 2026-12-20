@@ -1113,7 +1113,7 @@ function RecentPeeringOutcomesSection() {
     closeModal();
     if (isMobile) {
       // Mobile: jump to the DMs/Friends tab so MobileShell renders FriendsPage.
-      setMobileTab('dms');
+      setMobileTab('dms', '/channels/@me');
     } else {
       // Desktop: route to /channels/@me — AppLayout's effect calls
       // setShowDms(true) for the @me path, and MainContent renders FriendsPage

@@ -9,7 +9,6 @@ import { useChatStore } from '../../stores/chatStore';
 import { useVoiceStore } from '../../stores/voiceStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useContextMenuStore, type ContextMenuItem } from '../../stores/contextMenuStore';
-import { useNavigate } from 'react-router-dom';
 import { getSpaceGradient } from '../../utils/gradients';
 import { hasPermissionBit, PermissionBits } from '../../utils/permissions';
 import type { Channel } from '@backspace/shared';
@@ -69,7 +68,6 @@ export function MobileSpacesScreen() {
 
   const openContextMenu = useContextMenuStore((s) => s.open);
 
-  const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
 
   // Local state
@@ -183,7 +181,6 @@ export function MobileSpacesScreen() {
     }
     if (selectedSpaceId) {
       setLastChannel(selectedSpaceId, channel.id);
-      navigate(`/channels/${selectedSpaceId}/${channel.id}`);
     }
     pushMobileScreen('channel-chat', {
       channelId: channel.id,
@@ -685,8 +682,7 @@ export function MobileSpacesScreen() {
         {/* Home / DMs button */}
         <button
           onClick={() => {
-            setMobileTab('dms');
-            navigate('/channels/@me');
+            setMobileTab('dms', '/channels/@me');
           }}
           className="w-10 h-10 rounded-2xl bg-surface-elevated flex items-center justify-center text-txt-secondary hover:text-txt-primary hover:bg-accent-primary transition-all"
         >

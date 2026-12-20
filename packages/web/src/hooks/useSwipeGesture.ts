@@ -17,17 +17,18 @@ export function useSwipeGesture({
   const swipingRef = useRef(false);
 
   const handleTouchStart = useCallback((e: TouchEvent) => {
-    if (!enabled) return;
+    touchStartRef.current = null;
+    swipingRef.current = false;
+    if (!enabled || e.touches.length !== 1) return;
     const touch = e.touches[0];
     if (!touch) return;
     if (touch.clientX <= edgeThreshold) {
       touchStartRef.current = { x: touch.clientX, y: touch.clientY };
-      swipingRef.current = false;
     }
   }, [enabled, edgeThreshold]);
 
   const handleTouchMove = useCallback((e: TouchEvent) => {
-    if (!touchStartRef.current) return;
+    if (!touchStartRef.current || e.touches.length !== 1 || !e.cancelable) return;
     const touch = e.touches[0];
     if (!touch) return;
     const dx = touch.clientX - touchStartRef.current.x;
@@ -45,26 +46,29 @@ export function useSwipeGesture({
     }
   }, [swipeThreshold]);
 
-  const handleTouchEnd = useCallback(() => {
-    if (swipingRef.current && onSwipeRight) {
-      onSwipeRight();
-    }
+  const resetTouch = useCallback(() => {
     touchStartRef.current = null;
     swipingRef.current = false;
-  }, [onSwipeRight]);
+  }, []);
+
+  const handleTouchEnd = useCallback(() => {
+    if (swipingRef.current) onSwipeRight?.();
+    resetTouch();
+  }, [onSwipeRight, resetTouch]);
 
   useEffect(() => {
     if (!enabled) return;
     document.addEventListener('touchstart', handleTouchStart, { passive: true });
     document.addEventListener('touchmove', handleTouchMove, { passive: false });
     document.addEventListener('touchend', handleTouchEnd);
-    document.addEventListener('touchcancel', handleTouchEnd);
+    document.addEventListener('touchcancel', resetTouch);
 
     return () => {
+      resetTouch();
       document.removeEventListener('touchstart', handleTouchStart);
       document.removeEventListener('touchmove', handleTouchMove);
       document.removeEventListener('touchend', handleTouchEnd);
-      document.removeEventListener('touchcancel', handleTouchEnd);
+      document.removeEventListener('touchcancel', resetTouch);
     };
-  }, [enabled, handleTouchStart, handleTouchMove, handleTouchEnd]);
+  }, [enabled, handleTouchStart, handleTouchMove, handleTouchEnd, resetTouch]);
 }

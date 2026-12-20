@@ -120,78 +120,13 @@ mobileStack: MobileStackEntry[];           // Push/pop stack
 
 | Action | Behavior |
 |--------|----------|
-| `setMobileTab(tab)` | Sets `mobileScreen` to tab, clears `mobileStack` to `[]` |
-| `pushMobileScreen(screen, params?)` | Appends entry to `mobileStack`, calls `history.pushState({ mobileScreen: screen }, '')` |
-| `popMobileScreen()` | Removes last entry from `mobileStack` (no-op if empty). Does NOT call `history.back()` |
+| `setMobileTab(tab, to?)` | Opens the tab's root screen, using the supplied URL when present. |
+| `pushMobileScreen(screen, params?)` | Opens one history entry for the new screen. Chat entries carry the channel URL. |
+| `popMobileScreen()` | Goes back through the router when a screen is open. |
 
-### Browser History Integration
+`useMobileRouteSync` records the root tab and screen stack in each React Router history entry. The header arrow and completed edge swipe go back through that history. Browser Back and Forward restore the destination entry's tab, screen stack, and URL together. Ordinary app links to a channel add the chat to the destination entry. A direct channel link creates an overview entry for the channel's space or DM list, so Back can return there. When interface scaling opens mobile appearance settings, the settings entry sits above the current route.
 
-`pushMobileScreen` calls `history.pushState` to add a browser history entry. `MobileShell` listens for `popstate` events:
-
-```ts
-// MobileShell.tsx
-useEffect(() => {
-  const handlePopState = () => {
-    if (useUIStore.getState().mobileStack.length > 0) {
-      popMobileScreen();
-    }
-  };
-  window.addEventListener('popstate', handlePopState);
-  return () => window.removeEventListener('popstate', handlePopState);
-}, [popMobileScreen]);
-```
-
-This means the hardware/browser back button pops the mobile screen stack. `popMobileScreen` intentionally does not call `history.back()` to avoid infinite loops when triggered by the `popstate` handler.
-
-### Deep Link Reconstruction
-
-`MobileShell` watches `location.pathname` for `/channels/:spaceId/:channelId` and pushes a `channel-chat` screen when the URL changes to a channel route — both on mount (deep link / refresh) and on subsequent programmatic navigations (e.g. SpaceInviteCard Join button, joinByCode flows, any `useNavigate(...)` call).
-
-```ts
-useEffect(() => {
-  const path = location.pathname;
-  const match = path.match(/^\/channels\/([^/]+)\/([^/]+)$/);
-  if (!match) return;
-  const spaceId = match[1] ?? '';
-  const channelId = match[2] ?? '';
-  const normalizedSpaceId = spaceId === '@me' ? '@me' : spaceId;
-
-  // Idempotency guard — read stack imperatively to avoid re-firing on stack changes
-  const currentStack = useUIStore.getState().mobileStack;
-  const top = currentStack[currentStack.length - 1];
-  if (
-    top &&
-    top.screen === 'channel-chat' &&
-    top.params?.channelId === channelId &&
-    top.params?.spaceId === normalizedSpaceId
-  ) {
-    return;
-  }
-
-  pushMobileScreen('channel-chat', { channelId, spaceId: normalizedSpaceId });
-}, [location.pathname, pushMobileScreen]);
-```
-
-**Why these dependencies and the idempotency guard exist:**
-
-- The dep array intentionally excludes `mobileStack`. The current stack is read imperatively via `useUIStore.getState()` so that pushing an unrelated screen (e.g. `settings`) does not re-trigger this effect — otherwise we would re-push `channel-chat` on top of every newly pushed screen because pathname is still `/channels/...`.
-- The guard catches the common in-app case where `MobileSpacesScreen` calls both `pushMobileScreen('channel-chat', …)` AND `navigate('/channels/…')`. The push happens first (no pathname change since `pushMobileScreen` calls `history.pushState` with no URL), then `navigate` mutates pathname → this effect re-runs → top already matches → skip.
-- The guard also catches the popstate path: browser back pops both the history entry and the mobile stack; if the new pathname is a channel route already represented by the new top entry, we skip.
-
-In-app navigation that lands on a different channel (e.g. tapping a `SpaceInviteCard` Join button while inside another chat) stacks the new `channel-chat` on top so back returns to the originating chat.
-
-### User Profile Mobile Override
-
-`uiStore:openUserProfile` detects `isMobile` and pushes a `user-profile` screen instead of showing a positioned popout:
-
-```ts
-if (get().isMobile) {
-  set((state) => ({
-    mobileStack: [...state.mobileStack, { screen: 'user-profile', params: { userId: user.id } }],
-  }));
-  history.pushState({ mobileScreen: 'user-profile' }, '');
-}
-```
+On mobile, `openUserProfile` pushes a profile entry with the user and optional member context. The global profile modal renders the top profile entry and its close button returns to the preceding screen.
 
 ---
 
@@ -207,7 +142,6 @@ The stack manages CSS slide-in/slide-out animations using a dual-state approach:
 const [transitioning, setTransitioning] = useState<'push' | 'pop' | null>(null);
 const [renderStack, setRenderStack] = useState(mobileStack);
 const prevStackRef = useRef(mobileStack);
-const animatingRef = useRef(false);
 ```
 
 ### Transition Algorithm
@@ -220,12 +154,12 @@ The `useEffect` on `mobileStack` compares the new length to the previous length:
 3. Double `requestAnimationFrame` ensures the off-screen position is painted
 4. Set `transitioning = null` (CSS transition kicks in, slides screen to `translateX(0)`)
 
-**Pop (newLen < prevLen):**
+**Pop (newLen === prevLen - 1):**
 1. Set `transitioning = 'pop'` (top screen gets `transition-transform duration-200 ease-out` + `translateX(100%)`)
 2. After 200ms timeout: set `renderStack = mobileStack` (removed screen exits DOM), `transitioning = null`
 
-**Same length (replacement):**
-- Directly set `renderStack = mobileStack` (no animation)
+**Replacement or multi-entry Back:**
+- Directly set `renderStack = mobileStack` and clear the transition.
 
 ### CSS Classes per Screen State
 
@@ -238,7 +172,7 @@ The `useEffect` on `mobileStack` compares the new length to the previous length:
 
 ### Root Screen Visibility
 
-The root screen (spaces/dms/you) is always rendered but has `visibility: hidden` when `renderStack.length > 0`. This avoids unmount/remount when returning to root.
+The root screen stays mounted under the stack and is inert while a pushed screen is active. The exit animation reveals the root as the outgoing screen slides away.
 
 ### Animation Timing
 
