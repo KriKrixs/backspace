@@ -166,10 +166,14 @@ function spaceMessageAlerts(userId: string, spaceId: string, channelId: string, 
     .all()
     .map((row) => row.roleId);
 
+  const ownsSpace = db.select({ ownerId: schema.spaces.ownerId }).from(schema.spaces)
+    .where(eq(schema.spaces.id, spaceId)).get()?.ownerId === userId;
+
   return isMessageAlert({
     authoredBySelf: false,
     myId: userId,
     myRoleIds: roleIds,
+    ownsSpace,
     isDmChannel: false,
     content: message.content,
     mentionEveryone: message.mentionEveryone,

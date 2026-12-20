@@ -1,5 +1,5 @@
 import type { ChannelNotificationPolicy, UserStatus } from './types.js';
-import { splitMentions } from './mentions.js';
+import { OWNER_MENTION_ID, splitMentions } from './mentions.js';
 
 // ─── Message Alerts ─────────────────────────────────────────────────────────
 // The rule that decides whether a message, a friend request or a call alerts
@@ -18,6 +18,8 @@ export interface MessageMentionInput {
   myId: string | undefined;
   /** The reader's role ids in the channel's space on that instance; absent for a DM or an unread roster. */
   myRoleIds?: readonly string[];
+  /** Whether the reader owns the channel's space, so the owner group mention (`OWNER_MENTION_ID`) is theirs. */
+  ownsSpace?: boolean;
   content: string | null;
   /**
    * The mass mention fields the instance hosting the space stamped on the
@@ -36,7 +38,7 @@ export interface MessageMentions {
   direct: boolean;
   /** A stamped `@everyone` or `@here`. */
   everyone: boolean;
-  /** A stamped role the reader holds. */
+  /** A stamped role the reader holds, or the owner group when they own the space. */
   role: boolean;
 }
 
@@ -49,7 +51,7 @@ export function messageMentions(input: MessageMentionInput): MessageMentions {
   const direct = !!input.content && !!input.myId && contentMentionsAny(input.content, new Set([input.myId]));
   const everyone = input.mentionEveryone === true;
   const stamped = input.mentionRoleIds ?? [];
-  const role = stamped.length > 0 && (input.myRoleIds ?? []).some((id) => stamped.includes(id));
+  const role = stamped.some((id) => (input.myRoleIds ?? []).includes(id) || (id === OWNER_MENTION_ID && input.ownsSpace === true));
   return { direct, everyone, role };
 }
 

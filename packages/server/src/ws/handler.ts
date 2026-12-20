@@ -42,6 +42,7 @@ import { canCountUnread, readyMentionCounts, readyUnreadCounts, unreadCountFollo
 import { userWrittenMessages } from '../db/userWrittenMessages.js';
 import { readDmSidebarPins } from '../utils/dmSidebarPins.js';
 import { pinStatesForUser } from '../utils/pinStates.js';
+import { ownerDisplayView } from '../utils/ownerDisplay.js';
 
 // ─── Heartbeat State ──────────────────────────────────────────────────────────
 const wsIsAlive: WeakMap<WebSocket, boolean> = new WeakMap();
@@ -1739,6 +1740,7 @@ export function buildReadyPayload(userId: string): {
         avatarColor: (spaceRow.avatarColor as Space['avatarColor']) ?? null,
         ownerId: spaceRow.ownerId,
         ownerTitle: spaceRow.ownerTitle,
+        ownerDisplay: ownerDisplayView(spaceRow),
         inviteCode: spaceRow.inviteCode,
         visibility: (spaceRow.visibility ?? 'private') as SpaceWithChannelsAndMembers['visibility'],
         directoryListed: spaceRow.directoryListed === 1,
