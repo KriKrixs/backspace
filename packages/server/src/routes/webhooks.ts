@@ -5,6 +5,7 @@ import { MAX_MESSAGE_LENGTH, type ChannelWebhook } from '@backspace/shared';
 import { MAX_CHANNEL_WEBHOOKS } from '@backspace/shared/src/constants.js';
 import { config } from '../config.js';
 import { getDb, schema } from '../db/index.js';
+import { pushSpaceMessage } from '../push/triggers.js';
 import { authenticate } from '../utils/auth.js';
 import { sendError } from '../utils/httpErrors.js';
 import { hasPermission, PermissionBits } from '../utils/permissions.js';
@@ -181,6 +182,7 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
       const [message] = hydrateChannelMessages(channelId, [row]);
       if (!message) return sendError(reply, 500, 'message_lookup_failed');
       connectionManager.sendToChannel(channel.spaceId, channelId, { type: 'message_created', message });
+      pushSpaceMessage(channel.spaceId, channelId, message);
       void resolveEmbeds(messageId, payload.content, channelId, false, channel.spaceId, payload.embeds).catch(() => {});
       if (request.query.wait === 'false') return reply.code(204).send();
       if (slack) return reply.type('text/plain').send('ok');

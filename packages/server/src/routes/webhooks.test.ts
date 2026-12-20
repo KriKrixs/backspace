@@ -3,12 +3,16 @@ import { describe, it, expect, vi } from 'vitest';
 import * as schema from '../db/schema.js';
 import { PermissionBits } from '@backspace/shared/src/permissions.js';
 import {
-  app, sqlite, testDb, setCurrentUser, NOW, RESTRICTED, OPEN, sockets, eventsOfType,
+  app, sqlite, testDb, setCurrentUser, NOW, SPACE, RESTRICTED, OPEN, sockets, eventsOfType,
   setupChannelAudience,
 } from './channelAudience.testSetup.js';
 
 vi.mock('../utils/metadataFetcher.js', () => ({
   fetchUrlMetadata: vi.fn(async () => ({ title: 'Build report', description: 'Passed', image: null, siteName: 'CI' })),
+}));
+
+vi.mock('../push/sender.js', () => ({
+  pushToUsers: vi.fn(async () => {}),
 }));
 
 describe('incoming webhooks', () => {
@@ -58,6 +62,30 @@ describe('incoming webhooks', () => {
     setCurrentUser('owner');
     expect((await app.inject({ method: 'DELETE', url: `/api/messages/${id}` })).statusCode).toBe(200);
     expect(countChannelUnread('viewer', RESTRICTED, cursor)).toBe(0);
+  });
+
+  it.each([
+    { suffix: '', payload: { content: '<@viewer> <@denied> Build failed' }, status: 204 },
+    { suffix: '/slack', payload: { text: '<@viewer> <@denied> Build failed' }, status: 200 },
+  ])('queues Web Push for readable mentions from a webhook ($status)', async ({ suffix, payload, status }) => {
+    const { pushToUsers } = await import('../push/sender.js');
+    const push = vi.mocked(pushToUsers);
+    push.mockClear();
+    testDb.insert(schema.pushSubscriptions).values(['viewer', 'author', 'denied'].map(userId => ({
+      userId, endpoint: `https://push.example/${userId}`, p256dh: 'unused', auth: 'unused',
+      createdAt: NOW, lastUsedAt: NOW,
+    }))).run();
+
+    const { url } = await create();
+    const post = await app.inject({ method: 'POST', url: url + suffix, payload });
+    expect(post.statusCode).toBe(status);
+    await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+    const [recipients, buildPayload] = push.mock.calls[0]!;
+    expect(recipients).toEqual(['viewer']);
+    expect(buildPayload('viewer')).toMatchObject({
+      kind: 'message', userId: 'viewer', spaceId: SPACE, channelId: RESTRICTED,
+      authorName: 'Builds', content: '@viewer @denied Build failed',
+    });
   });
 
   it('keeps webhook history when its issuing account is purged', async () => {
