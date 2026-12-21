@@ -452,6 +452,17 @@ export interface Channel {
   voiceAccessOnly?: boolean;
 }
 
+/**
+ * `GET /api/channels/:id/viewers`: the members listed in a space channel's
+ * member list, as ids on the space's own instance (docs/systems/permissions.md,
+ * "Channel viewers"). A text channel lists the members who can see it; a voice
+ * channel those who can see it and join it.
+ */
+export interface ChannelViewersResponse {
+  channelId: string;
+  userIds: string[];
+}
+
 export interface ReadState {
   channelId: string;
   lastReadMessageId: string;
