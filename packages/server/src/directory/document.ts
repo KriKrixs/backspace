@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import type { RawDatabase } from '../db/connection.js';
 import type { DirectoryDocument, DirectoryDocumentSpace } from '@backspace/shared';
 
 /** Section 5 of the spec: the document never carries more than this. */
@@ -91,7 +91,7 @@ const LISTED_COUNT_SQL = `SELECT COUNT(*) AS n FROM spaces s WHERE ${LISTED_SPAC
  * listed a space yet", which the instance switch alone does not: turning
  * the directory on lists nothing until a space opts in.
  */
-export function countListedSpaces(sqlite: Database.Database): number {
+export function countListedSpaces(sqlite: RawDatabase): number {
   const row = sqlite.prepare(LISTED_COUNT_SQL).get() as { n: number };
   return row.n;
 }
@@ -119,7 +119,7 @@ function rowToSpace(row: SpaceRow, origin: string): DirectoryDocumentSpace {
  * `spaces` is empty when either the directory or discovery is switched off,
  * so a hub fetch of a switched-off instance is a success that clears its rows.
  */
-export function buildDirectoryDocument(sqlite: Database.Database, ctx: DirectoryDocumentContext): DirectoryDocument {
+export function buildDirectoryDocument(sqlite: RawDatabase, ctx: DirectoryDocumentContext): DirectoryDocument {
   const settings = sqlite.prepare(SETTINGS_SQL).get() as SettingsRow | undefined;
 
   const document: DirectoryDocument = {

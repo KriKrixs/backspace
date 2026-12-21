@@ -1,7 +1,7 @@
-import type Database from 'better-sqlite3';
+import { PostgresDatabase } from './postgres.js';
+import type { RawDatabase } from './connection.js';
 
-// Role positions (docs/systems/permissions.md, "Role hierarchy"). Raw
-// better-sqlite3 so the same code runs at boot, before the Drizzle handle is
+// Role positions (docs/systems/permissions.md, "Role hierarchy"). Raw SQL so the same code runs at boot, before the Drizzle handle is
 // shared, and inside the role routes through getRawDb().
 
 interface RoleOrderRow {
@@ -16,22 +16,22 @@ interface RoleOrderRow {
  * oldest first, which is the order the role list and the member list have
  * always shown them in.
  */
-function orderedRoles(db: Database.Database, spaceId: string): RoleOrderRow[] {
+function orderedRoles(db: RawDatabase, spaceId: string): RoleOrderRow[] {
   return db.prepare(
-    `SELECT id, space_id AS spaceId, position FROM roles
+    `SELECT id, space_id AS "spaceId", position FROM roles
      WHERE space_id = ? AND id != space_id
-     ORDER BY position DESC, created_at ASC, rowid ASC`,
+     ORDER BY position DESC NULLS LAST, created_at ASC, ${db instanceof PostgresDatabase ? 'id' : 'rowid'} ASC`,
   ).all(spaceId) as RoleOrderRow[];
 }
 
 /** Write `ordered` (most senior first) back as positions n..1. Only changed rows are written. */
-function writeOrder(db: Database.Database, spaceId: string, ordered: RoleOrderRow[]): void {
+function writeOrder(db: RawDatabase, spaceId: string, ordered: RoleOrderRow[]): void {
   const update = db.prepare('UPDATE roles SET position = ? WHERE id = ? AND space_id = ?');
   ordered.forEach((role, index) => {
     const position = ordered.length - index;
     if (role.position !== position) update.run(position, role.id, spaceId);
   });
-  db.prepare('UPDATE roles SET position = 0 WHERE id = ? AND space_id = ? AND position IS NOT 0').run(spaceId, spaceId);
+  db.prepare('UPDATE roles SET position = 0 WHERE id = ? AND space_id = ? AND position IS DISTINCT FROM 0').run(spaceId, spaceId);
 }
 
 /**
@@ -39,7 +39,7 @@ function writeOrder(db: Database.Database, spaceId: string, ordered: RoleOrderRo
  * n..1 in their current order. A role inserted at position 0 lands at the
  * bottom, just above @everyone. Idempotent.
  */
-export function normalizeRolePositions(db: Database.Database, spaceId: string): void {
+export function normalizeRolePositions(db: RawDatabase, spaceId: string): void {
   db.transaction(() => writeOrder(db, spaceId, orderedRoles(db, spaceId)))();
 }
 
@@ -47,7 +47,7 @@ export function normalizeRolePositions(db: Database.Database, spaceId: string): 
  * Move a role to `position` (1 = just above @everyone) and renumber the rest
  * so positions stay distinct. `position` is clamped to the roles that exist.
  */
-export function moveRoleToPosition(db: Database.Database, spaceId: string, roleId: string, position: number): void {
+export function moveRoleToPosition(db: RawDatabase, spaceId: string, roleId: string, position: number): void {
   db.transaction(() => {
     const ordered = orderedRoles(db, spaceId);
     const from = ordered.findIndex((r) => r.id === roleId);
@@ -69,7 +69,7 @@ export function moveRoleToPosition(db: Database.Database, spaceId: string, roleI
  * "below" (nothing goes below @everyone).
  */
 export function positionNextTo(
-  db: Database.Database,
+  db: RawDatabase,
   spaceId: string,
   roleId: string,
   anchorId: string,
@@ -95,7 +95,7 @@ export function positionNextTo(
  * enforced have every role at position 0; this turns their displayed order
  * into distinct positions once, and is a no-op afterwards.
  */
-export function normalizeAllRolePositions(db: Database.Database): void {
+export function normalizeAllRolePositions(db: RawDatabase): void {
   const spaces = db.prepare('SELECT id FROM spaces').all() as { id: string }[];
   for (const { id } of spaces) normalizeRolePositions(db, id);
 }

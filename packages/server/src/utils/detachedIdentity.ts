@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import type { RawDatabase } from '../db/connection.js';
 import { canonicalizeHomeInstance } from './federationAuth.js';
 import { reconcileDmChannelFederatedId, type DmReconcileResult } from './dmConversation.js';
 
@@ -54,7 +54,7 @@ interface DetachedLegacyRow {
  * Writes without a transaction of its own; callers run it inside one.
  */
 export function rehomeDetachedAccount(
-  rawDb: Database.Database,
+  rawDb: RawDatabase,
   userId: string,
   ourOrigin: string,
 ): RehomeResult | null {
@@ -116,7 +116,7 @@ export function rehomeDetachedAccount(
  * accounts homed.
  */
 export function rehomeDetachedAccountsOnBoot(
-  rawDb: Database.Database,
+  rawDb: RawDatabase,
   ourOrigin: string,
   options: { beforeChanges?: () => void } = {},
 ): number {

@@ -1,11 +1,115 @@
 # Database Schema Reference
 
 Source of truth: `packages/server/src/db/schema.ts` (Drizzle ORM)
-Migrations: drizzle-kit generates SQL from `schema.ts` (`pnpm db:generate` from `packages/server/`). On startup, `initDatabase()` runs `drizzle.migrate()` against `packages/server/drizzle/`, then `ensureDefaults()` (settings row, Snowflake worker ID, instance epoch, `installedAt` backfill, first-admin promotion), `backfillOneOnOneDmMembership()` and `backfillOneOnOneKeys()` (every 1-on-1 `dm_channels` row gets the key of its two members; see dm-system.md "Federated ID Algorithm"). Migration history was squashed to a single baseline on 2026-04-24 (backlog #31 Phase 2). Databases created before the squash keep the tables the old hand-written statements made, which differ from what the baseline creates (inline `UNIQUE` constraints instead of named unique indexes, text primary keys without `NOT NULL`, extra columns), so a migration must not assume an index or column only the baseline creates. `packages/server/test/fixtures/pre-squash-schema.sql` holds that shape, and `src/db/preSquashUpgrade.test.ts` boots it, a squashed install and an empty database through `initDatabase()` and checks the outbox ends identical on all three, and that the reaction tables end with their unique indexes and without repeated rows.
-Engine: SQLite via `better-sqlite3`
+SQLite migrations: drizzle-kit generates SQL from `schema.ts` (`pnpm db:generate` from `packages/server/`). On startup, `initDatabase()` runs `drizzle.migrate()` against `packages/server/drizzle/`, then `ensureDefaults()` (settings row, Snowflake worker ID, instance epoch, `installedAt` backfill, first-admin promotion), `backfillOneOnOneDmMembership()` and `backfillOneOnOneKeys()` (every 1-on-1 `dm_channels` row gets the key of its two members; see dm-system.md "Federated ID Algorithm"). Migration history was squashed to a single baseline on 2026-04-24 (backlog #31 Phase 2). Databases created before the squash keep the tables the old hand-written statements made, which differ from what the baseline creates (inline `UNIQUE` constraints instead of named unique indexes, text primary keys without `NOT NULL`, extra columns), so a migration must not assume an index or column only the baseline creates. `packages/server/test/fixtures/pre-squash-schema.sql` holds that shape, and `src/db/preSquashUpgrade.test.ts` boots it, a squashed install and an empty database through `initDatabase()` and checks the outbox ends identical on all three, and that the reaction tables end with their unique indexes and without repeated rows.
+Engines: SQLite via `better-sqlite3` (default), PostgreSQL 16+ via `postgres`
 IDs: Snowflake text, permissions: bigint decimal strings
 
 ---
+
+## PostgreSQL setup
+
+Create an empty database owned by the Backspace database role, then set the
+connection URL in the server environment or in the Compose `.env` file.
+
+```dotenv
+DATABASE_URL=postgresql://backspace:password@postgres.example:5432/backspace
+```
+
+Use a host reachable from the Backspace container if you deploy with Docker.
+Use a direct connection or a pooler in session mode. Backspace holds one
+database session and permits one Backspace process per database. Place the
+database close to the application server, since the current query interface
+waits synchronously for database operations.
+
+Startup applies the SQL files in `packages/server/drizzle-postgres/` in order
+and records them in `public.backspace_migrations`. Use a dedicated database
+with a writable `public` schema. Setting the URL selects a separate data
+store. To switch an existing instance, [move from SQLite to PostgreSQL](#move-an-existing-sqlite-database)
+or [from PostgreSQL to SQLite](#move-a-postgresql-database-to-sqlite).
+
+Use `pg_dump` and `pg_restore`, or your PostgreSQL provider's backup and restore
+tools. Take a PostgreSQL backup before upgrading. `./update.sh` skips the
+SQLite backup step when the running container uses PostgreSQL.
+Keep backing up the uploads directory or object store alongside the database.
+
+When changing the schema, create both the SQLite migration and the matching
+PostgreSQL SQL file. PostgreSQL uses `bigint` for timestamps and other SQLite
+integer columns. Snowflake IDs and permissions remain decimal text on both
+engines. Keep constraints and indexes equivalent on both backends.
+
+To run the PostgreSQL integration test, set `POSTGRES_TEST_URL` to a test server
+connection whose role can create databases, then run
+`pnpm --filter @backspace/server test src/db/postgres.test.ts`. The test creates
+and drops its own database.
+
+## Move an existing SQLite database
+
+1. Stop Backspace and keep a backup of the SQLite database. Create a dedicated
+   PostgreSQL database with an empty `public` schema. Set `DATABASE_URL` for the
+   migration command before starting Backspace on PostgreSQL.
+2. Run a dry run from the repository root. Omit `--source` to use `DB_PATH` or
+   the default `data/backspace.db`.
+
+   ```bash
+   pnpm --filter @backspace/server db:move-to-postgres --source /path/to/backspace.db --dry-run
+   ```
+
+3. Run the same command without `--dry-run` to commit the move. Then start
+   Backspace with that `DATABASE_URL` and the existing uploads volume or object
+   storage configuration.
+
+For Docker Compose, stop the `backspace` service and put `DATABASE_URL` in
+`.env`. Run the migration using the application's image and existing data
+mount. For a custom SQLite path, add `--source` with its path inside the container.
+
+```bash
+docker compose run --rm --no-deps backspace \
+  node --import tsx/esm src/scripts/move-sqlite-to-postgres.ts --dry-run
+```
+
+The command creates a temporary SQLite snapshot and applies any pending SQLite
+schema upgrades there. It copies app rows, including account IDs and instance
+identity, and verifies the returned values, row counts, and foreign keys.
+Both the dry run and a failed move roll back the PostgreSQL schema and data.
+The SQLite source is opened read-only. Files in local or object storage stay
+in their existing locations.
+
+## Move a PostgreSQL database to SQLite
+
+1. Stop Backspace and keep a PostgreSQL backup. Use the same Backspace release
+   as the source database. Keep `DATABASE_URL` set to the source during the move.
+2. Run a dry run from the repository root. Omit `--target` to use `DB_PATH` or
+   the default `data/backspace.db`. Choose a new path if a SQLite file or its
+   journal files already exist there.
+
+   ```bash
+   pnpm --filter @backspace/server db:move-to-sqlite --target /path/to/backspace.db --dry-run
+   ```
+
+3. Rerun without `--dry-run` to create the verified SQLite file. Remove
+   `DATABASE_URL` from the Backspace environment and set `DB_PATH` to the new
+   file if it differs from the default. Start Backspace with the existing
+   uploads volume or object storage configuration.
+
+For Docker Compose, use an image that contains the mover and the same Compose
+files as your deployment. Stop the `backspace` service and keep the source URL
+in `.env` until the move succeeds. The bundled Compose configuration reads
+`/app/data/backspace.db` from the host's `./data` mount. Move any existing
+SQLite file and its journal files to a backup location before using that path.
+
+```bash
+docker compose run --rm --no-deps backspace \
+  node --import tsx/esm src/scripts/move-postgres-to-sqlite.ts --dry-run
+```
+
+Rerun without `--dry-run`, remove `DATABASE_URL` from `.env`, and start the
+service with `docker compose up -d --no-deps backspace`.
+
+The mover reads a consistent PostgreSQL snapshot in a read-only transaction.
+It checks row values, counts, and foreign keys before publishing the new SQLite
+file. A dry run or a failed move leaves no destination file. Uploads stay in
+their existing locations.
 
 ## Core Tables
 

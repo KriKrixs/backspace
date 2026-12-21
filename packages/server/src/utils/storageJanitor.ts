@@ -1,3 +1,4 @@
+import { jsonField } from '../db/sqlFunctions.js';
 import fs from 'fs';
 import path from 'path';
 import { and, eq, inArray, isNotNull, isNull, lt, lte, notExists } from 'drizzle-orm';
@@ -95,11 +96,12 @@ function getProfileReferencedFilenames(): Set<string> {
 
   // A webhook may be renamed, changed or deleted while older messages
   // still display the avatar they captured at delivery.
+  const avatarUrl = jsonField('webhook', 'avatarUrl');
   const webhookAvatars = getRawDb().prepare(`
     SELECT avatar_url AS url FROM webhooks WHERE avatar_url LIKE '/api/uploads/%'
     UNION
-    SELECT json_extract(webhook, '$.avatarUrl') AS url FROM messages
-    WHERE webhook IS NOT NULL AND json_extract(webhook, '$.avatarUrl') LIKE '/api/uploads/%'
+    SELECT ${avatarUrl} AS url FROM messages
+    WHERE webhook IS NOT NULL AND ${avatarUrl} LIKE '/api/uploads/%'
   `).all() as { url: string }[];
   for (const { url } of webhookAvatars) referenced.add(path.basename(url));
 

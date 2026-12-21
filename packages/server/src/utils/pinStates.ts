@@ -1,3 +1,4 @@
+import { greaterOf } from '../db/sqlFunctions.js';
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { PinState } from '@backspace/shared';
 import { getDb, schema } from '../db/index.js';
@@ -110,7 +111,7 @@ export function recordPinsSeen(userId: string, channelId: string, seenAt: number
     .values({ userId, channelId, seenAt })
     .onConflictDoUpdate({
       target: [schema.pinReadStates.userId, schema.pinReadStates.channelId],
-      set: { seenAt: sql`max(${schema.pinReadStates.seenAt}, excluded.seen_at)` },
+      set: { seenAt: greaterOf(schema.pinReadStates.seenAt, sql`excluded.seen_at`) },
     })
     .run();
   const stored = db

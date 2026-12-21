@@ -1,4 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm';
+import { config } from '../config.js';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 /**
@@ -9,5 +10,8 @@ import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
  * token's shape; anything that only starts with "sticker:" is still text.
  */
 export function notStickerContent(column: SQLiteColumn): SQL {
+  if (config.databaseUrl) {
+    return sql`(${column} IS NULL OR ${column} !~ '^sticker:http.*://.*/api/stickers/assets/.*[.]webp$')`;
+  }
   return sql`(${column} IS NULL OR ${column} NOT GLOB 'sticker:http*://*/api/stickers/assets/*.webp')`;
 }

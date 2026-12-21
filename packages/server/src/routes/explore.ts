@@ -216,8 +216,8 @@ export async function exploreRoutes(app: FastifyInstance): Promise<void> {
 
     if (q) {
       const likePattern = `%${q}%`;
-      querySql += ` AND (s.name LIKE ? COLLATE NOCASE OR s.description LIKE ? COLLATE NOCASE)`;
-      countSql += ` AND (s.name LIKE ? COLLATE NOCASE OR s.description LIKE ? COLLATE NOCASE)`;
+      querySql += ` AND (s.name LIKE ? OR s.description LIKE ?)`;
+      countSql += ` AND (s.name LIKE ? OR s.description LIKE ?)`;
       params.push(likePattern, likePattern);
     }
 

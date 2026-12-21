@@ -11,6 +11,7 @@
 // `??=` keeps a value the shell exported deliberately.
 
 process.env.NODE_ENV = 'test';
+delete process.env.DATABASE_URL;
 // A developer's bucket must never be used by a test or its janitor.
 process.env.STORAGE_BACKEND = 'local';
 process.env.JWT_SECRET ??= 'test-only-jwt-secret-not-for-production-use!!';

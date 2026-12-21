@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import type { RawDatabase } from '../db/connection.js';
 import { and, asc, eq, inArray, isNull, lt, lte, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { FederationRelayEvent } from '@backspace/shared';
@@ -425,9 +425,9 @@ export function expireOutboxQueues(now: number): number {
  * today. Idempotent; returns the number of rows keyed. Rows of an event type
  * the outbox no longer queues keep a key of their own.
  */
-export function backfillOutboxQueueKeys(sqlite: Database.Database): number {
+export function backfillOutboxQueueKeys(sqlite: RawDatabase): number {
   const unkeyed = sqlite.prepare(
-    'SELECT id, entity_id AS entityId, context_id AS contextId, event_type AS eventType, payload FROM federation_outbox WHERE queue_key IS NULL',
+    'SELECT id, entity_id AS "entityId", context_id AS "contextId", event_type AS "eventType", payload FROM federation_outbox WHERE queue_key IS NULL',
   ).all() as Array<{ id: string; entityId: string; contextId: string; eventType: string; payload: string }>;
   if (unkeyed.length === 0) return 0;
 

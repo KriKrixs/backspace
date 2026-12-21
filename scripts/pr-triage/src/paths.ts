@@ -43,6 +43,7 @@ const RULES: Array<{ area: PipelineArea; test: (path: string) => boolean }> = [
       p === 'install.sh' ||
       p === 'deploy.sh' ||
       p === 'restore.sh' ||
+      p === 'sqlite-restore.sh' ||
       /^io\.github\.TheZwiss\.backspace[\w.-]*\.ya?ml$/.test(p) ||
       /^flatpak\/[^/]+\.(sh|mjs|cjs|js|py)$/.test(p) ||
       p === 'packages/desktop/electron-builder.yml' ||

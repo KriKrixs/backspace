@@ -440,13 +440,15 @@ function lookupFederatedUser(
         // the domain's new incarnation via username heuristics — that is exactly
         // how a new same-name user would capture the established account.
         eq(schema.users.federationHomeOrphaned, 0),
-        or(
-          sql`lower(substr(${schema.users.username}, 1, instr(${schema.users.username}, '@') - 1)) = ${hintLower}`,
-          and(
-            sql`instr(${schema.users.username}, '@') = 0`,
-            sql`lower(${schema.users.username}) = ${hintLower}`,
+        config.databaseUrl
+          ? sql`lower(split_part(${schema.users.username}, '@', 1)) = ${hintLower}`
+          : or(
+            sql`lower(substr(${schema.users.username}, 1, instr(${schema.users.username}, '@') - 1)) = ${hintLower}`,
+            and(
+              sql`instr(${schema.users.username}, '@') = 0`,
+              sql`lower(${schema.users.username}) = ${hintLower}`,
+            ),
           ),
-        ),
       ),
     )
     .all();

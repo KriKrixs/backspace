@@ -34,6 +34,21 @@ jobs:
         # `.nvmrc` selects and what the Docker image runs.
         node-version: [22, 24]
 
+    services:
+      postgres:
+        image: postgres:16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa
+        env:
+          POSTGRES_USER: backspace
+          POSTGRES_PASSWORD: backspace-ci
+          POSTGRES_DB: postgres
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U backspace -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Harden the runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -97,8 +112,12 @@ jobs:
       # separate job would run on PRs without being able to block a merge — no
       # use for a suite whose whole purpose is gating security fixes. They need
       # no Docker, Caddy or LiveKit, and add roughly a minute of wall clock.
+      # The PostgreSQL integration test creates and drops its own database
+      # inside this matrix leg's disposable PostgreSQL service.
       - name: Test
         run: pnpm -r test
+        env:
+          POSTGRES_TEST_URL: postgresql://backspace:backspace-ci@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
 
   # ESLint over every workspace package. Its own job rather than a step in the
   # matrix above: the rule set is not type-aware and reads no compiled output,

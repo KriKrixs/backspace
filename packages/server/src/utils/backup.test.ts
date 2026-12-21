@@ -5,13 +5,16 @@ import os from 'node:os';
 import path from 'node:path';
 
 let tmpDir: string;
+let isPostgres: boolean;
 
 vi.mock('../config.js', () => ({
   config: {
-    backup: {
-      get dir() { return tmpDir; },
-      intervalHours: 24, keepScheduled: 2, keepPreMigration: 2, keepManual: 2,
-      offsiteCmd: undefined, disabled: false,
+    get sqliteBackup() {
+      return isPostgres ? undefined : {
+        dir: tmpDir,
+        intervalHours: 24, keepScheduled: 2, keepPreMigration: 2, keepManual: 2,
+        offsiteCmd: undefined, disabled: false,
+      };
     },
   },
 }));
@@ -26,10 +29,24 @@ function seededDb(): Database.Database {
   return db;
 }
 
-beforeEach(() => { tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-')); });
+beforeEach(() => { tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-')); isPostgres = false; });
 afterEach(() => { fs.rmSync(tmpDir, { recursive: true, force: true }); });
 
 describe('createSnapshot', () => {
+  it('rejects backup operations on a PostgreSQL deployment', () => {
+    const db = seededDb();
+    try {
+      const existing = createSnapshot(db, 'manual');
+      isPostgres = true;
+      expect(() => createSnapshot(db, 'manual')).toThrow('requires the SQLite backend');
+      expect(() => listSnapshots()).toThrow('requires the SQLite backend');
+      expect(() => pruneSnapshots()).toThrow('requires the SQLite backend');
+      expect(fs.readdirSync(tmpDir)).toEqual([path.basename(existing)]);
+    } finally {
+      db.close();
+    }
+  });
+
   it('writes a valid standalone DB with identical rows', () => {
     const db = seededDb();
     const out = createSnapshot(db, 'manual');

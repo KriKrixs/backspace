@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import type { RawDatabase } from '../db/connection.js';
 import type { DirectoryPingError } from '@backspace/shared';
 import { config } from '../config.js';
 import { getRawDb } from '../db/index.js';
@@ -12,7 +12,7 @@ import {
 } from './state.js';
 
 export interface PingerDeps {
-  sqlite: Database.Database;
+  sqlite: RawDatabase;
   /** Hub base URL. Empty means the pinger is disabled. */
   endpoint: string;
   /** This instance's public origin, the only thing the ping carries. */

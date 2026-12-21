@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type Database from 'better-sqlite3';
+import type { RawDatabase } from '../db/connection.js';
 import { generateSnowflake } from './snowflake.js';
 import { insertDmMember, setDmMemberClosed } from './dmMemberClosed.js';
 
@@ -59,12 +59,12 @@ export function mintGroupKey(): string {
  * `from` has no pointer or is `to`.
  */
 export function keepNewerReadPointer(
-  rawDb: Database.Database,
+  rawDb: RawDatabase,
   from: { userId: string; channelId: string },
   to: { userId: string; channelId: string },
 ): void {
   if (from.userId === to.userId && from.channelId === to.channelId) return;
-  const read = rawDb.prepare(`SELECT last_read_message_id AS last, updated_at AS updatedAt FROM read_states WHERE user_id = ? AND channel_id = ?`);
+  const read = rawDb.prepare(`SELECT last_read_message_id AS last, updated_at AS "updatedAt" FROM read_states WHERE user_id = ? AND channel_id = ?`);
   const moving = read.get(from.userId, from.channelId) as { last: string; updatedAt: number } | undefined;
   if (!moving) return;
   rawDb.prepare(`DELETE FROM read_states WHERE user_id = ? AND channel_id = ?`).run(from.userId, from.channelId);
@@ -106,7 +106,7 @@ interface MemberIdentityRow {
   closed: number;
 }
 
-function membersWithIdentity(rawDb: Database.Database, channelId: string): MemberIdentityRow[] {
+function membersWithIdentity(rawDb: RawDatabase, channelId: string): MemberIdentityRow[] {
   return rawDb.prepare(`
     SELECT m.user_id, u.home_user_id, m.closed FROM dm_members m JOIN users u ON u.id = m.user_id
     WHERE m.dm_channel_id = ?
@@ -161,7 +161,7 @@ export function isGroupConversation(row: { owner_id: string | null; federated_id
  * Idempotent. Must run inside a transaction.
  */
 export function reconcileDmChannelFederatedId(
-  rawDb: Database.Database,
+  rawDb: RawDatabase,
   channelId: string,
 ): DmReconcileResult {
   const noop: DmReconcileResult = { action: 'noop', channelId, targetChannelId: channelId, affectedUserIds: [] };
@@ -239,7 +239,7 @@ export function reconcileDmChannelFederatedId(
  * federation workers run. Synchronous and idempotent; a noop on a clean DB.
  */
 export function backfillOneOnOneKeys(
-  rawDb: Database.Database,
+  rawDb: RawDatabase,
   options: {
     /**
      * Runs once, before the first change, only when the sweep is about to
@@ -293,7 +293,7 @@ export function backfillOneOnOneKeys(
 
 /** A database handle with its underlying better-sqlite3 connection. */
 export interface DbWithClient {
-  $client: Database.Database;
+  $client: RawDatabase;
 }
 
 export interface OneOnOneOptions {
@@ -319,7 +319,7 @@ export interface OneOnOneResult {
   reconciled: DmReconcileResult[];
 }
 
-function channelHoldingKey(rawDb: Database.Database, key: string): string | undefined {
+function channelHoldingKey(rawDb: RawDatabase, key: string): string | undefined {
   return (rawDb.prepare(`SELECT id FROM dm_channels WHERE federated_id = ?`).get(key) as { id: string } | undefined)?.id;
 }
 
@@ -338,7 +338,7 @@ function holdsOnlyThePair(members: MemberIdentityRow[], a: HomeIdentified, b: Ho
  * first), the others are dropped, and the kept row is open when any of them
  * was.
  */
-function collapseToOneRowPerPerson(rawDb: Database.Database, channelId: string, a: HomeIdentified, b: HomeIdentified): void {
+function collapseToOneRowPerPerson(rawDb: RawDatabase, channelId: string, a: HomeIdentified, b: HomeIdentified): void {
   const byIdentity = new Map<string, MemberIdentityRow[]>();
   for (const member of membersWithIdentity(rawDb, channelId)) {
     const identity = identityOfRow(member);
@@ -366,7 +366,7 @@ function collapseToOneRowPerPerson(rawDb: Database.Database, channelId: string, 
  * local id is re-pointed to that member (its open state kept); a pair member
  * with neither is added, open or closed as `options` says.
  */
-function alignToPair(rawDb: Database.Database, channelId: string, a: HomeIdentified, b: HomeIdentified, options: OneOnOneOptions): void {
+function alignToPair(rawDb: RawDatabase, channelId: string, a: HomeIdentified, b: HomeIdentified, options: OneOnOneOptions): void {
   const members = membersWithIdentity(rawDb, channelId);
   for (const party of [a, b]) {
     if (members.some(m => m.user_id === party.id)) continue;

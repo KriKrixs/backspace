@@ -82,9 +82,10 @@ describe('UpdatesPanel, an update exists', () => {
     expect(await screen.findByText('./update.sh')).toBeInTheDocument();
   });
 
-  it('says the update rolls back if it does not come up', async () => {
+  it('describes the SQLite backup and update rollback', async () => {
     render(<UpdatesPanel />);
-    expect(await screen.findByText(/puts back the version you\s+are on now/)).toBeInTheDocument();
+    const description = await screen.findByText(/restores the previous image/);
+    expect(description).toHaveTextContent('SQLite backup on SQLite deployments');
   });
 
   it('copies the command to the clipboard', async () => {

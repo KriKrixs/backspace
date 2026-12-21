@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type Database from 'better-sqlite3';
+import type { RawDatabase } from '../db/connection.js';
 import type { TelemetryStatus } from '@backspace/shared';
 import { parseVersion } from '../utils/releaseCheck.js';
 
@@ -31,7 +31,7 @@ function parseError(raw: string | null): TelemetryStatus['lastError'] {
  * parameter rather than an import so the rule in `isAskDue` can be exercised
  * against any release without rebuilding the config module.
  */
-export function readTelemetryState(sqlite: Database.Database, runningVersion: string): TelemetryStatus {
+export function readTelemetryState(sqlite: RawDatabase, runningVersion: string): TelemetryStatus {
   const row = sqlite.prepare(
     'SELECT telemetry_enabled, telemetry_id, telemetry_last_day, telemetry_last_error, telemetry_declined_version FROM instance_settings WHERE id = 1',
   ).get() as Row | undefined;
@@ -80,7 +80,7 @@ export function readTelemetryState(sqlite: Database.Database, runningVersion: st
  * stamp alone, since a yes ends the ask regardless.
  */
 export function setTelemetryEnabled(
-  sqlite: Database.Database,
+  sqlite: RawDatabase,
   enabled: boolean,
   runningVersion: string,
 ): TelemetryStatus {
@@ -98,13 +98,13 @@ export function setTelemetryEnabled(
   return readTelemetryState(sqlite, runningVersion);
 }
 
-export function recordTelemetrySuccess(sqlite: Database.Database, day: string): void {
+export function recordTelemetrySuccess(sqlite: RawDatabase, day: string): void {
   sqlite.prepare(
     'UPDATE instance_settings SET telemetry_last_day = ?, telemetry_last_error = NULL WHERE id = 1',
   ).run(day);
 }
 
-export function recordTelemetryFailure(sqlite: Database.Database, day: string, status: number): void {
+export function recordTelemetryFailure(sqlite: RawDatabase, day: string, status: number): void {
   sqlite.prepare(
     'UPDATE instance_settings SET telemetry_last_error = ? WHERE id = 1',
   ).run(JSON.stringify({ day, status }));

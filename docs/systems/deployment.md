@@ -12,8 +12,8 @@ Source files:
 - `install.sh` -- interactive first-time setup, mode-aware (allinone / proxy / tunnel)
 - `deploy.sh` -- rsync + rebuild to Heidi's two boxes
 - `update.sh` -- operator update: snapshot, fetch, restart, verify, roll back
-- `backup.sh` / `restore.sh` -- manual snapshot + restore tooling (host side)
-- `packages/server/src/config.ts` -- `config.backup.*` env parsing
+- `sqlite-backup.sh` / `sqlite-restore.sh` -- manual SQLite backup and restore
+- `packages/server/src/config.ts` -- `config.sqliteBackup.*` env parsing
 - `packages/server/src/utils/backup.ts` -- `createSnapshot` (VACUUM INTO), `listSnapshots`, `pruneSnapshots`, off-box hook
 - `packages/server/src/utils/backupWorker.ts` -- scheduled-snapshot interval worker
 - `packages/server/src/db/index.ts` -- pre-migration snapshot trigger + WAL-checkpointing shutdown
@@ -167,7 +167,7 @@ is expected and idempotent. On an instance with a large `uploads/` tree on slow
 storage (e.g. a Pi on SD), the **first** restart after upgrade may take noticeably
 longer as this one-time chown runs before the server starts; subsequent boots only
 touch not-yet-node-owned entries and are near-instant. If you previously accessed
-`./data` on the host as a different user, adjust host-side access accordingly. `./restore.sh` continues to
+`./data` on the host as a different user, adjust host-side access accordingly. `./sqlite-restore.sh` continues to
 work — it swaps files inside a throwaway root container, and root can rewrite the
 now uid-1000-owned files.
 
@@ -246,7 +246,7 @@ The operator-facing update path, and what the admin Updates panel points at.
 ./update.sh              Update, with one confirmation prompt
 ./update.sh --check      Report whether an update exists. Changes nothing
 ./update.sh --yes        Update without prompting (ssh, cron)
-./update.sh --no-backup  Skip the pre-update snapshot. Not recommended
+./update.sh --no-backup  Skip the pre-update SQLite backup
 ```
 
 Sequence:
@@ -255,7 +255,7 @@ Sequence:
 2. **Record the rollback point.** `docker inspect` for the running container's image ID. Refuses to proceed if it cannot determine one.
 3. **Resolve the target reference.** `docker compose config --images backspace`, which is **not** necessarily the reference the running container was created from. An operator who repins `BACKSPACE_IMAGE_TAG` changes the former without touching the latter, and rolling back against the running container's reference would restore the old image under a name compose no longer looks at, bringing the failed version straight back up.
 4. **Refresh the checkout, tolerantly.** No `.git` (an rsync-deployed host) says so and carries on. A dirty tree or a diverged branch refuses to pull, says why, and carries on. Local edits are never clobbered, and the image update still applies.
-5. **Back up.** Calls `./backup.sh`. **The one step whose failure is fatal**, because everything after it is only safe to attempt because it happened.
+5. **SQLite backup.** On SQLite, the updater takes a manual backup and stops if it fails. On PostgreSQL, the updater skips SQLite backup. Take a PostgreSQL backup before updating.
 6. **Fetch.** `docker compose pull backspace`, or `docker compose build backspace` on a from-source install, chosen from `BACKSPACE_INSTALL_CHANNEL` and falling back to inferring it from the image reference.
 7. **Skip a no-op.** If the fetched image ID equals the recorded one and Caddy needs no bridge migration, report and exit 0 without restarting. Restarting a chat server for nothing disconnects everyone in a voice call.
 8. **Restart.** `docker compose up -d backspace`. If bundled Caddy is running on the old bridge, the updater also names `caddy` so the two services move together. **The services are named explicitly and `--remove-orphans` is never passed.** Compose actively suggests that flag on hosts running other containers in the same project, and following it would delete them. Both live instances run co-hosted services behind the same Caddy, so this is a real deletion, not a hypothetical one.
@@ -381,9 +381,9 @@ Changing the backend selects a single store. Backspace neither copies old files 
 3. Check the copied files, update `.env` and recreate the server with `docker compose up -d --force-recreate backspace`. Verify an old file, a sticker, a new upload and the admin storage overview before retiring the previous copy.
 4. To return to local storage, stop the server, copy the current prefix into a clean upload directory, retain local resumable sessions and set `STORAGE_BACKEND=local` before restarting. Include any files written since the switch.
 
-## 3. Database Backups
+## 3. SQLite Backup
 
-Backspace takes **DB-only** SQLite snapshots via `VACUUM INTO`, which produces a consistent, fully-checkpointed copy of the live database without locking it for the duration of a file copy. Snapshots live in `data/backups/` (configurable). Uploads and other files under `data/` are **not** included — see the same-disk limitation below.
+SQLite backup is available when Backspace uses SQLite. Backspace takes **database-only** SQLite snapshots via `VACUUM INTO`, which produces a consistent, fully-checkpointed copy of the live database without locking it for the duration of a file copy. Snapshots live in `data/backups/` (configurable). Uploads and other files under `data/` are **not** included — see the same-disk limitation below.
 
 ### Triggers
 
@@ -391,7 +391,7 @@ Backspace takes **DB-only** SQLite snapshots via `VACUUM INTO`, which produces a
 |---------|-------|-----------|------|
 | **Pre-migration** | `packages/server/src/db/index.ts` (`initDatabase`) | `pre-migration` | On startup, **only when a migration is actually pending** or a boot pass is about to rewrite rows (see gating). |
 | **Scheduled** | `packages/server/src/utils/backupWorker.ts` (`startBackupWorker`) | `scheduled` | Every `BACKUP_INTERVAL_HOURS`, via an `unref`'d `setInterval`. |
-| **Manual** | `./backup.sh` → `src/scripts/snapshot.ts` | `manual` | On demand by the operator. |
+| **Manual** | `./sqlite-backup.sh` → `src/scripts/snapshot.ts` | `manual` | On demand by the operator. |
 
 Snapshot filenames encode a millisecond-precision UTC timestamp and the reason tag — `backspace-<ts>-<reason>.db` — so they sort chronologically and never collide (`createSnapshot` disambiguates with a counter on the rare same-millisecond collision, since `VACUUM INTO` refuses to overwrite an existing file).
 
@@ -401,7 +401,7 @@ The pre-migration snapshot is deliberately conservative:
 
 - **Gated on a pending migration.** `initDatabase` snapshots only when **(a)** the DB file already existed before this boot (captured *before* opening the handle, since opening creates the file — a post-open check would snapshot an empty 0-row DB on first boot) **and (b)** `hasPendingMigrations(sqlite, migrationsFolder)` returns true. `hasPendingMigrations` (`db/pendingMigrations.ts`) compares the applied-migration count in `__drizzle_migrations` against the journal's entry count; a missing table (pre-drizzle / empty DB) counts as pending. Because schema history is stable across most restarts, this avoids churning the pre-migration retention with identical copies on every reboot.
 - **Boot passes that rewrite rows take it too.** After migrating, `initDatabase` runs passes that repair stored data: the 1-on-1 DM key backfill (dm-system.md) and the stored permission normalisation (permissions.md, "Stored form"). Each calls `snapshotBefore` only when it is about to change a row, before the first write, so a clean database gets no snapshot; one snapshot per boot covers the migration and every pass.
-- **Fail-closed: a snapshot failure aborts startup by design.** If the snapshot throws (e.g. **disk full**), `initDatabase` logs and **re-throws — the migration does not run and the server does not start.** The box stays on the *old* code with its data intact until the operator frees space and restarts. **Backspace never migrates the schema without first securing a backup.** This is intentional: a failed-but-applied migration on an unbacked-up DB is the one unrecoverable scenario, so we refuse to enter it.
+- **Fail-closed: a snapshot failure aborts startup by design.** If the snapshot throws (e.g. **disk full**), `initDatabase` logs and **re-throws — the migration does not run and the server does not start.** The box stays on the *old* code with its data intact until the operator frees space and restarts. On SQLite, the pre-migration backup must succeed whenever that backup is enabled and due.
 
 `BACKUP_DISABLED=true` turns off both the pre-migration snapshot **and** the scheduled worker (the gate at the top of `initDatabase` and the early return in `startBackupWorker`). Use it only when an external backup system owns `data/`.
 
@@ -411,7 +411,7 @@ On `SIGINT`/`SIGTERM` the server calls `closeDatabase()` (`index.ts` shutdown ha
 
 ### Configuration
 
-All vars are parsed in `packages/server/src/config.ts` under `config.backup`. Defaults shown.
+All vars are parsed in `packages/server/src/config.ts` under `config.sqliteBackup`. Defaults shown.
 
 | Var | Default | Meaning |
 |-----|---------|---------|
@@ -457,12 +457,12 @@ They do **not** protect against **hardware loss** (disk failure, the box being d
 
 ## 4. Restore
 
-Restores are driven by `./restore.sh` from the host. Because `data/` (including `backspace.db` and `data/backups/`) is **container-owned (uid 1000)** via the bind-mount, the host user cannot rewrite those files directly — so the actual swap runs inside a throwaway root `alpine` container that mounts `data/`.
+Run `./sqlite-restore.sh` from the host with an existing SQLite Backspace container. The container can be stopped. The previous command names `./backup.sh` and `./restore.sh` are aliases. Because `data/` (including `backspace.db` and `data/backups/`) is **container-owned (uid 1000)** via the bind-mount, the host user cannot rewrite those files directly — so the actual swap runs inside a throwaway root `alpine` container that mounts `data/`.
 
 ### List snapshots
 
 ```bash
-./restore.sh
+./sqlite-restore.sh
 ```
 
 Lists every `*.db` in `data/backups/` newest-first with its size, and prints the restore command. (No arguments = list-and-exit; it never modifies anything.)
@@ -470,7 +470,7 @@ Lists every `*.db` in `data/backups/` newest-first with its size, and prints the
 ### Restore a snapshot
 
 ```bash
-./restore.sh <snapshot-filename>
+./sqlite-restore.sh <snapshot-filename>
 ```
 
 The argument is reduced to a basename — restore is always **from** `data/backups/`. After a `y/N` confirmation, the script performs:
@@ -545,8 +545,8 @@ These are accepted constraints of the current deploy model, documented so operat
 | Redeploy one box | `./deploy.sh pi` / `./deploy.sh vm` |
 | Bring stack up manually | `docker compose up -d` (proxy/tunnel: `.env`'s `COMPOSE_FILE` auto-adds the overlay) |
 | Check health | `curl -fsS https://<domain>/api/health` |
-| Take a manual snapshot | `./backup.sh` |
-| List snapshots | `./restore.sh` |
-| Restore a snapshot | `./restore.sh <snapshot-filename>` |
+| Take a manual SQLite backup | `./sqlite-backup.sh` |
+| List snapshots | `./sqlite-restore.sh` |
+| Restore a snapshot | `./sqlite-restore.sh <snapshot-filename>` |
 | Rotate legacy seed admin | `docker exec -w /app/packages/server backspace node --import tsx/esm src/scripts/remediate-seed-admin.ts` |
 | Grant first admin (fresh instance) | Register the first account; it becomes admin automatically. |

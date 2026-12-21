@@ -240,10 +240,21 @@ not being reachable from outside. Check `docker compose logs caddy` for
 certificate errors. (The installer's health check confirms the app is up
 internally, not that the certificate was issued.)
 
-### Backups & restore
+### Optional PostgreSQL database
+
+Backspace uses SQLite by default. To use PostgreSQL 16 or newer, create a
+dedicated database and set `DATABASE_URL` in the server environment or in
+`.env` for Docker Compose. Backspace applies the PostgreSQL schema on startup.
+See the [database setup guide](docs/systems/database.md#postgresql-setup) for
+connection and backup details. Existing instances can move data
+[from SQLite to PostgreSQL](docs/systems/database.md#move-an-existing-sqlite-database)
+or [from PostgreSQL to SQLite](docs/systems/database.md#move-a-postgresql-database-to-sqlite).
+
+### SQLite backup and restore
 
 The app takes automatic SQLite snapshots (before every migration, on a schedule,
-and on demand via `./backup.sh`). Restore from a snapshot with `./restore.sh`.
+and on demand via `./sqlite-backup.sh`). Restore with `./sqlite-restore.sh`.
+PostgreSQL deployments use their own PostgreSQL backup and restore tooling.
 See [`docs/systems/deployment.md`](docs/systems/deployment.md) for the full
 backup/restore and image-pinning guide.
 
@@ -471,9 +482,9 @@ From the install directory:
 ./update.sh --check  # see whether an update exists, changing nothing
 ```
 
-`update.sh` takes a database snapshot, refreshes the checkout where that is
-possible, fetches the new image (pulling or rebuilding to match how you
-installed), and restarts the `backspace` container. The Fastify 5 bridge upgrade
+`update.sh` takes a SQLite backup on SQLite deployments, refreshes the
+checkout where possible, fetches the new image (pulling or rebuilding to match
+how you installed), and restarts the `backspace` container. The Fastify 5 bridge upgrade
 also recreates the bundled Caddy container if it is still on the old bridge.
 The updater waits for the
 healthcheck **and verifies the running version actually changed**. If either
@@ -485,8 +496,8 @@ Signed-in admins can see the running version and whether an update exists under
 **Instance Settings, Updates**, which also shows the exact command for their
 install.
 
-If you do not have `update.sh` yet (it ships from 1.0.5), take a snapshot with
-`./backup.sh`, then:
+For a manual update, first take a backup with `./sqlite-backup.sh` on SQLite
+or your PostgreSQL backup tooling on PostgreSQL. Then update the image.
 
 ```bash
 git pull                              # refresh compose files / install.sh / docs
@@ -672,7 +683,7 @@ Backspace is a TypeScript monorepo managed with pnpm workspaces.
 ```
 packages/
   shared/   - Shared types, permission bits, constants
-  server/   - Fastify API + WebSocket server, Drizzle/SQLite, federation
+  server/   - Fastify API + WebSocket server, Drizzle with SQLite or PostgreSQL, federation
   web/      - React 18 SPA (Vite, Tailwind, Zustand)
   desktop/  - Electron wrapper
 ```
@@ -680,7 +691,7 @@ packages/
 | Layer        | Technology |
 |--------------|------------|
 | Server       | Node.js 22+, Fastify 5, TypeScript (strict) |
-| Database     | SQLite (better-sqlite3) + Drizzle ORM |
+| Database     | SQLite by default, PostgreSQL optional, with Drizzle ORM |
 | Auth         | JWT + bcrypt |
 | Frontend     | React 18, Vite 8, Tailwind CSS 3, Zustand 5 |
 | Voice/Video  | LiveKit |

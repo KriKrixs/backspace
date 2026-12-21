@@ -10,7 +10,7 @@ import path from 'node:path';
 // it takes none.
 
 const dirs: string[] = [];
-const testConfig = { dbPath: '', backup: { disabled: false } };
+const testConfig = { dbPath: '', sqliteBackup: { disabled: false } };
 
 vi.mock('../config.js', () => ({ config: testConfig }));
 const createSnapshot = vi.fn((): string => 'snapshot.db');

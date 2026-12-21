@@ -15,7 +15,9 @@
     "test:federation-identity": "vitest run test/federation-identity-deletion.test.ts",
     "test:federation-e2e": "vitest run federation-e2e",
     "test:watch": "vitest",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "db:move-to-postgres": "node --import tsx/esm src/scripts/move-sqlite-to-postgres.ts",
+    "db:move-to-sqlite": "node --import tsx/esm src/scripts/move-postgres-to-sqlite.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1193.0",
@@ -38,6 +40,7 @@
     "ipaddr.js": "^2.5.0",
     "jsonwebtoken": "^9.0.2",
     "livekit-server-sdk": "^2.19.1",
+    "postgres": "^3.4.11",
     "sharp": "^0.35.5",
     "tsx": "^4.23.15",
     "web-push": "^3.6.7"
