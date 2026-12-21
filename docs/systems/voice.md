@@ -378,7 +378,7 @@ Flow is `handleAfkAction()` (`utils/voiceActions.ts`):
 Disconnecting clears AFK and restores the saved mute and deafen settings. The old room tears down its media. Switching between voice channels preserves AFK, and the camera and share belong to the old room.
 
 ### Move & Disconnect
-- `voice_move`: Requires MOVE_MEMBERS. Same space only. Preserves voice status.
+- `voice_move`: Requires MOVE_MEMBERS. Same space only. Preserves voice status. A member moved into a channel they cannot see or join keeps a voice-move access to it while they stay in its room: the channel is listed for them, voice only (no chat), and they can reconnect to it (permissions.md, "Voice-move access").
 - `voice_disconnect`: Requires DISCONNECT_MEMBERS. Full teardown.
 - Space mute/deafen, move and disconnect of another member also require outranking them in the role hierarchy (permissions.md, "Role hierarchy"); a refusal is a WS `error` with `code: 'role_hierarchy'`.
 
