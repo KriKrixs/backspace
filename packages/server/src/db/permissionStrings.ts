@@ -1,8 +1,8 @@
-import type Database from 'better-sqlite3';
+import type { RawDatabase } from './connection.js';
 import { PermissionBits, canonicalPermissionString } from '@backspace/shared/src/permissions.js';
 
 // Stored permission values (docs/systems/permissions.md, "Stored form"). Raw
-// better-sqlite3 so it runs at boot, like the role renumbering in
+// SQL so it runs at boot, like the role renumbering in
 // rolePositions.ts, before the Drizzle handle is shared.
 
 /** Every column that stores a permissions value, with the key that finds its row again. */
@@ -44,7 +44,7 @@ function isUnreadable(stored: string | null): boolean {
 }
 
 /** The values not in canonical form, read without writing anything. */
-function pendingRewrites(db: Database.Database): Rewrite[] {
+function pendingRewrites(db: RawDatabase): Rewrite[] {
   const rewrites: Rewrite[] = [];
   for (const { table, key, columns } of PERMISSION_COLUMNS) {
     const rows = db.prepare(`SELECT ${[...key, ...columns].join(', ')} FROM ${table}`).all() as Record<string, string | null>[];
@@ -79,7 +79,7 @@ function pendingRewrites(db: Database.Database): Rewrite[] {
  * nothing.
  */
 export function normalizeStoredPermissions(
-  db: Database.Database,
+  db: RawDatabase,
   options: { beforeChanges?: () => void } = {},
 ): number {
   const rewrites = pendingRewrites(db);

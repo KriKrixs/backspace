@@ -2,16 +2,16 @@
 # ============================================================
 # Backspace — update a running instance
 # ============================================================
-# Takes a database snapshot, refreshes the checkout where that is possible,
-# fetches the new image, restarts only the backspace service, waits for it to
-# report healthy, and then verifies the running version actually changed. If any
-# of that fails, it puts the previous image back.
+# Takes a backup on SQLite deployments, refreshes the checkout where possible,
+# fetches the new image, and restarts the backspace service. Waits for it to
+# report healthy and verifies that the version changed. If the restart or
+# verification fails, it puts the previous image back.
 #
 # Usage:
 #   ./update.sh              Update, with one confirmation prompt.
 #   ./update.sh --check      Report whether an update exists. Changes nothing.
 #   ./update.sh --yes        Update without prompting (for ssh and cron).
-#   ./update.sh --no-backup  Skip the pre-update snapshot. Not recommended.
+#   ./update.sh --no-backup  Skip the pre-update SQLite backup.
 #
 # Only the `backspace` service is ever named, and --remove-orphans is never
 # passed. Production hosts run other containers in the same compose project and
@@ -270,7 +270,7 @@ if [[ "$ASSUME_YES" != true ]]; then
     exit 1
   fi
   echo ""
-  echo "This will snapshot the database, fetch the newest image, and restart"
+  echo "This will back up SQLite when in use, fetch the newest image, and restart"
   echo "the $SERVICE service. Bundled Caddy is recreated if it needs to move"
   echo "to the new application bridge. Clients reconnect on their own."
   read -rp "Continue? [y/N] " yn
@@ -315,23 +315,23 @@ if contains_line "$compose_services" caddy; then
   fi
 fi
 
-# ── Phase 3: Back up ────────────────────────────────────────
-# The one step whose failure is fatal. Everything after it is only safe to
-# attempt because it happened.
+# ── Phase 3: SQLite backup ─────────────────────────────────
+step "SQLite backup"
+source ./scripts/sqlite-backup-common.sh
 
-step "Backing up the database"
-
+sqlite_backup_written=false
 if [[ "$DO_BACKUP" != true ]]; then
-  warn "--no-backup given, so no snapshot was taken."
-elif [[ ! -x ./backup.sh ]]; then
-  error "./backup.sh is missing or not executable, so no snapshot can be taken."
-  error "Re-run with --no-backup if you have a backup by other means."
+  warn "Skipped the pre-update SQLite backup via --no-backup."
+elif ! backend="$(sqlite_backup_backend $DOCKER)"; then
+  error "Could not determine the Backspace database backend. Update stopped."
   exit 1
-elif ./backup.sh; then
-  success "Snapshot written to data/backups/"
+elif [[ "$backend" == postgresql ]]; then
+  info "PostgreSQL is active. Use PostgreSQL backup tooling for this instance."
+elif sqlite_backup_snapshot $DOCKER; then
+  success "Pre-update SQLite backup complete."
+  sqlite_backup_written=true
 else
-  error "The backup failed, so the update was not attempted."
-  error "Nothing was changed."
+  error "The SQLite backup failed, so the update was not attempted."
   exit 1
 fi
 
@@ -489,6 +489,8 @@ fi
 
 echo ""
 echo -e "${BOLD}Done.${NC}"
-echo "  Snapshot:  data/backups/  (restore with ./restore.sh)"
+if [[ "$sqlite_backup_written" == true ]]; then
+  echo "  SQLite restore  ./sqlite-restore.sh"
+fi
 echo "  Logs:      $COMPOSE logs -f $SERVICE"
 echo ""

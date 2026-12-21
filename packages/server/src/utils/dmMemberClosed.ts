@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import type { RawDatabase } from '../db/connection.js';
 
 /**
  * The only writer of `dm_members.closed` and `dm_members.closed_changed_at`.
@@ -27,7 +27,7 @@ import type Database from 'better-sqlite3';
 
 /** Add `userId` to `channelId`, open unless `closed`. The row's state dates from `at`. */
 export function insertDmMember(
-  rawDb: Database.Database,
+  rawDb: RawDatabase,
   channelId: string,
   userId: string,
   options: { closed?: boolean; at?: number } = {},
@@ -43,14 +43,14 @@ export function insertDmMember(
  * row's state changed (false when it was already so, or there is no such row).
  */
 export function setDmMemberClosed(
-  rawDb: Database.Database,
+  rawDb: RawDatabase,
   channelId: string,
   userId: string,
   closed: boolean,
   at: number = Date.now(),
 ): boolean {
   const result = rawDb
-    .prepare('UPDATE dm_members SET closed = ?, closed_changed_at = ? WHERE dm_channel_id = ? AND user_id = ? AND closed IS NOT ?')
+    .prepare('UPDATE dm_members SET closed = ?, closed_changed_at = ? WHERE dm_channel_id = ? AND user_id = ? AND closed IS DISTINCT FROM ?')
     .run(closed ? 1 : 0, at, channelId, userId, closed ? 1 : 0);
   return result.changes > 0;
 }
@@ -63,7 +63,7 @@ export function setDmMemberClosed(
  * can deliver an old message late). Returns the user ids reopened.
  */
 export function reopenClosedDmMembers(
-  rawDb: Database.Database,
+  rawDb: RawDatabase,
   channelId: string,
   options: { at?: number; closedBefore?: number } = {},
 ): string[] {
@@ -99,7 +99,7 @@ export type RelayedClosedOutcome =
  * `eventTs` to `userId`'s row in `channelId`, last-writer-wins.
  */
 export function applyRelayedDmMemberClosed(
-  rawDb: Database.Database,
+  rawDb: RawDatabase,
   channelId: string,
   userId: string,
   closed: boolean,

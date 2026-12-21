@@ -367,9 +367,9 @@
       "released": "Veröffentlicht am {{date}} · ",
       "releaseNotes": "Versionshinweise",
       "fromInstallDir": "Aus deinem Installationsverzeichnis:",
-      "scriptDescription": "Erstellt einen Datenbank-Snapshot, holt das neue Image und startet nur den Backspace-Container neu. Startet die neue Version nicht fehlerfrei oder läuft danach weiter der alte Code, wird die Version wiederhergestellt, die du jetzt verwendest.",
+      "scriptDescription": "Erstellt bei SQLite-Installationen eine SQLite-Sicherung, holt das neue Image und startet nur Backspace neu. Wenn die neue Version nicht startet oder weiterhin die alte Version meldet, wird das vorherige Image wiederhergestellt.",
       "noScript": "Ich habe kein update.sh",
-      "manualIntro": "update.sh ist ab 1.0.5 dabei. In einem Git-Checkout holt <code>git pull</code> es herein. Andernfalls führe die Schritte von Hand aus, nachdem du mit <code>./backup.sh</code> einen Snapshot erstellt hast.",
+      "manualIntro": "In einem Git-Checkout holt <code>git pull</code> das Skript update.sh herein. Für ein manuelles Update verwende bei SQLite <code>./sqlite-backup.sh</code> oder bei PostgreSQL dein PostgreSQL-Sicherungswerkzeug.",
       "prebuiltInstall": "Installation mit vorgefertigtem Image:",
       "sourceInstall": "Installation aus dem Quellcode:",
       "manualWarning": "Nenne den Dienst <code>backspace</code> ausdrücklich und übergib nicht <code>--remove-orphans</code>. Compose schlägt das vor, wenn in diesem Projekt weitere Container laufen, und würde sie löschen."

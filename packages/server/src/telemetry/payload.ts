@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import type { RawDatabase } from '../db/connection.js';
 import type { ClientKind, TelemetryPayload } from '@backspace/shared';
 import { addDays } from './day.js';
 import { roundTwoSignificant } from './rounding.js';
@@ -65,16 +65,16 @@ interface SettingsRow {
   installed_at: number | null;
 }
 
-function count(sqlite: Database.Database, sql: string, ...params: unknown[]): number {
-  const row = sqlite.prepare(sql).get(...params) as { n: number | null } | undefined;
-  return row?.n ?? 0;
+function count(sqlite: RawDatabase, sql: string, ...params: unknown[]): number {
+  const row = sqlite.prepare(sql).get(...params) as { n: number | string | null } | undefined;
+  return Number(row?.n ?? 0);
 }
 
 function install(channel: string | undefined): 'prebuilt' | 'source' | null {
   return channel === 'prebuilt' || channel === 'source' ? channel : null;
 }
 
-export function buildTelemetryPayload(sqlite: Database.Database, ctx: PayloadContext): TelemetryPayload {
+export function buildTelemetryPayload(sqlite: RawDatabase, ctx: PayloadContext): TelemetryPayload {
   const { today } = ctx;
   const activeSince7d = addDays(today, -6);
   const activeSince30d = addDays(today, -29);

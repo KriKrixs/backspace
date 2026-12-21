@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import type { RawDatabase } from '../db/connection.js';
 import type { DirectoryPingError } from '@backspace/shared';
 
 export interface DirectoryState {
@@ -51,7 +51,7 @@ function parseError(raw: string | null): DirectoryPingError | null {
   }
 }
 
-export function readDirectoryState(sqlite: Database.Database): DirectoryState {
+export function readDirectoryState(sqlite: RawDatabase): DirectoryState {
   const row = sqlite.prepare(
     'SELECT directory_enabled, directory_dirty, directory_last_ping_at, directory_last_error FROM instance_settings WHERE id = 1',
   ).get() as Row | undefined;
@@ -74,7 +74,7 @@ export function readDirectoryState(sqlite: Database.Database): DirectoryState {
  * instance info can never disagree about what it means. A missing settings
  * row reads as off, the same way `readDirectoryState` treats one.
  */
-export function readDirectoryBrowseEnabled(sqlite: Database.Database): boolean {
+export function readDirectoryBrowseEnabled(sqlite: RawDatabase): boolean {
   const row = sqlite.prepare(
     'SELECT directory_browse_enabled FROM instance_settings WHERE id = 1',
   ).get() as { directory_browse_enabled: number } | undefined;
@@ -96,14 +96,14 @@ export function onDirectoryDirty(listener: () => void): () => void {
  * the flag, moves the version (which also invalidates the endpoint cache,
  * keyed on it), then tells the pinger.
  */
-export function markDirectoryDirty(sqlite: Database.Database): void {
+export function markDirectoryDirty(sqlite: RawDatabase): void {
   sqlite.prepare('UPDATE instance_settings SET directory_dirty = 1 WHERE id = 1').run();
   documentVersion += 1;
   for (const l of listeners) l();
 }
 
 /** Clears the flag only if the document is still the one the ping was sent for. */
-export function recordDirectoryPingSuccess(sqlite: Database.Database, sentVersion: number, at: number): boolean {
+export function recordDirectoryPingSuccess(sqlite: RawDatabase, sentVersion: number, at: number): boolean {
   const unchanged = sentVersion === documentVersion;
   sqlite.prepare(
     `UPDATE instance_settings SET directory_last_ping_at = ?, directory_last_error = NULL${unchanged ? ', directory_dirty = 0' : ''} WHERE id = 1`,
@@ -111,12 +111,12 @@ export function recordDirectoryPingSuccess(sqlite: Database.Database, sentVersio
   return unchanged;
 }
 
-export function recordDirectoryPingFailure(sqlite: Database.Database, error: DirectoryPingError): void {
+export function recordDirectoryPingFailure(sqlite: RawDatabase, error: DirectoryPingError): void {
   sqlite.prepare('UPDATE instance_settings SET directory_last_error = ? WHERE id = 1').run(JSON.stringify(error));
 }
 
 /** The hub answered 410: nothing is owed any more, whatever changed. */
-export function clearDirectoryDirty(sqlite: Database.Database): void {
+export function clearDirectoryDirty(sqlite: RawDatabase): void {
   sqlite.prepare('UPDATE instance_settings SET directory_dirty = 0 WHERE id = 1').run();
 }
 

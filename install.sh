@@ -810,6 +810,7 @@ if [[ "$healthy" == true && -n "$INSTANCE_NAME" && "$INSTANCE_NAME" != "Backspac
   # into the JS source) so names with quotes/spaces/'$' are stored verbatim and
   # can't break or inject into the node -e program.
   $DOCKER exec -e BS_INSTANCE_NAME="$INSTANCE_NAME" -w /app/packages/server backspace node -e '
+    if (process.env.DATABASE_URL?.trim()) process.exit(1);
     const Database = require("better-sqlite3");
     const db = new Database("/app/data/backspace.db");
     const changes = db.prepare("UPDATE instance_settings SET instance_name = ? WHERE id = 1").run(process.env.BS_INSTANCE_NAME).changes;
@@ -841,6 +842,10 @@ if [[ -n "${TELEMETRY:-}" ]]; then
     # Pass the value through the container environment rather than interpolating
     # it into the JS source, the same way the instance name is passed above.
     telemetry_result=$($DOCKER exec -e BS_TELEMETRY="$TELEMETRY" -w /app/packages/server backspace node -e '
+      if (process.env.DATABASE_URL?.trim()) {
+        console.log("Set the usage ping preference in admin settings for PostgreSQL.");
+        process.exit(0);
+      }
       const Database = require("better-sqlite3");
       const crypto = require("crypto");
       const db = new Database("/app/data/backspace.db");

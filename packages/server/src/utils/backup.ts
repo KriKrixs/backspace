@@ -1,4 +1,4 @@
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -15,9 +15,9 @@ export interface SnapshotInfo {
 
 const REASONS: SnapshotReason[] = ['pre-migration', 'scheduled', 'manual'];
 
-function ensureDir(): string {
-  fs.mkdirSync(config.backup.dir, { recursive: true });
-  return config.backup.dir;
+function sqliteBackupConfig() {
+  if (!config.sqliteBackup) throw new Error('SQLite backup requires the SQLite backend');
+  return config.sqliteBackup;
 }
 
 function timestamp(): string {
@@ -28,7 +28,8 @@ function timestamp(): string {
 
 /** Synchronous, WAL-safe snapshot via VACUUM INTO. Returns the absolute path. */
 export function createSnapshot(db: Database.Database, reason: SnapshotReason): string {
-  const dir = ensureDir();
+  const { dir, offsiteCmd } = sqliteBackupConfig();
+  fs.mkdirSync(dir, { recursive: true });
   const ts = timestamp();
   // VACUUM INTO throws if the target already exists. Millisecond precision keeps
   // names unique under normal use, but tight loops can collide within the same
@@ -39,27 +40,27 @@ export function createSnapshot(db: Database.Database, reason: SnapshotReason): s
     file = path.join(dir, `backspace-${ts}-${String(n).padStart(3, '0')}-${reason}.db`);
   }
   db.prepare('VACUUM INTO ?').run(file);
-  runOffsite(file);
+  runOffsite(file, offsiteCmd);
   return file;
 }
 
-function runOffsite(snapshotPath: string): void {
-  const cmd = config.backup.offsiteCmd;
+function runOffsite(snapshotPath: string, cmd: string | undefined): void {
   if (!cmd) return;
   // Best-effort: failures are logged, never fatal.
   execFile('/bin/sh', ['-c', `${cmd} "$1"`, 'sh', snapshotPath], (err, _stdout, stderr) => {
-    if (err) console.error(`[backup] off-box hook failed: ${err.message} ${stderr ?? ''}`);
+    if (err) console.error(`[sqlite backup] off-box hook failed: ${err.message} ${stderr ?? ''}`);
   });
 }
 
 export function listSnapshots(): SnapshotInfo[] {
-  if (!fs.existsSync(config.backup.dir)) return [];
-  return fs.readdirSync(config.backup.dir)
+  const { dir } = sqliteBackupConfig();
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir)
     .filter(f => f.endsWith('.db'))
     .map((f): SnapshotInfo | null => {
       const reason = REASONS.find(r => f.endsWith(`-${r}.db`));
       if (!reason) return null;
-      const full = path.join(config.backup.dir, f);
+      const full = path.join(dir, f);
       const st = fs.statSync(full);
       return { path: full, reason, bytes: st.size, mtimeMs: st.mtimeMs };
     })
@@ -68,16 +69,17 @@ export function listSnapshots(): SnapshotInfo[] {
 }
 
 export function pruneSnapshots(): void {
+  const backup = sqliteBackupConfig();
   const keep: Record<SnapshotReason, number> = {
-    'pre-migration': config.backup.keepPreMigration,
-    scheduled: config.backup.keepScheduled,
-    manual: config.backup.keepManual,
+    'pre-migration': backup.keepPreMigration,
+    scheduled: backup.keepScheduled,
+    manual: backup.keepManual,
   };
   for (const reason of REASONS) {
     const ofReason = listSnapshots().filter(s => s.reason === reason); // newest-first
     for (const stale of ofReason.slice(keep[reason])) {
       try { fs.unlinkSync(stale.path); } catch (err) {
-        console.error(`[backup] failed to prune ${stale.path}: ${(err as Error).message}`);
+        console.error(`[sqlite backup] failed to prune ${stale.path}: ${(err as Error).message}`);
       }
     }
   }

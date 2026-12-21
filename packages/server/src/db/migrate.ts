@@ -1,21 +1,21 @@
-import Database from 'better-sqlite3';
+import type { RawDatabase } from './connection.js';
 import crypto from 'crypto';
 import webpush from 'web-push';
 import { insertDmMember } from '../utils/dmMemberClosed.js';
 
 /**
  * Ensure data invariants after schema migration. Idempotent — safe to run
- * on every boot. Uses raw better-sqlite3 handle (not Drizzle ORM).
+ * on every boot.
  */
-export function ensureDefaults(db: Database.Database): void {
+export function ensureDefaults(db: RawDatabase): void {
   // 1. Ensure the single-row instance_settings row exists
   const row = db.prepare('SELECT id FROM instance_settings WHERE id = 1').get();
   if (!row) {
     db.prepare(
-      `INSERT OR IGNORE INTO instance_settings
+      `INSERT INTO instance_settings
         (id, max_bitrate_kbps, min_bitrate_kbps, bitrate_step_kbps,
          allowed_resolutions, allowed_framerates, max_resolution, max_framerate, updated_at)
-       VALUES (1, 20000, 500, 500, ?, ?, 1080, 60, ?)`
+       VALUES (1, 20000, 500, 500, ?, ?, 1080, 60, ?) ON CONFLICT (id) DO NOTHING`
     ).run('540,720,1080', '30,45,60', Date.now());
     console.log('[defaults] Inserted default instance_settings row');
   }
@@ -31,7 +31,7 @@ export function ensureDefaults(db: Database.Database): void {
 
   // 2b. Ensure a persistent instance epoch (incarnation UUID) exists. A fresh
   // DB mints a new one — this is the discriminator for detecting resets.
-  // The id=1 row is guaranteed by step 1's INSERT OR IGNORE above.
+  // The id=1 row is guaranteed by step 1 above.
   const epochRow = db.prepare('SELECT instance_id FROM instance_settings WHERE id = 1').get() as
     { instance_id: string | null } | undefined;
   if (!epochRow || epochRow.instance_id === null) {
@@ -86,9 +86,9 @@ export function ensureDefaults(db: Database.Database): void {
  * member, re-insert membership for any distinct dm_messages author that is
  * missing from dm_members and still exists in users. Safe to run every boot.
  */
-export function backfillOneOnOneDmMembership(db: Database.Database): void {
+export function backfillOneOnOneDmMembership(db: RawDatabase): void {
   const broken = db.prepare(`
-    SELECT dc.id AS channelId
+    SELECT dc.id AS "channelId"
     FROM dm_channels dc
     WHERE dc.owner_id IS NULL
       AND (SELECT COUNT(*) FROM dm_members dm WHERE dm.dm_channel_id = dc.id) = 1
@@ -96,7 +96,7 @@ export function backfillOneOnOneDmMembership(db: Database.Database): void {
   if (broken.length === 0) return;
 
   const missingAuthors = db.prepare(`
-    SELECT DISTINCT msg.user_id AS userId
+    SELECT DISTINCT msg.user_id AS "userId"
     FROM dm_messages msg
     JOIN users u ON u.id = msg.user_id
     WHERE msg.dm_channel_id = ?

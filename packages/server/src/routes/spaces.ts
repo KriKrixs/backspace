@@ -3,6 +3,7 @@ import { updateSpaceMemberRoutes, roleGrantRefusal } from './spaceMemberUpdate.j
 import path from 'path';
 import type { FastifyInstance } from 'fastify';
 import { eq, and, inArray } from 'drizzle-orm';
+import { config } from '../config.js';
 import { getDb, getRawDb, schema } from '../db/index.js';
 import { authenticate } from '../utils/auth.js';
 import { markDirectoryDirty } from '../directory/state.js';
@@ -35,6 +36,10 @@ import { canEditRolesOf, canManageRoleAt } from '@backspace/shared/src/permissio
 import { moveRoleToPosition, normalizeRolePositions, positionNextTo } from '../db/rolePositions.js';
 import { memberRolesView, roleView, rolesForViewer, viewerReadsPermissionData } from '../utils/permissionDataView.js';
 import { OWNER_DISPLAY_RESET_COLUMNS, ownerDisplayColumns, ownerDisplayView } from '../utils/ownerDisplay.js';
+
+const roleNameMatches = config.databaseUrl
+  ? 'lower(name) = lower(? COLLATE "C")'
+  : 'name COLLATE NOCASE = ?';
 
 function rowToSpace(row: typeof schema.spaces.$inferSelect): Space {
   return {
@@ -1018,7 +1023,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
     // Check for case-insensitive duplicate name within the space
     const rawDb = getRawDb();
     const duplicate = rawDb.prepare(
-      'SELECT id FROM roles WHERE space_id = ? AND name COLLATE NOCASE = ?'
+      `SELECT id FROM roles WHERE space_id = ? AND ${roleNameMatches}`
     ).get(id, roleName);
     if (duplicate) {
       return sendError(reply, 409, 'role_name_taken');
@@ -1127,7 +1132,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
       // Check for case-insensitive duplicate name within the space
       const rawDb = getRawDb();
       const duplicate = rawDb.prepare(
-        'SELECT id FROM roles WHERE space_id = ? AND name COLLATE NOCASE = ? AND id != ?'
+        `SELECT id FROM roles WHERE space_id = ? AND ${roleNameMatches} AND id != ?`
       ).get(id, trimmed, roleId);
       if (duplicate) {
         return sendError(reply, 409, 'role_name_taken');

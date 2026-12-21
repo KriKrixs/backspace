@@ -73,6 +73,14 @@ function envCount(key: string, defaultValue: number): number {
   return Number(trimmed);
 }
 
+const databaseUrl = envOptional('DATABASE_URL')?.trim() || undefined;
+if (databaseUrl) {
+  const url = URL.canParse(databaseUrl) ? new URL(databaseUrl) : undefined;
+  if (!url || !['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || url.pathname.length < 2) {
+    throw new Error('DATABASE_URL must be a PostgreSQL connection URL with a host and database name');
+  }
+}
+
 // PUBLIC_ORIGIN overrides the federation transport URL returned by getOurOrigin().
 // Used by integration test harnesses that bind to 127.0.0.1:<ephemeral> and by
 // reverse-proxy setups where federation must advertise an http:// origin (the
@@ -221,6 +229,7 @@ export const config = {
   tusUploadDir: resolve(env('UPLOAD_DIR', resolve(__dirname, '../../../data/uploads')), '.tus'),
   tusExpirationMs: envInt('TUS_EXPIRATION_HOURS', 24) * 60 * 60 * 1000,
   tusStragglerSweepMs: envInt('TUS_STRAGGLER_SWEEP_HOURS', 48) * 60 * 60 * 1000,
+  databaseUrl,
   dbPath: env('DB_PATH', resolve(__dirname, '../../../data/backspace.db')),
   maxUploadSize: envInt('MAX_UPLOAD_SIZE', 104857600),
   registrationOpen: envBool('REGISTRATION_OPEN', true),
@@ -260,7 +269,7 @@ export const config = {
       ? 'https://explore.backspacechat.com'
       : process.env.DIRECTORY_ENDPOINT.trim().replace(/\/+$/, ''),
   },
-  backup: {
+  sqliteBackup: databaseUrl ? undefined : {
     dir: envOptional('BACKUP_DIR') ?? resolve(dirname(env('DB_PATH', resolve(__dirname, '../../../data/backspace.db'))), 'backups'),
     intervalHours: envInt('BACKUP_INTERVAL_HOURS', 24),
     keepScheduled: envInt('BACKUP_KEEP_SCHEDULED', 7),

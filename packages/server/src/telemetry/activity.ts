@@ -1,9 +1,7 @@
 import { and, eq, isNull, ne, or } from 'drizzle-orm';
-import type { drizzle } from 'drizzle-orm/better-sqlite3';
+import type { DBHandle } from '../db/index.js';
 import * as schema from '../db/schema.js';
 import type { ClientKind } from '@backspace/shared';
-
-type Db = ReturnType<typeof drizzle<typeof schema>>;
 
 const KINDS: ReadonlySet<string> = new Set(['web', 'desktop', 'mobile']);
 
@@ -17,7 +15,7 @@ export function parseClientKind(value: unknown): ClientKind {
  * server never learns at what time anyone was online. Returns true when a
  * row was written.
  */
-export function touchUserActivity(db: Db, userId: string, today: string, client?: ClientKind): boolean {
+export function touchUserActivity(db: DBHandle, userId: string, today: string, client?: ClientKind): boolean {
   const values: { lastActiveDay: string; lastClient?: ClientKind } = { lastActiveDay: today };
   if (client !== undefined) values.lastClient = client;
   const result = db.update(schema.users).set(values).where(and(

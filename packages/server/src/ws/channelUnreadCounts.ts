@@ -1,3 +1,4 @@
+import { config } from '../config.js';
 import type { ServerEvent } from '@backspace/shared';
 import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { massMentionFields } from '@backspace/shared/src/mentions.js';
@@ -6,6 +7,8 @@ import { getDb, schema } from '../db/index.js';
 import { computePermissions, PermissionBits } from '../utils/permissions.js';
 import { userWrittenMessages } from '../db/userWrittenMessages.js';
 import { batchInArray } from '../utils/sqlBatch.js';
+
+const numericIdType = sql.raw(config.databaseUrl ? 'BIGINT' : 'INTEGER');
 
 /**
  * Exact unread message counts for the sidebar badges (websocket.md,
@@ -36,7 +39,7 @@ function readCursor(userId: string, channelId: string): string {
 }
 
 // Message ids are decimal snowflakes stored as TEXT, and their length grows
-// over time, so they are compared as numbers. `CAST(... AS INTEGER)` is
+// over time, so they are compared as numbers. The cast is
 // written exactly as in the index definition: SQLite matches an index
 // expression only when the type name has the same case.
 
@@ -48,8 +51,8 @@ export function countChannelUnread(userId: string, channelId: string, cursor: st
   const db = getDb();
   const unread = db.select({ one: sql<number>`1`.as('one') }).from(schema.messages).where(and(
     eq(schema.messages.channelId, channelId),
-    sql`CAST(${schema.messages.id} AS INTEGER) > CAST(${cursor} AS INTEGER)`,
-    sql`${schema.messages.userId} IS NOT ${userId}`,
+    sql`CAST(${schema.messages.id} AS ${numericIdType}) > CAST(${cursor} AS ${numericIdType})`,
+    sql`${schema.messages.userId} IS DISTINCT FROM ${userId}`,
     userWrittenMessages(),
   )).limit(UNREAD_COUNT_CAP).as('unread');
   return db.select({ count: sql<number>`count(*)` }).from(unread).get()?.count ?? 0;
@@ -102,10 +105,10 @@ export function mentionContext(userId: string, spaceId: string): MentionContext 
 export function countChannelMentions(userId: string, channelId: string, cursor: string, context: MentionContext): number {
   const rows = getDb().select({ content: schema.messages.content }).from(schema.messages).where(and(
     eq(schema.messages.channelId, channelId),
-    sql`CAST(${schema.messages.id} AS INTEGER) > CAST(${cursor} AS INTEGER)`,
-    sql`${schema.messages.userId} IS NOT ${userId}`,
+    sql`CAST(${schema.messages.id} AS ${numericIdType}) > CAST(${cursor} AS ${numericIdType})`,
+    sql`${schema.messages.userId} IS DISTINCT FROM ${userId}`,
     userWrittenMessages(),
-  )).orderBy(desc(sql`CAST(${schema.messages.id} AS INTEGER)`)).limit(UNREAD_COUNT_CAP).all();
+  )).orderBy(desc(sql`CAST(${schema.messages.id} AS ${numericIdType})`)).limit(UNREAD_COUNT_CAP).all();
   let mentions = 0;
   for (const row of rows) {
     if (!row.content) continue;
@@ -120,7 +123,7 @@ export function countDmUnread(userId: string, dmChannelId: string, cursor: strin
   const db = getDb();
   const unread = db.select({ one: sql<number>`1`.as('one') }).from(schema.dmMessages).where(and(
     eq(schema.dmMessages.dmChannelId, dmChannelId),
-    sql`CAST(${schema.dmMessages.id} AS INTEGER) > CAST(${cursor} AS INTEGER)`,
+    sql`CAST(${schema.dmMessages.id} AS ${numericIdType}) > CAST(${cursor} AS ${numericIdType})`,
     ne(schema.dmMessages.userId, userId),
   )).limit(UNREAD_COUNT_CAP).as('unread');
   return db.select({ count: sql<number>`count(*)` }).from(unread).get()?.count ?? 0;

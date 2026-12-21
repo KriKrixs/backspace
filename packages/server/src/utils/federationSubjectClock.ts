@@ -1,3 +1,4 @@
+import { greaterOf } from '../db/sqlFunctions.js';
 import { eq, lt, sql } from 'drizzle-orm';
 import { getDb, schema } from '../db/index.js';
 import { extractDomain, getOurIdentityDomain, isOwnDomain, type RelayActor } from '../routes/federation/identity.js';
@@ -114,7 +115,7 @@ export function recordSubjectChange(
     .onConflictDoUpdate({
       target: schema.federationSubjectClocks.subjectKey,
       set: {
-        changedAt: sql`MAX(${schema.federationSubjectClocks.changedAt}, excluded.changed_at)`,
+        changedAt: greaterOf(schema.federationSubjectClocks.changedAt, sql`excluded.changed_at`),
         recordedAt: sql`excluded.recorded_at`,
       },
     })

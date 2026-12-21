@@ -6,7 +6,7 @@ import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
 import { config } from './config.js';
 import { startUploadQueue, stopUploadQueue } from './storage/index.js';
-import { getDb, getRawDb, closeDatabase } from './db/index.js';
+import { getDb, closeDatabase } from './db/index.js';
 import { checkFfmpeg } from './utils/thumbnail.js';
 import { drainUploadDeletions } from './utils/fileCleanup.js';
 import { authRoutes } from './routes/auth.js';
@@ -316,7 +316,7 @@ async function main(): Promise<void> {
       Promise.all([drainUploadDeletions(), stopUploadQueue()]),
       new Promise<void>(resolve => setTimeout(resolve, 5_000).unref()),
     ]);
-    closeDatabase(); // checkpoints WAL — leaves a complete on-disk file
+    closeDatabase();
     process.exit(0);
   };
 

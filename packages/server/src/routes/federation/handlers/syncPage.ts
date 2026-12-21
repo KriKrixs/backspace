@@ -1,3 +1,5 @@
+import { config } from '../../../config.js';
+import { jsonArrayValues, jsonField, jsonValid } from '../../../db/sqlFunctions.js';
 import { and, eq } from 'drizzle-orm';
 import type { FederationMessageTarget, FederationRelayAttachment, FederationRelayEvent, FederationSyncResponse } from '@backspace/shared';
 import { getDb, getRawDb, schema } from '../../../db/index.js';
@@ -134,11 +136,6 @@ function requesterHomeUserIds(peerHost: string | null): string[] {
   return [...new Set(rows.filter(row => identityHost(row.home_instance) === peerHost).map(row => row.home_user_id))];
 }
 
-/** A `CASE` that reads `path` from the row's payload, or NULL when the payload is not JSON. */
-function payloadField(path: string): string {
-  return `(CASE WHEN json_valid(ml.payload) THEN json_extract(ml.payload, '${path}') END)`;
-}
-
 /**
  * DM rows the requester may see:
  * - every row of a conversation shared with it (`sharedDmChannels`);
@@ -168,15 +165,17 @@ function dmReader(peerOrigin: string, scope: SyncRequestScope): SyncLogReader {
   }
   if (shared.size === 0 && ownHomeUserIds.length === 0) return { ...EMPTY_READER, channelFederatedIds: shared };
 
-  const memberUser = payloadField('$.membership.user.homeUserId');
+  const memberUser = jsonField('ml.payload', 'membership', 'user', 'homeUserId');
+  const pinAt = jsonField('ml.payload', 'pin', 'at');
+  const pinChangedAt = config.databaseUrl ? 'CAST(dm.pin_changed_at AS TEXT)' : 'dm.pin_changed_at';
   const where = `
     ml.context_type = 'dm'
     ${channelFilter ? 'AND ml.context_id = ?' : ''}
     AND (
-      ml.context_id IN (SELECT value FROM json_each(?))
+      ml.context_id IN (${jsonArrayValues()})
       OR (
         ml.mutation_type IN ('member_add', 'member_remove')
-        AND ${memberUser} IN (SELECT value FROM json_each(?))
+        AND ${memberUser} IN (${jsonArrayValues()})
         AND EXISTS (
           SELECT 1 FROM dm_channels c
           WHERE c.id = ml.context_id AND c.federated_id IS NOT NULL AND c.deleted_at IS NULL
@@ -186,18 +185,18 @@ function dmReader(peerOrigin: string, scope: SyncRequestScope): SyncLogReader {
     AND (ml.mutation_type NOT IN ('create', 'update', 'reaction_add', 'reaction_remove', 'pin_add', 'pin_remove') OR dm.id IS NOT NULL)
     AND (
       ml.mutation_type NOT IN ('pin_add', 'pin_remove')
-      OR CASE WHEN json_valid(ml.payload) THEN dm.pin_changed_at = json_extract(ml.payload, '$.pin.at') ELSE 0 END
+      OR ${pinChangedAt} = ${pinAt}
     )
     AND (
       ml.mutation_type NOT IN ('reaction_add', 'reaction_remove')
-      OR CASE WHEN json_valid(ml.payload) THEN
+      OR CASE WHEN ${jsonValid('ml.payload')} THEN
         EXISTS (
           SELECT 1 FROM dm_reactions r
           WHERE r.dm_message_id = ml.entity_id
-            AND r.user_id = json_extract(ml.payload, '$.userId')
-            AND r.emoji = json_extract(ml.payload, '$.emoji')
+            AND r.user_id = ${jsonField('ml.payload', 'userId')}
+            AND r.emoji = ${jsonField('ml.payload', 'emoji')}
         ) = (ml.mutation_type = 'reaction_add')
-      ELSE 0 END
+      ELSE FALSE END
     )
   `;
   const params = [

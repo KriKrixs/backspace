@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type Database from 'better-sqlite3';
+import type { RawDatabase } from '../db/connection.js';
 import { config } from '../config.js';
 import { getRawDb } from '../db/index.js';
 import { utcDay } from './day.js';
@@ -7,7 +7,7 @@ import { buildTelemetryPayload, payloadContextFromConfig, type PayloadContext } 
 import { readTelemetryState, recordTelemetryFailure, recordTelemetrySuccess, setTelemetryEnabled } from './state.js';
 
 export interface ReporterDeps {
-  sqlite: Database.Database;
+  sqlite: RawDatabase;
   endpoint: string;
   fetch: typeof fetch;
   now: () => Date;

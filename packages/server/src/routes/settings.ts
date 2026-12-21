@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import type Database from 'better-sqlite3';
+import type { RawDatabase } from '../db/connection.js';
 import { eq } from 'drizzle-orm';
 import { getDb, getRawDb, schema } from '../db/index.js';
 import { authenticate, requireAdmin } from '../utils/auth.js';
@@ -49,7 +49,7 @@ function rowToLimits(row: typeof schema.instanceSettings.$inferSelect): Instance
 type SettingsRow = typeof schema.instanceSettings.$inferSelect;
 type SettingsUpdate = Record<string, number | string | boolean | null>;
 
-function rowToAdminSettings(row: SettingsRow, sqlite: Database.Database): InstanceAdminSettings {
+function rowToAdminSettings(row: SettingsRow, sqlite: RawDatabase): InstanceAdminSettings {
   const gifKey = row.gifApiKey as string | null;
   const maxUploadBytes = row.maxUploadSizeBytes ?? config.maxUploadSize;
   const directory = readDirectoryState(sqlite);

@@ -52,6 +52,7 @@ describe('classifyPaths', () => {
       'install.sh',
       'deploy.sh',
       'restore.sh',
+      'sqlite-restore.sh',
       'io.github.TheZwiss.backspace.yml',
       'io.github.TheZwiss.backspace.ci.yml',
       'flatpak/build.sh',
