@@ -18,6 +18,7 @@ import os from 'os';
 import { pathToFileURL } from 'url';
 import { startActivityDetection, stopActivityDetection, getCurrentActivity } from './activityDetector';
 import { KeybindManager } from './keybindManager';
+import { hideWindow, revealWindow } from './windowVisibility';
 import { deriveStartMinimizedFromArgs, parseExecPathFromDesktopFile, shouldReapplyAppImage } from './autoLaunch';
 import {
   loadInstanceUrl,
@@ -453,7 +454,7 @@ function createWindow(): void {
 
     if (!isQuitting) {
       event.preventDefault();
-      mainWindow?.hide();
+      if (mainWindow) hideWindow(mainWindow);
     }
   });
 
@@ -554,11 +555,11 @@ function createTray(): void {
   // which keeps the menu in sync with update/recovery state.
 
   tray.on('click', () => {
-    if (mainWindow?.isVisible()) {
-      mainWindow.hide();
+    if (!mainWindow) return;
+    if (mainWindow.isVisible()) {
+      hideWindow(mainWindow);
     } else {
-      mainWindow?.show();
-      mainWindow?.focus();
+      revealWindow(mainWindow);
     }
   });
 }
@@ -1474,8 +1475,8 @@ if (!gotTheLock) {
     // Tray + macOS app-menu actions. Defined once so the subscriber and the
     // initial-fire share one implementation (no drift on future menu changes).
     const trayActions = {
-      onShow: () => { mainWindow?.show(); mainWindow?.focus(); },
-      onHide: () => mainWindow?.hide(),
+      onShow: () => { if (mainWindow) revealWindow(mainWindow); },
+      onHide: () => { if (mainWindow) hideWindow(mainWindow); },
       // Delegate to handleRecoveryAction so both the tray and the recovery
       // surface share one implementation path (avoids drift and ensures
       // recovery state is always cleared on a Change Instance action).
@@ -1577,7 +1578,7 @@ if (!gotTheLock) {
     if (mainWindow === null) {
       createWindow();
     } else {
-      mainWindow.show();
+      revealWindow(mainWindow);
     }
   });
 
