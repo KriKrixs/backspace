@@ -33,7 +33,7 @@ import { SearchPopover } from '../chat/SearchPopover';
 import { PinnedMessagesPopover, PinsButton } from '../chat/PinnedMessagesPopover';
 import { ChannelNotificationButton } from '../notifications/ChannelNotificationButton';
 import { ChannelHeaderTopic } from './ChannelHeaderTopic';
-import { isDmChannel } from '../../stores/spaceStore';
+import { isDmChannel, channelPermsOpenText } from '../../stores/spaceStore';
 import { usePointerReveal, VOICE_CHROME_ATTR } from '../../hooks/usePointerReveal';
 import { useFullscreenElement } from '../../hooks/usePortalContainer';
 import { MAC_FULLSCREEN_TOP_PADDING, useMacFullscreenInset } from '../../hooks/useMacFullscreenInset';
@@ -74,6 +74,8 @@ export function MainContent() {
   const channels = useSpaceStore((s) => s.channels);
   const currentChannelId = useChatStore((s) => s.currentChannelId);
   const currentSpaceId = useSpaceStore((s) => s.currentSpaceId);
+  // A channel listed for its voice only (a voice-move access) has no chat panel.
+  const channelHasText = useSpaceStore((s) => channelPermsOpenText(currentChannelId ? s.channelPermissions.get(currentChannelId) : undefined));
   const voiceChatOpen = useUIStore((s) => s.voiceChatOpen);
   const voiceFullscreen = useUIStore((s) => s.voiceFullscreen);
   const setVoiceFullscreen = useUIStore((s) => s.setVoiceFullscreen);
@@ -564,7 +566,7 @@ export function MainContent() {
         </div>
         <div className={`flex items-center gap-1 flex-shrink-0 ${floatingVoiceHeader ? 'pointer-events-auto' : ''}`}>
           <TransferIndicator />
-          <VoiceChatToggleButton />
+          {channelHasText && <VoiceChatToggleButton />}
           <MemberListToggleButton />
         </div>
       </div>
@@ -588,7 +590,7 @@ export function MainContent() {
             />
             <VoiceControlBar revealed={chromeRevealed} />
           </div>
-          {voiceChatOpen && (
+          {voiceChatOpen && channelHasText && (
             <VoiceChatPanel channelId={currentChannelId} channelName={channel.name} />
           )}
           {callHostsRightPanel && <RightPanel />}
