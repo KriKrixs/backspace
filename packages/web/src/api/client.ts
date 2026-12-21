@@ -19,6 +19,7 @@ import type {
   ChannelWebhook,
   IssuedWebhook,
   WebhookSettings,
+  ChannelViewersResponse,
   MessageWithUser,
   MemberWithUser,
   DmChannel,
@@ -325,6 +326,7 @@ export class BackspaceApiClient {
     unpin: (channelId: string, messageId: string) => Promise<PinChangeResponse>;
     /** The user opened the channel's pinned messages. */
     ackPins: (channelId: string) => Promise<{ seenAt: number }>;
+    viewers: (channelId: string) => Promise<ChannelViewersResponse>;
     getOverrides: (channelId: string) => Promise<{ channelId: string; targetType: string; targetId: string; allow: string; deny: string; version?: string }[]>;
     putOverride: (channelId: string, data: OverrideWriteBody) => Promise<{ success: boolean; version?: string }>;
     deleteOverride: (channelId: string, targetType: string, targetId: string, version?: string) => Promise<{ success: boolean }>;
@@ -727,6 +729,8 @@ export class BackspaceApiClient {
         request<PinChangeResponse>('DELETE', `/channels/${encodeURIComponent(channelId)}/pins/${encodeURIComponent(messageId)}`),
       ackPins: (channelId: string) =>
         request<{ seenAt: number }>('POST', `/channels/${encodeURIComponent(channelId)}/pins/ack`),
+      viewers: (channelId: string) =>
+        request<ChannelViewersResponse>('GET', `/channels/${channelId}/viewers`),
       getOverrides: (channelId: string) =>
         request<{ channelId: string; targetType: string; targetId: string; allow: string; deny: string; version?: string }[]>(
           'GET', `/channels/${channelId}/overrides`

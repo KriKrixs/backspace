@@ -1,3 +1,4 @@
+import { useChannelViewersStore } from './channelViewersStore';
 import { useChannelPokeStore } from './channelPokeStore';
 import { usePinStore } from './pinStore';
 import { useUnreadCountStore } from './unreadCountStore';
@@ -84,6 +85,7 @@ function resetUserStores() {
   useSpaceStore.getState().reset();
   useChannelPokeStore.getState().reset();
   usePinStore.getState().reset();
+  useChannelViewersStore.getState().reset();
   useUnreadCountStore.getState().reset();
   useSocialStore.getState().reset();
   useVoiceStore.getState().resetSession();
