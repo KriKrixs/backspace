@@ -83,8 +83,10 @@ export function useAudioTrackPlayer(
     // with its own output device); mic audio stays on the main bus.
     const am = AudioManager.getInstance();
     const ctx = bus === 'stream' ? am.ensureStreamContext() : am.ensureContext();
-    // A freshly created context starts suspended, and setSinkId is ignored
-    // while suspended — resume so the sink binding actually takes effect.
+    // A freshly created context starts suspended, so no audio flows until
+    // it resumes. Resume so playback starts; the sink binding was already
+    // applied at context creation (setSinkId semantics are browser-dependent
+    // — Chrome 159 resolves it on a suspended context and keeps the id).
     // Fire-and-forget: the graph is built either way and audio flows once
     // the context runs.
     if (bus === 'stream') {

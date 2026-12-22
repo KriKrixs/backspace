@@ -1,27 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AudioManager } from '../../../../audio/AudioManager';
-import { useVoiceStore } from '../../../../stores/voiceStore';
 import { useAudioDevices } from '../../../../hooks/useAudioDevices';
 import { STREAM_OUTPUT_FOLLOW_VOICE } from '../../../../utils/outputDeviceIds';
 import { DropdownItem } from './SettingsPickerPrimitives';
 
 /**
- * Feature-detect per-element output routing support. iOS Safari has zero
- * support for `HTMLMediaElement.setSinkId` (and likewise no AudioContext
- * variant); when both are absent, the OS routes audio (Bluetooth menu, etc.)
- * and an in-app picker would be non-functional.
+ * Feature-detect per-context output routing support. The app routes audio
+ * via `AudioContext.setSinkId` (one context per bus), never via
+ * `HTMLMediaElement.setSinkId` — the two APIs have different support
+ * matrices (e.g. Firefox 110+ and Safari 17+ have the AudioContext variant
+ * but not the media-element one), so only the AudioContext variant is
+ * checked here. When it is absent, the OS routes audio (Bluetooth menu,
+ * etc.) and an in-app picker would be non-functional.
  *
  * Cached at module level since support cannot change within a page lifetime.
  */
 let cachedPlatformSupportsSinkSelection: boolean | null = null;
 function platformSupportsSinkSelection(): boolean {
   if (cachedPlatformSupportsSinkSelection !== null) return cachedPlatformSupportsSinkSelection;
-  if (typeof window === 'undefined' || typeof HTMLMediaElement === 'undefined') {
+  if (typeof window === 'undefined') {
     cachedPlatformSupportsSinkSelection = false;
     return false;
   }
-  const supported = 'setSinkId' in HTMLMediaElement.prototype;
+  const AudioContextClass = window.AudioContext
+    || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const supported = !!AudioContextClass && 'setSinkId' in AudioContextClass.prototype;
   cachedPlatformSupportsSinkSelection = supported;
   return supported;
 }
@@ -147,13 +151,10 @@ export function OutputDevicePicker({ deviceId, onSelect, bus, i18nPrefix }: Outp
   const handleSelect = (id: string) => {
     onSelect(id);
     const am = AudioManager.getInstance();
-    // The stream bus resolves the follow-voice sentinel against the
-    // current voice output device; AudioManager keeps the sentinel
-    // itself so later voice changes keep following.
-    const resolved = bus === 'stream' && id === STREAM_OUTPUT_FOLLOW_VOICE
-      ? useVoiceStore.getState().outputDeviceId
-      : id;
-    (bus === 'stream' ? am.setStreamOutputDevice(resolved) : am.setOutputDevice(id)).catch(() => {});
+    // Pass the follow-voice sentinel through unchanged: AudioManager
+    // resolves it against the voice output at apply time and keeps the
+    // sentinel itself, so later voice changes keep following.
+    (bus === 'stream' ? am.setStreamOutputDevice(id) : am.setOutputDevice(id)).catch(() => {});
     setListOpen(false);
   };
 
@@ -215,9 +216,9 @@ export function OutputDevicePicker({ deviceId, onSelect, bus, i18nPrefix }: Outp
 }
 
 /**
- * Hard gate: if the browser cannot route audio per-element at all (iOS
- * Safari has zero support for HTMLMediaElement.setSinkId), hide the entire
- * section. Users adjust output via OS controls (Bluetooth menu, etc.).
+ * Hard gate: if the browser cannot route audio per-context at all (no
+ * `AudioContext.setSinkId`, e.g. older Safari), hide the entire section.
+ * Users adjust output via OS controls (Bluetooth menu, etc.).
  * This check is module-level cached; for a given page lifetime the function
  * always returns the same value, so hook order downstream is stable.
  */

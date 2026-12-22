@@ -51,7 +51,6 @@ import { useVoiceStore } from '../../stores/voiceStore';
 import { AudioManager } from '../../audio/AudioManager';
 import { isAppSystemAudioSource, userDevicesSignature } from '../../utils/systemAudioSource';
 import { reacquireLiveStream } from '../../utils/deviceChangeRecovery';
-import { STREAM_OUTPUT_FOLLOW_VOICE } from '../../utils/outputDeviceIds';
 
 export function AppLayout() {
   const { t } = useTranslation('common');
@@ -110,10 +109,10 @@ export function AppLayout() {
     AudioManager.getInstance().setOutputDevice(outputDeviceId);
   }, [outputDeviceId]);
   const streamOutputDeviceId = useVoiceStore((s) => s.streamOutputDeviceId);
+  // Pass the follow-voice sentinel through unchanged: AudioManager
+  // resolves it against the voice output at apply time.
   useEffect(() => {
-    AudioManager.getInstance().setStreamOutputDevice(
-      streamOutputDeviceId === STREAM_OUTPUT_FOLLOW_VOICE ? outputDeviceId : streamOutputDeviceId,
-    );
+    AudioManager.getInstance().setStreamOutputDevice(streamOutputDeviceId);
   }, [streamOutputDeviceId, outputDeviceId]);
 
   // Audio device hot-plug handler.
@@ -201,9 +200,9 @@ export function AppLayout() {
       await reacquireLiveStream(AudioManager.getInstance(), {
         inputDeviceId: s.inputDeviceId,
         outputDeviceId: s.outputDeviceId,
-        streamOutputDeviceId: s.streamOutputDeviceId === STREAM_OUTPUT_FOLLOW_VOICE
-          ? s.outputDeviceId
-          : s.streamOutputDeviceId,
+        // Raw persisted id, sentinel included: AudioManager resolves
+        // follow-voice against the voice output at apply time.
+        streamOutputDeviceId: s.streamOutputDeviceId,
       });
     };
 

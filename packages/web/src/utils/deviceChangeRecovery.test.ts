@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { reacquireLiveStream, type DeviceChangeRecoveryAudio } from './deviceChangeRecovery';
+import { STREAM_OUTPUT_FOLLOW_VOICE } from './outputDeviceIds';
 
 function makeAudio(overrides: Partial<DeviceChangeRecoveryAudio> = {}): DeviceChangeRecoveryAudio {
   return {
@@ -25,6 +26,20 @@ describe('reacquireLiveStream', () => {
     expect(am.setStreamOutputDevice).toHaveBeenCalledWith('stream-speakers');
     // Concrete input stays bound correctly — no re-acquire.
     expect(am.setInputDevice).not.toHaveBeenCalled();
+  });
+
+  it('passes the follow-voice sentinel through unchanged', async () => {
+    const am = makeAudio();
+
+    await reacquireLiveStream(am, {
+      inputDeviceId: 'mic-1',
+      outputDeviceId: 'voice-speakers',
+      streamOutputDeviceId: STREAM_OUTPUT_FOLLOW_VOICE,
+    });
+
+    // AudioManager resolves the sentinel against the voice output at apply
+    // time; the recovery pass must not pre-resolve it.
+    expect(am.setStreamOutputDevice).toHaveBeenCalledWith(STREAM_OUTPUT_FOLLOW_VOICE);
   });
 
   it('re-applies both sinks as default when both are default', async () => {

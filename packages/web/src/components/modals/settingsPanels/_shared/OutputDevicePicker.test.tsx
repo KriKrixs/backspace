@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OutputDevicePicker } from './OutputDevicePicker';
+import { OutputDevicePicker, platformSupportsOutputSelection } from './OutputDevicePicker';
 import { useVoiceStore } from '../../../../stores/voiceStore';
 import { STREAM_OUTPUT_FOLLOW_VOICE } from '../../../../utils/outputDeviceIds';
 
@@ -73,13 +73,15 @@ describe('OutputDevicePicker stream bus', () => {
     expect(screen.getByRole('button').textContent).toContain('Same as voice output');
   });
 
-  it('resolves follow-voice against the current voice output device when selected', () => {
+  it('passes the follow-voice sentinel through unchanged when selected', () => {
     const { onSelect } = renderStreamPicker('default');
     fireEvent.click(screen.getByRole('button'));
     fireEvent.click(screen.getByText('Same as voice output'));
 
+    // AudioManager resolves the sentinel against the voice output at apply
+    // time and keeps it, so later voice changes keep following.
     expect(onSelect).toHaveBeenCalledWith(STREAM_OUTPUT_FOLLOW_VOICE);
-    expect(mocks.setStreamOutputDevice).toHaveBeenCalledWith('spk-2');
+    expect(mocks.setStreamOutputDevice).toHaveBeenCalledWith(STREAM_OUTPUT_FOLLOW_VOICE);
   });
 
   it('passes a concrete device id through unchanged', () => {
@@ -89,6 +91,12 @@ describe('OutputDevicePicker stream bus', () => {
 
     expect(onSelect).toHaveBeenCalledWith('spk-1');
     expect(mocks.setStreamOutputDevice).toHaveBeenCalledWith('spk-1');
+  });
+
+  it('detects support from AudioContext.setSinkId, not HTMLMediaElement.setSinkId', () => {
+    // jsdom has no AudioContext at all, so the gate must report unsupported
+    // rather than falling back to the media-element API.
+    expect(platformSupportsOutputSelection()).toBe(false);
   });
 
   it('does not list follow-voice for the voice bus', () => {

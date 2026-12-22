@@ -54,6 +54,14 @@ export class AudioManager {
   // `desiredOutputDeviceId`; any other value is the stream bus's own
   // desired sink ('default' = system default, otherwise a device id).
   private desiredStreamOutputDeviceId: string = STREAM_OUTPUT_FOLLOW_VOICE;
+  // Per-bus apply queues. `setSinkId` can reject transiently (e.g.
+  // NotFoundError while a device is enumerated but not yet bindable);
+  // serializing applies and retrying inside the queue keeps a stale
+  // apply from clobbering a newer pick and a failed pick from leaving
+  // the context on its previous sink while the store believes the new
+  // one. Each queued apply reads the *current* desired id at run time.
+  private outputApplyChain: Promise<void> = Promise.resolve();
+  private streamApplyChain: Promise<void> = Promise.resolve();
   private currentStream: MediaStream | null = null;
   private isInitialized = false;
   
@@ -244,15 +252,15 @@ export class AudioManager {
     }
   }
 
-  private async applyOutputDevice(): Promise<void> {
+  private applyOutputDevice(): Promise<void> {
+    this.outputApplyChain = this.outputApplyChain.then(() => this.applyOutputDeviceOnce());
+    return this.outputApplyChain;
+  }
+
+  private async applyOutputDeviceOnce(): Promise<void> {
     if (!this.ctx || !('setSinkId' in this.ctx)) return;
-    try {
-      const sinkId = this.desiredOutputDeviceId === 'default' ? '' : this.desiredOutputDeviceId;
-      await (this.ctx as any).setSinkId(sinkId);
-      console.log(`[AudioManager] Output device set to: ${this.desiredOutputDeviceId}`);
-    } catch (err) {
-      console.error('[AudioManager] Failed to set output device:', err);
-    }
+    const sinkId = this.desiredOutputDeviceId === 'default' ? '' : this.desiredOutputDeviceId;
+    await this.setSinkIdWithRetry(this.ctx, sinkId, 'output');
   }
 
   /**
@@ -265,17 +273,46 @@ export class AudioManager {
     await this.applyStreamOutputDevice();
   }
 
-  private async applyStreamOutputDevice(): Promise<void> {
+  private applyStreamOutputDevice(): Promise<void> {
+    this.streamApplyChain = this.streamApplyChain.then(() => this.applyStreamOutputDeviceOnce());
+    return this.streamApplyChain;
+  }
+
+  private async applyStreamOutputDeviceOnce(): Promise<void> {
     if (!this.streamCtx || !('setSinkId' in this.streamCtx)) return;
-    try {
-      const effective = this.desiredStreamOutputDeviceId === STREAM_OUTPUT_FOLLOW_VOICE
-        ? this.desiredOutputDeviceId
-        : this.desiredStreamOutputDeviceId;
-      const sinkId = effective === 'default' ? '' : effective;
-      await (this.streamCtx as SinkCapableAudioContext).setSinkId(sinkId);
-      console.log(`[AudioManager] Stream output device set to: ${effective}`);
-    } catch (err) {
-      console.error('[AudioManager] Failed to set stream output device:', err);
+    const effective = this.desiredStreamOutputDeviceId === STREAM_OUTPUT_FOLLOW_VOICE
+      ? this.desiredOutputDeviceId
+      : this.desiredStreamOutputDeviceId;
+    const sinkId = effective === 'default' ? '' : effective;
+    await this.setSinkIdWithRetry(this.streamCtx, sinkId, 'stream');
+  }
+
+  /**
+   * `setSinkId` can reject transiently — e.g. `NotFoundError` while a
+   * device is enumerated but not yet bindable. A swallowed rejection
+   * would leave the context on its previous sink while the store
+   * believes the new one, so retry with backoff. The desired id is
+   * captured by the caller, but the apply queue serializes calls, so a
+   * newer pick cannot be clobbered by a stale retry.
+   */
+  private async setSinkIdWithRetry(
+    ctx: AudioContext,
+    sinkId: string,
+    bus: 'output' | 'stream',
+  ): Promise<void> {
+    const delaysMs = [150, 400];
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await (ctx as SinkCapableAudioContext).setSinkId(sinkId);
+        console.log(`[AudioManager] ${bus === 'output' ? 'Output' : 'Stream output'} device set to: ${sinkId || 'default'}`);
+        return;
+      } catch (err) {
+        if (attempt >= delaysMs.length) {
+          console.error(`[AudioManager] Failed to set ${bus} device:`, err);
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, delaysMs[attempt]));
+      }
     }
   }
 

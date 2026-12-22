@@ -73,6 +73,14 @@ describe('AudioManager stream output bus', () => {
     desiredOutputDeviceId: string;
     desiredStreamOutputDeviceId: string;
     isInitialized: boolean;
+    outputApplyChain: Promise<void>;
+    streamApplyChain: Promise<void>;
+  };
+
+  // Applies are enqueued on a promise chain, so drain pending microtasks
+  // before asserting on setSinkId calls made by ensure*Context().
+  const flushApplies = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
   };
 
   beforeEach(() => {
@@ -84,6 +92,8 @@ describe('AudioManager stream output bus', () => {
     state.desiredOutputDeviceId = 'default';
     state.desiredStreamOutputDeviceId = STREAM_OUTPUT_FOLLOW_VOICE;
     state.isInitialized = false;
+    state.outputApplyChain = Promise.resolve();
+    state.streamApplyChain = Promise.resolve();
     vi.stubGlobal('AudioContext', class {
       constructor() { return makeFakeContext(); }
     });
@@ -136,6 +146,7 @@ describe('AudioManager stream output bus', () => {
     await am.setOutputDevice('voice-speakers');
 
     am.ensureStreamContext();
+    await flushApplies();
 
     expect(state.streamCtx!.setSinkId).toHaveBeenCalledWith('voice-speakers');
   });
@@ -188,6 +199,7 @@ describe('AudioManager stream output bus', () => {
     // First use creates the context and applies the pending preference.
     const ctx = am.ensureStreamContext();
     expect(ctx).toBe(state.streamCtx);
+    await flushApplies();
     expect(state.streamCtx!.setSinkId).toHaveBeenCalledWith('stream-speakers');
   });
 
@@ -227,6 +239,72 @@ describe('AudioManager stream output bus', () => {
 
     expect(state.ctx!.setSinkId.mock.calls.length).toBe(voiceCalls);
     expect(state.streamCtx!.setSinkId).toHaveBeenCalledWith('stream-speakers');
+  });
+
+  it('retries a transiently rejected setSinkId instead of leaving the previous sink', async () => {
+    am.ensureContext();
+    am.ensureStreamContext();
+    // Drain the init applies (desired ids are still the defaults) so the
+    // one-shot mocks below only see the picks under test. Pin the stream
+    // bus to a concrete device first so setOutputDevice does not also
+    // re-apply the stream sink while it follows the voice output.
+    await flushApplies();
+    await am.setStreamOutputDevice('stream-speakers');
+    state.ctx!.setSinkId.mockClear();
+    state.streamCtx!.setSinkId.mockClear();
+    state.ctx!.setSinkId
+      .mockRejectedValueOnce(new Error('NotFoundError: device not found'))
+      .mockResolvedValueOnce(undefined);
+    state.streamCtx!.setSinkId
+      .mockRejectedValueOnce(new Error('NotFoundError: device not found'))
+      .mockResolvedValueOnce(undefined);
+
+    await am.setOutputDevice('voice-speakers');
+    await am.setStreamOutputDevice('stream-speakers');
+
+    expect(state.ctx!.setSinkId).toHaveBeenCalledTimes(2);
+    expect(state.ctx!.setSinkId).toHaveBeenLastCalledWith('voice-speakers');
+    expect(state.streamCtx!.setSinkId).toHaveBeenCalledTimes(2);
+    expect(state.streamCtx!.setSinkId).toHaveBeenLastCalledWith('stream-speakers');
+  });
+
+  it('gives up after retries but keeps the desired id for the next apply', async () => {
+    am.ensureContext();
+    // Drain the init apply (desired id is still 'default') so the
+    // rejection mock only sees the pick under test.
+    await flushApplies();
+    state.ctx!.setSinkId.mockClear();
+    state.ctx!.setSinkId.mockRejectedValue(new Error('NotFoundError: device not found'));
+
+    await am.setOutputDevice('voice-speakers');
+
+    expect(state.ctx!.setSinkId).toHaveBeenCalledTimes(3);
+
+    state.ctx!.setSinkId.mockResolvedValue(undefined);
+    await am.setOutputDevice('voice-speakers');
+
+    expect(state.ctx!.setSinkId).toHaveBeenLastCalledWith('voice-speakers');
+  });
+
+  it('serializes applies so a stale apply cannot clobber a newer pick', async () => {
+    am.ensureContext();
+    // Drain the init apply so the one-shot mock only sees the picks under test.
+    await flushApplies();
+    state.ctx!.setSinkId.mockClear();
+    let releaseFirst: (() => void) | null = null;
+    state.ctx!.setSinkId
+      .mockImplementationOnce(() => new Promise<void>((resolve) => { releaseFirst = resolve; }))
+      .mockResolvedValue(undefined);
+
+    const first = am.setOutputDevice('first-speakers');
+    const second = am.setOutputDevice('second-speakers');
+    // The first apply is enqueued on the chain; wait until its mock is
+    // actually invoked before releasing it.
+    await vi.waitFor(() => expect(releaseFirst).not.toBeNull());
+    releaseFirst!();
+    await Promise.all([first, second]);
+
+    expect(state.ctx!.setSinkId).toHaveBeenLastCalledWith('second-speakers');
   });
 
   it('exposes distinct master outputs for the two buses', () => {

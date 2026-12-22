@@ -9,8 +9,9 @@ export interface DeviceChangeRecoveryAudio {
 export interface DeviceChangeRecoveryState {
   inputDeviceId: string;
   outputDeviceId: string;
-  /** Stream sink to re-apply, already resolved: the follow-voice sentinel
-   *  must be replaced with the current `outputDeviceId` by the caller. */
+  /** Raw persisted stream sink id. The follow-voice sentinel is passed
+   *  through unchanged: `AudioManager.setStreamOutputDevice` resolves it
+   *  against the current voice output at apply time. */
   streamOutputDeviceId: string;
 }
 
