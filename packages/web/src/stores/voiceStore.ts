@@ -138,6 +138,10 @@ export interface VoiceState {
   setConnectionQuality: (q: VoiceConnectionQuality, identity?: string) => void;
   inputVolume: number;  // 0-200 (100 = default)
   outputVolume: number; // 0-200 (100 = default)
+  /** Global volume for remote screen-share audio only; independent of
+   * `outputVolume` (voice + sound effects). 0-200 (100 = default). */
+  streamOutputVolume: number;
+  setStreamOutputVolume: (volume: number) => void;
   inputDeviceId: string;
   outputDeviceId: string;
   /**
@@ -376,6 +380,7 @@ export const useVoiceStore = create<VoiceState>()(
       connectionQualities: new Map(),
       inputVolume: 100,
       outputVolume: 100,
+      streamOutputVolume: 100,
       inputDeviceId: 'default',
       outputDeviceId: 'default',
       streamOutputDeviceId: STREAM_OUTPUT_FOLLOW_VOICE,
@@ -623,7 +628,9 @@ export const useVoiceStore = create<VoiceState>()(
         AudioManager.getInstance().setInputVolume(volume);
       },
       setOutputVolume: (volume) => set({ outputVolume: volume }),
-      
+
+      setStreamOutputVolume: (volume) => set({ streamOutputVolume: volume }),
+
       setInputDevice: (deviceId) => set({ inputDeviceId: deviceId }),
 
       setOutputDevice: (deviceId) => set({ outputDeviceId: deviceId }),
@@ -970,6 +977,7 @@ export const useVoiceStore = create<VoiceState>()(
         connectionQualities: new Map(),
         inputVolume: 100,
         outputVolume: 100,
+        streamOutputVolume: 100,
         inputDeviceId: 'default',
         outputDeviceId: 'default',
         streamOutputDeviceId: STREAM_OUTPUT_FOLLOW_VOICE,
@@ -1077,6 +1085,7 @@ export const useVoiceStore = create<VoiceState>()(
         isDeafened: state.afkPreviousAudio?.isDeafened ?? state.isDeafened,
         inputVolume: state.inputVolume,
         outputVolume: state.outputVolume,
+        streamOutputVolume: state.streamOutputVolume,
         inputDeviceId: state.inputDeviceId,
         outputDeviceId: state.outputDeviceId,
         streamOutputDeviceId: state.streamOutputDeviceId,

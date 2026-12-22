@@ -9,8 +9,9 @@ import { DropdownItem } from './SettingsPickerPrimitives';
  * Feature-detect per-context output routing support. The app routes audio
  * via `AudioContext.setSinkId` (one context per bus), never via
  * `HTMLMediaElement.setSinkId` — the two APIs have different support
- * matrices (e.g. Firefox 110+ and Safari 17+ have the AudioContext variant
- * but not the media-element one), so only the AudioContext variant is
+ * matrices: `AudioContext.setSinkId` is Chrome/Edge 110+ only, while
+ * Firefox 116+ and Safari 18.4+ only have the `HTMLMediaElement` variant,
+ * which cannot route a Web Audio graph. Only the AudioContext variant is
  * checked here. When it is absent, the OS routes audio (Bluetooth menu,
  * etc.) and an in-app picker would be non-functional.
  *
@@ -73,7 +74,7 @@ export function OutputDevicePicker({ deviceId, onSelect, bus, i18nPrefix }: Outp
 
   const [listOpen, setListOpen] = useState(false);
   // Default to "supported" — only flip false if a real context exists and
-  // lacks setSinkId (Safari < 17). Pre-context users can still pick a device;
+  // lacks setSinkId (Firefox, Safari). Pre-context users can still pick a device;
   // AudioManager defers the actual setSinkId until the relevant context
   // exists (apply*OutputDevice early-returns when it is null, and context
   // creation re-applies the persisted ID).
@@ -117,7 +118,7 @@ export function OutputDevicePicker({ deviceId, onSelect, bus, i18nPrefix }: Outp
     return () => { unsubscribe(); };
   }, [permState, bus]);
 
-  // Detect setSinkId support — Safari < 17 does not support it on AudioContext.
+  // Detect setSinkId support — Firefox and Safari do not support it on AudioContext.
   // Default state is "supported"; we only flip to false once we have a real
   // context to inspect AND it lacks the API. This avoids hiding the picker
   // from users who open Settings before joining voice (no context yet).
@@ -216,9 +217,13 @@ export function OutputDevicePicker({ deviceId, onSelect, bus, i18nPrefix }: Outp
 }
 
 /**
- * Hard gate: if the browser cannot route audio per-context at all (no
- * `AudioContext.setSinkId`, e.g. older Safari), hide the entire section.
- * Users adjust output via OS controls (Bluetooth menu, etc.).
+ * Hard gate for sections that only make sense with per-context output
+ * routing (the stream section): if the browser cannot route audio
+ * per-context at all (no `AudioContext.setSinkId` — Firefox, Safari),
+ * hide the section. Users adjust output via OS controls (Bluetooth menu,
+ * etc.). The voice section is not gated on this: its volume slider and
+ * test button work without it, and only its picker is gated (inside
+ * `OutputDevicePicker`).
  * This check is module-level cached; for a given page lifetime the function
  * always returns the same value, so hook order downstream is stable.
  */

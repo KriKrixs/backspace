@@ -356,7 +356,10 @@ export class AudioManager {
     // stream use, and creating it here would pay for a context a user
     // who never watches a stream does not need.
     if (this.streamCtx) {
-      await this.resumeStreamContext();
+      // Fire-and-forget: a stream resume() that never settles (e.g. blocked
+      // by an autoplay policy) must not hang callers that only need the
+      // voice context — playSound, joining voice, toggleMic.
+      void this.resumeStreamContext();
     }
   }
 

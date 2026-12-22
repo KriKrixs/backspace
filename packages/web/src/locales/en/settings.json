@@ -58,6 +58,9 @@
         "systemDefault": "System Default",
         "unsupported": "This browser doesn't support choosing an output device. Audio plays to the system default."
       },
+      "volume": {
+        "label": "Stream Output Volume"
+      },
       "permissionPrompt": {
         "description": "Grant microphone permission to list output devices (browsers gate output names behind microphone access).",
         "enable": "Enable audio access"

@@ -191,6 +191,19 @@ describe('AudioManager stream output bus', () => {
     expect(state.streamCtx).toBeNull();
   });
 
+  it('does not wait for the stream context when resuming', async () => {
+    am.ensureContext();
+    am.ensureStreamContext();
+    state.streamCtx!.state = 'suspended';
+    // A stream resume() that never settles (e.g. blocked by an autoplay
+    // policy) must not hang callers that only need the voice context.
+    state.streamCtx!.resume.mockReturnValue(new Promise<void>(() => {}));
+
+    await am.resumeContext();
+
+    expect(state.streamCtx!.resume).toHaveBeenCalledTimes(1);
+  });
+
   it('defers the stream sink until the stream context exists', async () => {
     // No context yet: the preference is remembered, nothing is applied.
     await am.setStreamOutputDevice('stream-speakers');

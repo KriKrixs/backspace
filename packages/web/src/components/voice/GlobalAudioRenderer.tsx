@@ -75,6 +75,7 @@ export function GlobalAudioRenderer() {
   const spaceDeafenedUserIds = useVoiceStore((s) => s.spaceDeafenedUserIds);
   const currentVoiceChannelId = useVoiceStore((s) => s.currentVoiceChannelId);
   const outputVolume = useVoiceStore((s) => s.outputVolume);
+  const streamOutputVolume = useVoiceStore((s) => s.streamOutputVolume);
   const participantVolumes = useVoiceStore((s) => s.participantVolumes);
   const streamVolumes = useVoiceStore((s) => s.streamVolumes);
   const participantMutes = useVoiceStore((s) => s.participantMutes);
@@ -127,7 +128,7 @@ export function GlobalAudioRenderer() {
             {p.screenAudioTrack && watchingStreams.has(p.userId) && (
               <AudioTrackElement
                 track={p.screenAudioTrack}
-                globalVolume={outputVolume}
+                globalVolume={streamOutputVolume}
                 perSourceVolume={streamVol}
                 isDeafened={isDeafened}
                 isMuted={isStreamMuted}

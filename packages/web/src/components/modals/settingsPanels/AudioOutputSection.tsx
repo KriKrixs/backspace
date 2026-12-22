@@ -2,21 +2,18 @@ import { useTranslation } from 'react-i18next';
 import { useVoiceStore } from '../../../stores/voiceStore';
 import { AudioManager } from '../../../audio/AudioManager';
 import { SectionShell } from './_shared/SettingsPickerPrimitives';
-import { OutputDevicePicker, platformSupportsOutputSelection } from './_shared/OutputDevicePicker';
+import { OutputDevicePicker } from './_shared/OutputDevicePicker';
 
 /**
  * Output device for voice (remote microphones) and sound effects. Screen
  * shares have their own, independent picker — see `StreamOutputSection`.
  *
- * Hidden entirely on platforms with no per-element output routing (iOS
- * Safari) — see `platformSupportsOutputSelection`.
+ * Always rendered: the volume slider and test button work without
+ * `AudioContext.setSinkId`. Only the picker inside is gated on it (see
+ * `OutputDevicePicker`), so browsers without per-context output routing
+ * (Firefox, Safari) still get volume and test controls.
  */
 export function AudioOutputSection() {
-  if (!platformSupportsOutputSelection()) return null;
-  return <AudioOutputSectionInner />;
-}
-
-function AudioOutputSectionInner() {
   const { t } = useTranslation(['settings', 'common']);
   const outputDeviceId = useVoiceStore((s) => s.outputDeviceId);
   const setOutputDevice = useVoiceStore((s) => s.setOutputDevice);

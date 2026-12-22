@@ -12,8 +12,11 @@ import { OutputDevicePicker, platformSupportsOutputSelection } from './_shared/O
  * AudioManager's separate stream AudioContext (e.g. voice on headphones,
  * streams on speakers).
  *
- * Hidden entirely on platforms with no per-element output routing (iOS
- * Safari) — see `platformSupportsOutputSelection`.
+ * Hidden entirely on platforms with no per-context output routing
+ * (`AudioContext.setSinkId` — Chrome/Edge 110+ only) — see
+ * `platformSupportsOutputSelection`. Unlike the voice section, this one
+ * has no controls that work without it: the picker and test tone both
+ * exercise the stream bus.
  */
 export function StreamOutputSection() {
   if (!platformSupportsOutputSelection()) return null;
@@ -24,6 +27,8 @@ function StreamOutputSectionInner() {
   const { t } = useTranslation(['settings', 'common']);
   const streamOutputDeviceId = useVoiceStore((s) => s.streamOutputDeviceId);
   const setStreamOutputDevice = useVoiceStore((s) => s.setStreamOutputDevice);
+  const streamOutputVolume = useVoiceStore((s) => s.streamOutputVolume);
+  const setStreamOutputVolume = useVoiceStore((s) => s.setStreamOutputVolume);
 
   const handleTestTone = async () => {
     try { await AudioManager.getInstance().playTestTone('stream'); } catch { /* best-effort */ }
@@ -38,6 +43,24 @@ function StreamOutputSectionInner() {
           bus="stream"
           i18nPrefix="voice.streamOutput"
         />
+
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <div className="text-[13px] font-medium text-txt-primary">{t('voice.streamOutput.volume.label')}</div>
+            <div className="text-xs text-txt-tertiary tabular-nums">{t('common:units.percent', { value: streamOutputVolume })}</div>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={200}
+            value={streamOutputVolume}
+            onChange={(e) => setStreamOutputVolume(Number(e.target.value))}
+            className="w-full h-1.5 rounded-full appearance-none cursor-pointer bg-surface-base [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-md"
+            style={{
+              background: `linear-gradient(to right, rgb(var(--accent-primary)) 0%, rgb(var(--accent-primary)) ${streamOutputVolume / 2}%, rgb(var(--interactive-muted)) ${streamOutputVolume / 2}%, rgb(var(--interactive-muted)) 100%)`,
+            }}
+          />
+        </div>
 
         <button
           onClick={handleTestTone}

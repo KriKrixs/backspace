@@ -92,6 +92,24 @@ describe('voiceStore stream output device', () => {
     vi.unstubAllGlobals();
   });
 
+  it('defaults the stream output volume to 100 and persists it independently', () => {
+    expect(useVoiceStore.getInitialState().streamOutputVolume).toBe(100);
+
+    useVoiceStore.getState().setOutputVolume(150);
+    useVoiceStore.getState().setStreamOutputVolume(60);
+
+    expect(useVoiceStore.getState().outputVolume).toBe(150);
+    expect(useVoiceStore.getState().streamOutputVolume).toBe(60);
+    expect(storedState().outputVolume).toBe(150);
+    expect(storedState().streamOutputVolume).toBe(60);
+  });
+
+  it('resets the stream output volume to 100', () => {
+    useVoiceStore.getState().setStreamOutputVolume(60);
+    useVoiceStore.getState().reset();
+    expect(useVoiceStore.getState().streamOutputVolume).toBe(100);
+  });
+
   it('keeps an explicit system default when pruning', async () => {
     useVoiceStore.setState({ outputDeviceId: 'voice-speakers', streamOutputDeviceId: 'default' });
     vi.stubGlobal('navigator', {
