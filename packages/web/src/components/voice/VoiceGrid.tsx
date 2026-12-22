@@ -10,6 +10,7 @@ import { useTrackStats } from '../../hooks/useTrackStats';
 import { VOICE_CHROME_ATTR } from '../../hooks/usePointerReveal';
 import { toggleStreamFullscreen } from '../../utils/voiceActions';
 import { MAC_FULLSCREEN_CORNER_TOP, useMacFullscreenInset } from '../../hooks/useMacFullscreenInset';
+import { NOTHING_HIDDEN, isHiddenOwnTile } from '../../utils/ownView';
 
 interface VoiceGridProps {
   participants: ParticipantInfo[];
@@ -21,6 +22,12 @@ interface VoiceGridProps {
    * which owns the voice container the Fullscreen API acts on, turns it on.
    */
   streamFullscreen?: boolean;
+  /**
+   * Leave out the user's own tiles they hid (`voiceStore.ownViewHidden`).
+   * Off by default: only a layout that also shows `OwnViewControl` may turn it
+   * on, or the user would have no way to bring their tile back.
+   */
+  applyOwnView?: boolean;
 }
 
 /**
@@ -53,7 +60,7 @@ function FullscreenIcon({ exit, size }: { exit: boolean; size: number }) {
   );
 }
 
-export function VoiceGrid({ participants, fullscreen = false, chromeRevealed = true, streamFullscreen = false }: VoiceGridProps) {
+export function VoiceGrid({ participants, fullscreen = false, chromeRevealed = true, streamFullscreen = false, applyOwnView = false }: VoiceGridProps) {
   // Under the header, itself below macOS's menu bar in fullscreen (useMacFullscreenInset).
   const clearMacMenuBar = useMacFullscreenInset();
   const { t } = useTranslation(['voice', 'common']);
@@ -143,7 +150,12 @@ export function VoiceGrid({ participants, fullscreen = false, chromeRevealed = t
     }, FOCUSED_STREAM_CLICK_DELAY_MS);
   };
 
-  const tiles = useMemo(() => deriveGridTiles(participants), [participants]);
+  const ownViewHidden = useVoiceStore((s) => (applyOwnView ? s.ownViewHidden : NOTHING_HIDDEN));
+
+  const tiles = useMemo(
+    () => deriveGridTiles(participants).filter((tile) => !isHiddenOwnTile(tile, ownViewHidden)),
+    [participants, ownViewHidden],
+  );
   const focusedTile = useMemo(() => findFocusedTile(tiles, focusedParticipantId), [tiles, focusedParticipantId]);
   const shouldCollectStreamStats = tiles.some((tile) =>
     tile.kind === 'stream'
@@ -190,6 +202,15 @@ export function VoiceGrid({ participants, fullscreen = false, chromeRevealed = t
       setFocusedParticipant(null);
     }
   }, [focusedTile, focusedParticipantId, setFocusedParticipant, watchingStreams]);
+
+  // Hiding the user's own tile while it is focused returns to the grid, so
+  // that showing it again later does not bring the focused view back.
+  useEffect(() => {
+    if (!ownViewHidden.tile || !focusedParticipantId) return;
+    if (participants.some((p) => p.isLocal && p.identity === focusedParticipantId)) {
+      setFocusedParticipant(null);
+    }
+  }, [ownViewHidden, participants, focusedParticipantId, setFocusedParticipant]);
 
   if (tiles.length === 0) {
     return (

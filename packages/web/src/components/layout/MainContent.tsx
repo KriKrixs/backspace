@@ -319,6 +319,7 @@ export function MainContent() {
                 fullscreen={voiceFullscreen}
                 chromeRevealed={chromeRevealed}
                 streamFullscreen
+                applyOwnView
               />
               <VoiceControlBar revealed={chromeRevealed} />
             </div>
@@ -587,6 +588,7 @@ export function MainContent() {
               fullscreen={voiceFullscreen}
               chromeRevealed={chromeRevealed}
               streamFullscreen
+              applyOwnView
             />
             <VoiceControlBar revealed={chromeRevealed} />
           </div>
