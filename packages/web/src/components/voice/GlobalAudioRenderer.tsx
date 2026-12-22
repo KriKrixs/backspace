@@ -65,7 +65,8 @@ function AudioTrackElement({
  * VoiceGrid / VoiceUser / StreamTile are not rendered.
  *
  * All audio is routed through the Web Audio API (GainNodes connected
- * to a shared AudioContext.destination). Muted <audio> elements serve
+ * to a master bus — the voice context for mic tracks, the separate
+ * stream context for screen-share audio). Muted <audio> elements serve
  * as Chrome keep-alives for WebRTC tracks but produce no sound.
  */
 export function GlobalAudioRenderer() {

@@ -68,6 +68,7 @@ describe('AudioManager stream output bus', () => {
     streamCtx: ReturnType<typeof makeFakeContext> | null;
     masterBoost: FakeNode | null;
     streamMasterBoost: FakeNode | null;
+    streamKeepAliveOscillator: FakeNode | null;
     desiredOutputDeviceId: string;
     desiredStreamOutputDeviceId: string;
     isInitialized: boolean;
@@ -78,6 +79,7 @@ describe('AudioManager stream output bus', () => {
     state.streamCtx = null;
     state.masterBoost = null;
     state.streamMasterBoost = null;
+    state.streamKeepAliveOscillator = null;
     state.desiredOutputDeviceId = 'default';
     state.desiredStreamOutputDeviceId = 'default';
     state.isInitialized = false;
@@ -170,6 +172,31 @@ describe('AudioManager stream output bus', () => {
     expect(am.getMasterOutput()).toBe(state.masterBoost);
     expect(am.getStreamMasterOutput()).toBe(state.streamMasterBoost);
     expect(am.getMasterOutput()).not.toBe(am.getStreamMasterOutput());
+  });
+
+  it('starts a keep-alive oscillator on the stream context', () => {
+    am.ensureStreamContext();
+
+    expect(state.streamKeepAliveOscillator).not.toBeNull();
+    expect(state.streamCtx!.createOscillator).toHaveBeenCalled();
+  });
+
+  it('notifies stream-resume subscribers when the stream context runs, not voice subscribers', () => {
+    const onStream = vi.fn();
+    const onVoice = vi.fn();
+    const unsubscribeStream = am.onStreamResumed(onStream);
+    am.onResumed(onVoice);
+
+    am.ensureStreamContext();
+    state.streamCtx!.state = 'running';
+    state.streamCtx!.onstatechange!();
+
+    expect(onStream).toHaveBeenCalledTimes(1);
+    expect(onVoice).not.toHaveBeenCalled();
+
+    unsubscribeStream();
+    state.streamCtx!.onstatechange!();
+    expect(onStream).toHaveBeenCalledTimes(1);
   });
 
   it('plays the test tone on the requested bus', async () => {

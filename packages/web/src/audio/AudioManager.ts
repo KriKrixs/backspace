@@ -45,6 +45,7 @@ export class AudioManager {
   private streamCtx: AudioContext | null = null;
   private streamMasterCompressor: DynamicsCompressorNode | null = null;
   private streamMasterBoost: GainNode | null = null;
+  private streamKeepAliveOscillator: OscillatorNode | null = null;
 
   private currentInputDeviceId: string = 'default';
   private desiredOutputDeviceId: string = 'default';
@@ -53,6 +54,10 @@ export class AudioManager {
   private isInitialized = false;
   
   private listeners: Set<() => void> = new Set();
+  // Stream-context counterpart of `listeners`: notified when `streamCtx`
+  // transitions to 'running'. Kept separate so stream resumes do not
+  // re-sync the mic pipeline (the `onResumed` consumers).
+  private streamListeners: Set<() => void> = new Set();
   private soundBuffers: Map<string, AudioBuffer> = new Map();
   private voiceEchoCancellation = true;
   private voiceNoiseSuppression = true;
@@ -191,13 +196,35 @@ export class AudioManager {
     this.streamMasterBoost.connect(this.streamMasterCompressor);
     this.streamMasterCompressor.connect(this.streamCtx.destination);
 
+    // Same keep-alive as the voice bus: Safari suspends a context it
+    // detects as silent (e.g. while every stream track is muted), which
+    // would drop the sink binding and silence playback on unmute. A
+    // sub-bass oscillator at near-zero gain keeps the rendering thread
+    // alive without producing audible sound.
+    this.streamKeepAliveOscillator = this.streamCtx.createOscillator();
+    this.streamKeepAliveOscillator.frequency.value = 20;
+    const streamKeepAliveGain = this.streamCtx.createGain();
+    streamKeepAliveGain.gain.value = 0.00001;
+    this.streamKeepAliveOscillator.connect(streamKeepAliveGain);
+    streamKeepAliveGain.connect(this.streamCtx.destination);
+    this.streamKeepAliveOscillator.start();
+
+    this.streamCtx.onstatechange = () => {
+      console.log(`[AudioManager] Stream context state: ${this.streamCtx?.state}`);
+      if (this.streamCtx?.state === 'running') {
+        this.notifyStreamResumed();
+      }
+    };
+
     // Apply pending stream output device selection (user preference loaded
     // before context creation).
     this.applyStreamOutputDevice();
   }
 
   /**
-   * Routes all Web Audio output to the specified device via AudioContext.setSinkId().
+   * Routes voice (remote microphones) and sound effects to the specified
+   * device via AudioContext.setSinkId(). Screen-share audio uses its own
+   * context and `setStreamOutputDevice`.
    * This is the ONLY correct way to switch output devices when using a custom Web Audio
    * pipeline — LiveKit's switchActiveDevice('audiooutput') targets <audio> elements
    * which we deliberately kill via MutationObserver.
@@ -246,6 +273,16 @@ export class AudioManager {
 
   private notifyResumed() {
     this.listeners.forEach(cb => cb());
+  }
+
+  /** Subscribe to `streamCtx` transitions to 'running'. */
+  onStreamResumed(cb: () => void) {
+    this.streamListeners.add(cb);
+    return () => this.streamListeners.delete(cb);
+  }
+
+  private notifyStreamResumed() {
+    this.streamListeners.forEach(cb => cb());
   }
 
   async resumeContext() {
@@ -767,7 +804,8 @@ export class AudioManager {
 
   /**
    * Returns the master output bus (masterBoost → masterCompressor → ctx.destination).
-   * All audio (remote voice, streams, effects) routes through this node.
+   * Remote voice and sound effects route through this node; screen-share
+   * audio uses `getStreamMasterOutput()` instead.
    * The +3dB boost raises perceived loudness; the compressor catches peaks.
    * Output device is controlled via setSinkId on the underlying AudioContext.
    */

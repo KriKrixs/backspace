@@ -28,7 +28,8 @@ interface UseAudioTrackPlayerOptions {
  * This gives us:
  *   - Chrome compatibility (muted <audio> keep-alive)
  *   - No ducking (all elements are muted, only Web Audio produces sound)
- *   - Clean mixing (single ctx.destination for all tracks)
+ *   - Clean mixing (one master bus per output device: voice/effects on
+ *     `ctx`, screen-share audio on the separate stream context)
  *   - Full volume range (0.0 – 4.0+) via GainNode
  *   - Smooth transitions via setTargetAtTime (no clicks/pops)
  */
@@ -119,6 +120,13 @@ export function useAudioTrackPlayer(
 
     const am = AudioManager.getInstance();
     const ctx = bus === 'stream' ? am.ensureStreamContext() : am.ensureContext();
+    // Unmuting after the stream context was suspended (Safari drops
+    // silent contexts) must resume it, or the restored gain plays into
+    // a suspended context. Fire-and-forget: the ramp is applied either
+    // way and audio flows once the context runs.
+    if (bus === 'stream' && !muted) {
+      am.resumeStreamContext().catch(() => {});
+    }
     const targetGain = muted ? 0 : volume;
     gainRef.current.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.015);
   }, [volume, muted, bus]);

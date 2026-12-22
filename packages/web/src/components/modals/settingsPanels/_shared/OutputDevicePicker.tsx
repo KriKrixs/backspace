@@ -67,9 +67,9 @@ export function OutputDevicePicker({ deviceId, onSelect, bus, i18nPrefix }: Outp
   const [listOpen, setListOpen] = useState(false);
   // Default to "supported" — only flip false if a real context exists and
   // lacks setSinkId (Safari < 17). Pre-context users can still pick a device;
-  // AudioManager defers the actual setSinkId until the context exists
-  // (applyOutputDevice early-returns when ctx is null, and initContext
-  // re-applies the persisted ID on creation).
+  // AudioManager defers the actual setSinkId until the relevant context
+  // exists (apply*OutputDevice early-returns when it is null, and context
+  // creation re-applies the persisted ID).
   const [supportsSinkId, setSupportsSinkId] = useState(true);
   // Bumped whenever AudioManager's AudioContext transitions to 'running'.
   // Used as a dep on the supportsSinkId effect so the check re-evaluates
@@ -98,13 +98,17 @@ export function OutputDevicePicker({ deviceId, onSelect, bus, i18nPrefix }: Outp
   }, [listOpen]);
 
   // Listen for AudioContext resume events so the supportsSinkId check
-  // re-evaluates once the context first becomes available.
+  // re-evaluates once the context first becomes available. The stream bus
+  // has its own context and its own resume signal — the voice bus's
+  // `onResumed` never fires for it.
   useEffect(() => {
     if (permState !== 'granted') return;
     const am = AudioManager.getInstance();
-    const unsubscribe = am.onResumed(() => setAudioCtxGen((g) => g + 1));
+    const unsubscribe = bus === 'stream'
+      ? am.onStreamResumed(() => setAudioCtxGen((g) => g + 1))
+      : am.onResumed(() => setAudioCtxGen((g) => g + 1));
     return () => { unsubscribe(); };
-  }, [permState]);
+  }, [permState, bus]);
 
   // Detect setSinkId support — Safari < 17 does not support it on AudioContext.
   // Default state is "supported"; we only flip to false once we have a real
