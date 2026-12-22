@@ -2,7 +2,7 @@ import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProfileAvatar } from '../ui/ProfileAvatar';
 import { useVoiceStore } from '../../stores/voiceStore';
-import { useContextMenuStore } from '../../stores/contextMenuStore';
+import { useContextMenuStore, type ContextMenuItem } from '../../stores/contextMenuStore';
 import { buildParticipantMenuItems } from './voiceMenuItems';
 import { VoiceStatusBadges, useVoiceStatusBadges } from './VoiceStatusBadges';
 import { useVoiceParticipantMeta } from '../../hooks/useVoiceParticipantMeta';
@@ -13,9 +13,11 @@ interface VoiceUserProps {
   large?: boolean;
   edgeToEdge?: boolean;
   chromeVisible?: boolean;
+  /** Offered at the top of the tile's context menu by a layout that can move it. */
+  layoutMenuItem?: ContextMenuItem;
 }
 
-export function VoiceUser({ tile, large, edgeToEdge = false, chromeVisible = true }: VoiceUserProps) {
+export function VoiceUser({ tile, large, edgeToEdge = false, chromeVisible = true, layoutMenuItem }: VoiceUserProps) {
   const { t } = useTranslation(['voice', 'common']);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -62,15 +64,16 @@ export function VoiceUser({ tile, large, edgeToEdge = false, chromeVisible = tru
   // Context Menu
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
-      if (isLocal || !currentVoiceChannelId) return;
+      const hasParticipantMenu = !isLocal && currentVoiceChannelId !== null;
+      if (!hasParticipantMenu && !layoutMenuItem) return;
       e.preventDefault();
       e.stopPropagation();
-      openContextMenu(
-        { x: e.clientX, y: e.clientY },
-        buildParticipantMenuItems(participant.userId, currentVoiceChannelId),
-      );
+      openContextMenu({ x: e.clientX, y: e.clientY }, [
+        ...(layoutMenuItem ? [layoutMenuItem, { key: 'layout-sep', type: 'separator' } as const] : []),
+        ...(hasParticipantMenu ? buildParticipantMenuItems(participant.userId, currentVoiceChannelId) : []),
+      ]);
     },
-    [isLocal, currentVoiceChannelId, participant.userId, openContextMenu],
+    [isLocal, currentVoiceChannelId, participant.userId, openContextMenu, layoutMenuItem],
   );
 
   return (

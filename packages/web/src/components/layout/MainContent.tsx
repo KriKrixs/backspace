@@ -9,6 +9,7 @@ import { MessageInput } from '../chat/MessageInput';
 import { VoiceGrid } from '../voice/VoiceGrid';
 import { VoiceControlBar } from '../voice/VoiceControlBar';
 import { VoiceChatPanel } from '../voice/VoiceChatPanel';
+import { VoiceLayoutButton } from '../voice/VoiceLayoutButton';
 import { FriendsPage } from '../chat/FriendsPage';
 import { ExplorePage } from '../chat/ExplorePage';
 import { ProjectHubPage } from '../projectHub/ProjectHubPage';
@@ -297,6 +298,7 @@ export function MainContent() {
             )}
           </div>
           <div className={`flex items-center gap-1 flex-shrink-0 ${floatingVoiceHeader ? 'pointer-events-auto' : ''}`}>
+            <VoiceLayoutButton />
             <TransferIndicator />
             <VoiceChatToggleButton />
             <MemberListToggleButton />
@@ -320,6 +322,7 @@ export function MainContent() {
                 chromeRevealed={chromeRevealed}
                 streamFullscreen
                 applyOwnView
+                arrangeable
               />
               <VoiceControlBar revealed={chromeRevealed} />
             </div>
@@ -566,6 +569,7 @@ export function MainContent() {
           )}
         </div>
         <div className={`flex items-center gap-1 flex-shrink-0 ${floatingVoiceHeader ? 'pointer-events-auto' : ''}`}>
+          <VoiceLayoutButton />
           <TransferIndicator />
           {channelHasText && <VoiceChatToggleButton />}
           <MemberListToggleButton />
@@ -589,6 +593,7 @@ export function MainContent() {
               chromeRevealed={chromeRevealed}
               streamFullscreen
               applyOwnView
+              arrangeable
             />
             <VoiceControlBar revealed={chromeRevealed} />
           </div>
