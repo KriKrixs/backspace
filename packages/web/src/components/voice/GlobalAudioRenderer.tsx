@@ -124,11 +124,15 @@ export function GlobalAudioRenderer() {
 
             {/* Screen share audio — only when user opted in to watch.
                 Plays through the stream bus, so it follows the separate
-                stream output device instead of the voice output device. */}
+                stream output device instead of the voice output device.
+                The global volume is the voice output volume multiplied by
+                the stream-specific volume, so the global slider still
+                scales streams and existing users keep their previous
+                loudness (streamOutputVolume defaults to 100). */}
             {p.screenAudioTrack && watchingStreams.has(p.userId) && (
               <AudioTrackElement
                 track={p.screenAudioTrack}
-                globalVolume={streamOutputVolume}
+                globalVolume={(outputVolume * streamOutputVolume) / 100}
                 perSourceVolume={streamVol}
                 isDeafened={isDeafened}
                 isMuted={isStreamMuted}

@@ -67,9 +67,21 @@ describe('output sections without AudioContext.setSinkId', () => {
     expect(useVoiceStore.getState().outputVolume).toBe(150);
   });
 
-  it('hides the stream section entirely', () => {
-    const { container } = render(<StreamOutputSection />);
+  it('keeps the stream volume slider and test button, but no device picker', () => {
+    render(<StreamOutputSection />);
 
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.getByText('Stream Output Volume')).toBeInTheDocument();
+    expect(screen.getByRole('slider')).toHaveValue('100');
+    expect(screen.getByText('Play test sound')).toBeInTheDocument();
+    // The picker is replaced by the unsupported note instead of a dropdown.
+    expect(screen.getByText(/doesn't support choosing an output device/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Built-in Speakers/ })).not.toBeInTheDocument();
+  });
+
+  it('stores stream volume changes from the slider', () => {
+    render(<StreamOutputSection />);
+
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '60' } });
+    expect(useVoiceStore.getState().streamOutputVolume).toBe(60);
   });
 });

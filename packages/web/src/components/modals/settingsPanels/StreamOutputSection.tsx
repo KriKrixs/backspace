@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useVoiceStore } from '../../../stores/voiceStore';
 import { AudioManager } from '../../../audio/AudioManager';
 import { SectionShell } from './_shared/SettingsPickerPrimitives';
-import { OutputDevicePicker, platformSupportsOutputSelection } from './_shared/OutputDevicePicker';
+import { OutputDevicePicker } from './_shared/OutputDevicePicker';
 
 /**
  * Output device for remote screen-share audio only. Defaults to
@@ -12,18 +12,11 @@ import { OutputDevicePicker, platformSupportsOutputSelection } from './_shared/O
  * AudioManager's separate stream AudioContext (e.g. voice on headphones,
  * streams on speakers).
  *
- * Hidden entirely on platforms with no per-context output routing
- * (`AudioContext.setSinkId` — Chrome/Edge 110+ only) — see
- * `platformSupportsOutputSelection`. Unlike the voice section, this one
- * has no controls that work without it: the picker and test tone both
- * exercise the stream bus.
+ * Always rendered, like the voice section: the volume slider and test
+ * tone work without per-context output routing, and only the picker is
+ * gated on `AudioContext.setSinkId` (inside `OutputDevicePicker`).
  */
 export function StreamOutputSection() {
-  if (!platformSupportsOutputSelection()) return null;
-  return <StreamOutputSectionInner />;
-}
-
-function StreamOutputSectionInner() {
   const { t } = useTranslation(['settings', 'common']);
   const streamOutputDeviceId = useVoiceStore((s) => s.streamOutputDeviceId);
   const setStreamOutputDevice = useVoiceStore((s) => s.setStreamOutputDevice);
