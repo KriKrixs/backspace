@@ -138,6 +138,8 @@ export interface VoiceState {
   outputVolume: number; // 0-200 (100 = default)
   inputDeviceId: string;
   outputDeviceId: string;
+  /** Output device for remote screen-share audio only; independent of `outputDeviceId` (voice + sound effects). */
+  streamOutputDeviceId: string;
   cameraDeviceId: string | null; // null = auto-select on next camera enable
   focusedParticipantId: string | null;
   screenShareConfig: ScreenShareConfig;
@@ -211,6 +213,7 @@ export interface VoiceState {
   setOutputVolume: (volume: number) => void;
   setInputDevice: (deviceId: string) => void;
   setOutputDevice: (deviceId: string) => void;
+  setStreamOutputDevice: (deviceId: string) => void;
   setCameraDeviceId: (deviceId: string | null) => void;
   pruneStaleDevices: () => Promise<void>;
   pttActive: boolean;
@@ -358,6 +361,7 @@ export const useVoiceStore = create<VoiceState>()(
       outputVolume: 100,
       inputDeviceId: 'default',
       outputDeviceId: 'default',
+      streamOutputDeviceId: 'default',
       cameraDeviceId: null,
       focusedParticipantId: null,
       screenShareConfig: { height: 720, fps: 60, mode: 'gaming', customBitrateKbps: null, shareAudio: !isElectron(), codec: 'vp9' },
@@ -599,6 +603,8 @@ export const useVoiceStore = create<VoiceState>()(
 
       setOutputDevice: (deviceId) => set({ outputDeviceId: deviceId }),
 
+      setStreamOutputDevice: (deviceId) => set({ streamOutputDeviceId: deviceId }),
+
       setCameraDeviceId: (deviceId) => set({ cameraDeviceId: deviceId }),
 
       pruneStaleDevices: async () => {
@@ -624,6 +630,9 @@ export const useVoiceStore = create<VoiceState>()(
           }
           if (audioOutIds.size > 0 && s.outputDeviceId !== 'default' && !audioOutIds.has(s.outputDeviceId)) {
             next.outputDeviceId = 'default';
+          }
+          if (audioOutIds.size > 0 && s.streamOutputDeviceId !== 'default' && !audioOutIds.has(s.streamOutputDeviceId)) {
+            next.streamOutputDeviceId = 'default';
           }
           if (videoInIds.size > 0 && s.cameraDeviceId !== null && !videoInIds.has(s.cameraDeviceId)) {
             next.cameraDeviceId = null;
@@ -933,6 +942,7 @@ export const useVoiceStore = create<VoiceState>()(
         outputVolume: 100,
         inputDeviceId: 'default',
         outputDeviceId: 'default',
+        streamOutputDeviceId: 'default',
         cameraDeviceId: null,
         focusedParticipantId: null,
         participantVolumes: new Map(),
@@ -1037,6 +1047,7 @@ export const useVoiceStore = create<VoiceState>()(
         outputVolume: state.outputVolume,
         inputDeviceId: state.inputDeviceId,
         outputDeviceId: state.outputDeviceId,
+        streamOutputDeviceId: state.streamOutputDeviceId,
         cameraDeviceId: state.cameraDeviceId,
         screenShareConfig: state.screenShareConfig,
         lastScreenShareSourceId: state.lastScreenShareSourceId,

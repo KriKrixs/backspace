@@ -5,6 +5,12 @@ interface UseAudioTrackPlayerOptions {
   track: MediaStreamTrack | null;
   volume: number;  // final computed value, 0.0 – 4.0+
   muted: boolean;  // deafen, stream mute, etc.
+  /**
+   * Which output bus to play through. `'stream'` routes screen-share audio
+   * through AudioManager's separate stream AudioContext (its own `setSinkId`
+   * binding); `'voice'` (default) uses the main bus for mic audio.
+   */
+  bus?: 'voice' | 'stream';
 }
 
 /**
@@ -29,7 +35,7 @@ interface UseAudioTrackPlayerOptions {
 export function useAudioTrackPlayer(
   opts: UseAudioTrackPlayerOptions,
 ): React.RefObject<HTMLAudioElement> {
-  const { track, volume, muted } = opts;
+  const { track, volume, muted, bus = 'voice' } = opts;
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
@@ -72,7 +78,17 @@ export function useAudioTrackPlayer(
     }
 
     // --- Web Audio pipeline for actual output ---
-    const ctx = AudioManager.getInstance().ensureContext();
+    // Screen-share audio plays through the stream bus (separate AudioContext
+    // with its own output device); mic audio stays on the main bus.
+    const am = AudioManager.getInstance();
+    const ctx = bus === 'stream' ? am.ensureStreamContext() : am.ensureContext();
+    // A freshly created context starts suspended, and setSinkId is ignored
+    // while suspended — resume so the sink binding actually takes effect.
+    // Fire-and-forget: the graph is built either way and audio flows once
+    // the context runs.
+    if (bus === 'stream') {
+      am.resumeStreamContext().catch(() => {});
+    }
 
     const stream = new MediaStream([track]);
     const source = ctx.createMediaStreamSource(stream);
@@ -84,7 +100,7 @@ export function useAudioTrackPlayer(
     gain.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.015);
 
     source.connect(gain);
-    gain.connect(AudioManager.getInstance().getMasterOutput());
+    gain.connect(bus === 'stream' ? am.getStreamMasterOutput() : am.getMasterOutput());
 
     sourceRef.current = source;
     gainRef.current = gain;
@@ -95,16 +111,17 @@ export function useAudioTrackPlayer(
       sourceRef.current = null;
       gainRef.current = null;
     };
-  }, [track]);
+  }, [track, bus]);
 
   // Effect 2: Update gain when volume or muted changes (no graph rebuild)
   useEffect(() => {
     if (!gainRef.current) return;
 
-    const ctx = AudioManager.getInstance().ensureContext();
+    const am = AudioManager.getInstance();
+    const ctx = bus === 'stream' ? am.ensureStreamContext() : am.ensureContext();
     const targetGain = muted ? 0 : volume;
     gainRef.current.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.015);
-  }, [volume, muted]);
+  }, [volume, muted, bus]);
 
   return audioRef;
 }

@@ -21,6 +21,11 @@ export interface VoiceLevel {
   active: boolean;
 }
 
+/** `AudioContext` with the (non-standard, Chrome/Edge/Firefox) `setSinkId` API. */
+interface SinkCapableAudioContext extends AudioContext {
+  setSinkId(sinkId: string): Promise<void>;
+}
+
 export class AudioManager {
   private static instance: AudioManager | null = null;
   private ctx: AudioContext | null = null;
@@ -31,9 +36,19 @@ export class AudioManager {
   private analyser: AnalyserNode | null = null;
   private masterCompressor: DynamicsCompressorNode | null = null;
   private masterBoost: GainNode | null = null;
-  
+
+  // Second output bus for screen-share audio only. A separate AudioContext
+  // is the only way to route one class of audio to a different device:
+  // `setSinkId` is per-context, not per-node. Voice, sound effects and the
+  // mic pipeline stay on `ctx`; remote screen-share audio plays through
+  // `streamCtx` so the two outputs can be picked independently.
+  private streamCtx: AudioContext | null = null;
+  private streamMasterCompressor: DynamicsCompressorNode | null = null;
+  private streamMasterBoost: GainNode | null = null;
+
   private currentInputDeviceId: string = 'default';
   private desiredOutputDeviceId: string = 'default';
+  private desiredStreamOutputDeviceId: string = 'default';
   private currentStream: MediaStream | null = null;
   private isInitialized = false;
   
@@ -157,6 +172,30 @@ export class AudioManager {
     this.applyOutputDevice();
   }
 
+  private initStreamContext() {
+    if (this.streamCtx) return;
+    const AudioContextClass = window.AudioContext
+      || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    this.streamCtx = new AudioContextClass({ sampleRate: 48000 });
+
+    // Same master chain as the voice bus (boost → limiter → destination),
+    // so screen-share audio gets the same loudness and peak protection.
+    this.streamMasterCompressor = this.streamCtx.createDynamicsCompressor();
+    this.streamMasterCompressor.threshold.value = -1;
+    this.streamMasterCompressor.knee.value = 0.5;
+    this.streamMasterCompressor.ratio.value = 4;
+    this.streamMasterCompressor.attack.value = 0.0005;
+    this.streamMasterCompressor.release.value = 0.01;
+    this.streamMasterBoost = this.streamCtx.createGain();
+    this.streamMasterBoost.gain.value = 1.41; // +3dB
+    this.streamMasterBoost.connect(this.streamMasterCompressor);
+    this.streamMasterCompressor.connect(this.streamCtx.destination);
+
+    // Apply pending stream output device selection (user preference loaded
+    // before context creation).
+    this.applyStreamOutputDevice();
+  }
+
   /**
    * Routes all Web Audio output to the specified device via AudioContext.setSinkId().
    * This is the ONLY correct way to switch output devices when using a custom Web Audio
@@ -179,6 +218,27 @@ export class AudioManager {
     }
   }
 
+  /**
+   * Routes screen-share audio to the specified device via the stream
+   * context's `setSinkId()`. Independent of `setOutputDevice` (voice and
+   * sound effects): each context keeps its own sink binding.
+   */
+  async setStreamOutputDevice(deviceId: string): Promise<void> {
+    this.desiredStreamOutputDeviceId = deviceId;
+    await this.applyStreamOutputDevice();
+  }
+
+  private async applyStreamOutputDevice(): Promise<void> {
+    if (!this.streamCtx || !('setSinkId' in this.streamCtx)) return;
+    try {
+      const sinkId = this.desiredStreamOutputDeviceId === 'default' ? '' : this.desiredStreamOutputDeviceId;
+      await (this.streamCtx as SinkCapableAudioContext).setSinkId(sinkId);
+      console.log(`[AudioManager] Stream output device set to: ${this.desiredStreamOutputDeviceId}`);
+    } catch (err) {
+      console.error('[AudioManager] Failed to set stream output device:', err);
+    }
+  }
+
   onResumed(cb: () => void) {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);
@@ -194,8 +254,32 @@ export class AudioManager {
       try {
         await this.ctx.resume();
         console.log('[AudioManager] AudioContext resumed.');
+        // setSinkId is ignored while the context is suspended, so the
+        // applyOutputDevice() call in initContext may have been dropped.
+        // Re-apply now that the context is running.
+        await this.applyOutputDevice();
       } catch (err) {
         console.error('[AudioManager] Failed to resume context:', err);
+      }
+    }
+  }
+
+  /**
+   * Resumes the stream (screen-share audio) context. Created lazily on
+   * first use so a user who never watches a stream pays nothing for it.
+   */
+  async resumeStreamContext() {
+    if (!this.streamCtx) this.initStreamContext();
+    if (this.streamCtx && this.streamCtx.state === 'suspended') {
+      try {
+        await this.streamCtx.resume();
+        console.log('[AudioManager] Stream AudioContext resumed.');
+        // setSinkId is ignored while the context is suspended, so the
+        // applyStreamOutputDevice() call in initStreamContext may have
+        // been dropped. Re-apply now that the context is running.
+        await this.applyStreamOutputDevice();
+      } catch (err) {
+        console.error('[AudioManager] Failed to resume stream context:', err);
       }
     }
   }
@@ -672,6 +756,16 @@ export class AudioManager {
   }
 
   /**
+   * Ensures the stream (screen-share audio) AudioContext exists and returns
+   * it. Unlike `getStreamContext()`, this never returns null — it lazily
+   * creates the context if it hasn't been initialised yet.
+   */
+  ensureStreamContext(): AudioContext {
+    if (!this.streamCtx) this.initStreamContext();
+    return this.streamCtx!;
+  }
+
+  /**
    * Returns the master output bus (masterBoost → masterCompressor → ctx.destination).
    * All audio (remote voice, streams, effects) routes through this node.
    * The +3dB boost raises perceived loudness; the compressor catches peaks.
@@ -680,6 +774,17 @@ export class AudioManager {
   getMasterOutput(): AudioNode {
     if (!this.ctx) this.initContext();
     return this.masterBoost!;
+  }
+
+  /**
+   * Returns the stream master output bus (streamMasterBoost →
+   * streamMasterCompressor → streamCtx.destination). Remote screen-share
+   * audio routes through this node so it follows the stream output device
+   * instead of the voice output device.
+   */
+  getStreamMasterOutput(): AudioNode {
+    if (!this.streamCtx) this.initStreamContext();
+    return this.streamMasterBoost!;
   }
 
   /**
@@ -704,8 +809,26 @@ export class AudioManager {
    * Plays a short test tone through the master output bus, exercising the
    * current setSinkId binding. Used by the "Test Sound" button in audio
    * settings to confirm that audio is reaching the chosen output device.
+   * Pass `'stream'` to exercise the screen-share audio bus instead.
    */
-  async playTestTone(): Promise<void> {
+  async playTestTone(bus: 'voice' | 'stream' = 'voice'): Promise<void> {
+    if (bus === 'stream') {
+      await this.resumeStreamContext();
+      if (!this.streamCtx) return;
+      const osc = this.streamCtx.createOscillator();
+      osc.frequency.value = 440;
+      const gain = this.streamCtx.createGain();
+      // Soft envelope to avoid pop on start/stop.
+      const now = this.streamCtx.currentTime;
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(0.15, now + 0.02);
+      gain.gain.linearRampToValueAtTime(0, now + 0.4);
+      osc.connect(gain);
+      gain.connect(this.streamMasterBoost!);
+      osc.start(now);
+      osc.stop(now + 0.45);
+      return;
+    }
     await this.resumeContext();
     if (!this.ctx) return;
     const osc = this.ctx.createOscillator();
@@ -724,5 +847,9 @@ export class AudioManager {
 
   getContext(): AudioContext | null {
     return this.ctx;
+  }
+
+  getStreamContext(): AudioContext | null {
+    return this.streamCtx;
   }
 }

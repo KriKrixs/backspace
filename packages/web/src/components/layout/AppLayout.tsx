@@ -98,13 +98,18 @@ export function AppLayout() {
     return () => observer.disconnect();
   }, []);
 
-  // Sync persisted output device preference to AudioManager.
+  // Sync persisted output device preferences to AudioManager.
   // AudioManager defers setSinkId until the AudioContext is actually created,
-  // so this is safe to call before any user interaction.
+  // so this is safe to call before any user interaction. The stream bus is
+  // independent: screen-share audio follows its own device.
   const outputDeviceId = useVoiceStore((s) => s.outputDeviceId);
   useEffect(() => {
     AudioManager.getInstance().setOutputDevice(outputDeviceId);
   }, [outputDeviceId]);
+  const streamOutputDeviceId = useVoiceStore((s) => s.streamOutputDeviceId);
+  useEffect(() => {
+    AudioManager.getInstance().setStreamOutputDevice(streamOutputDeviceId);
+  }, [streamOutputDeviceId]);
 
   // Audio device hot-plug handler.
   //
@@ -189,6 +194,7 @@ export function AppLayout() {
       const am = AudioManager.getInstance();
       const inputId = useVoiceStore.getState().inputDeviceId;
       const outputId = useVoiceStore.getState().outputDeviceId;
+      const streamOutputId = useVoiceStore.getState().streamOutputDeviceId;
       // Re-acquire input only if user is on 'default' AND a stream is live.
       // Anything else: persisted ID is concrete, stream stays bound correctly.
       if (inputId === 'default' && am.hasActiveStream()) {
@@ -196,6 +202,9 @@ export function AppLayout() {
       }
       if (outputId === 'default') {
         try { await am.setOutputDevice('default'); } catch { /* setSinkId may not exist on Safari */ }
+      }
+      if (streamOutputId === 'default') {
+        try { await am.setStreamOutputDevice('default'); } catch { /* setSinkId may not exist on Safari */ }
       }
     };
 

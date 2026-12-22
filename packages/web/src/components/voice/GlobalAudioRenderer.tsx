@@ -19,6 +19,7 @@ function AudioTrackElement({
   someoneIsSpeaking,
   attenuationEnabled,
   attenuationStrength,
+  bus = 'voice',
 }: {
   track: MediaStreamTrack | null;
   globalVolume: number;
@@ -29,6 +30,7 @@ function AudioTrackElement({
   someoneIsSpeaking: boolean;
   attenuationEnabled: boolean;
   attenuationStrength: number;
+  bus?: 'voice' | 'stream';
 }) {
   const globalScale = globalVolume / 100;
   const sourceScale = perSourceVolume / 100;
@@ -45,6 +47,7 @@ function AudioTrackElement({
     track,
     volume: finalVolume,
     muted: shouldMute,
+    bus,
   });
 
   // The <audio> element is always muted — it serves only as a Chrome
@@ -117,7 +120,9 @@ export function GlobalAudioRenderer() {
               />
             )}
 
-            {/* Screen share audio — only when user opted in to watch */}
+            {/* Screen share audio — only when user opted in to watch.
+                Plays through the stream bus, so it follows the separate
+                stream output device instead of the voice output device. */}
             {p.screenAudioTrack && watchingStreams.has(p.userId) && (
               <AudioTrackElement
                 track={p.screenAudioTrack}
@@ -129,6 +134,7 @@ export function GlobalAudioRenderer() {
                 someoneIsSpeaking={someoneIsSpeaking}
                 attenuationEnabled={streamAttenuationEnabled}
                 attenuationStrength={streamAttenuationStrength}
+                bus="stream"
               />
             )}
           </React.Fragment>

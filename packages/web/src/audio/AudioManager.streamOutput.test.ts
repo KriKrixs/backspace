@@ -1,0 +1,185 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+vi.mock('@sapphi-red/web-noise-suppressor', () => ({
+  RnnoiseWorkletNode: class {}, loadRnnoise: vi.fn(),
+}));
+import { AudioManager } from './AudioManager';
+
+interface FakeNode {
+  connect: ReturnType<typeof vi.fn>;
+  disconnect: ReturnType<typeof vi.fn>;
+  gain?: FakeParam;
+  threshold?: FakeParam;
+  knee?: FakeParam;
+  ratio?: FakeParam;
+  attack?: FakeParam;
+  release?: FakeParam;
+}
+
+interface FakeParam {
+  value: number;
+  setValueAtTime: ReturnType<typeof vi.fn>;
+  linearRampToValueAtTime: ReturnType<typeof vi.fn>;
+  setTargetAtTime: ReturnType<typeof vi.fn>;
+}
+
+function makeFakeParam(value: number): FakeParam {
+  return {
+    value,
+    setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+    setTargetAtTime: vi.fn(),
+  };
+}
+
+function makeFakeContext() {
+  const node = (): FakeNode => ({ connect: vi.fn(), disconnect: vi.fn() });
+  const ctx = {
+    state: 'running',
+    currentTime: 0,
+    destination: node(),
+    sampleRate: 48000,
+    createGain: () => ({ ...node(), gain: makeFakeParam(1) }),
+    createDynamicsCompressor: () => ({
+      ...node(),
+      threshold: makeFakeParam(0),
+      knee: makeFakeParam(0),
+      ratio: makeFakeParam(1),
+      attack: makeFakeParam(0),
+      release: makeFakeParam(0),
+    }),
+    createAnalyser: () => ({ ...node(), fftSize: 256, frequencyBinCount: 128 }),
+    createMediaStreamDestination: () => ({ ...node(), stream: { getAudioTracks: () => [] } }),
+    createMediaStreamSource: () => node(),
+    createOscillator: vi.fn(() => ({ ...node(), frequency: makeFakeParam(0), start: vi.fn(), stop: vi.fn() })),
+    createChannelMerger: () => node(),
+    audioWorklet: { addModule: vi.fn().mockResolvedValue(undefined) },
+    resume: vi.fn().mockResolvedValue(undefined),
+    setSinkId: vi.fn().mockResolvedValue(undefined),
+    onstatechange: null as (() => void) | null,
+  };
+  return ctx;
+}
+
+describe('AudioManager stream output bus', () => {
+  const am = AudioManager.getInstance();
+  const state = am as unknown as {
+    ctx: ReturnType<typeof makeFakeContext> | null;
+    streamCtx: ReturnType<typeof makeFakeContext> | null;
+    masterBoost: FakeNode | null;
+    streamMasterBoost: FakeNode | null;
+    desiredOutputDeviceId: string;
+    desiredStreamOutputDeviceId: string;
+    isInitialized: boolean;
+  };
+
+  beforeEach(() => {
+    state.ctx = null;
+    state.streamCtx = null;
+    state.masterBoost = null;
+    state.streamMasterBoost = null;
+    state.desiredOutputDeviceId = 'default';
+    state.desiredStreamOutputDeviceId = 'default';
+    state.isInitialized = false;
+    vi.stubGlobal('AudioContext', class {
+      constructor() { return makeFakeContext(); }
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('routes voice and stream outputs through separate contexts', async () => {
+    // Both setters defer until their context exists; create both first.
+    am.ensureContext();
+    am.ensureStreamContext();
+    await am.setOutputDevice('voice-speakers');
+    await am.setStreamOutputDevice('stream-speakers');
+
+    expect(state.ctx).not.toBeNull();
+    expect(state.streamCtx).not.toBeNull();
+    expect(state.ctx).not.toBe(state.streamCtx);
+    expect(state.ctx!.setSinkId).toHaveBeenCalledWith('voice-speakers');
+    expect(state.streamCtx!.setSinkId).toHaveBeenCalledWith('stream-speakers');
+    // Each context only ever received its own device.
+    expect(state.ctx!.setSinkId).not.toHaveBeenCalledWith('stream-speakers');
+    expect(state.streamCtx!.setSinkId).not.toHaveBeenCalledWith('voice-speakers');
+  });
+
+  it('maps "default" to an empty sink id on both buses', async () => {
+    am.ensureContext();
+    am.ensureStreamContext();
+    await am.setOutputDevice('default');
+    await am.setStreamOutputDevice('default');
+
+    expect(state.ctx!.setSinkId).toHaveBeenCalledWith('');
+    expect(state.streamCtx!.setSinkId).toHaveBeenCalledWith('');
+  });
+
+  it('defers the stream sink until the stream context exists', async () => {
+    // No context yet: the preference is remembered, nothing is applied.
+    await am.setStreamOutputDevice('stream-speakers');
+    expect(state.streamCtx).toBeNull();
+
+    // First use creates the context and applies the pending preference.
+    const ctx = am.ensureStreamContext();
+    expect(ctx).toBe(state.streamCtx);
+    expect(state.streamCtx!.setSinkId).toHaveBeenCalledWith('stream-speakers');
+  });
+
+  it('re-applies the stream sink after resume (setSinkId is ignored while suspended)', async () => {
+    am.ensureStreamContext();
+    await am.setStreamOutputDevice('stream-speakers');
+    const callsBefore = state.streamCtx!.setSinkId.mock.calls.length;
+
+    state.streamCtx!.state = 'suspended';
+    await am.resumeStreamContext();
+
+    expect(state.streamCtx!.resume).toHaveBeenCalledTimes(1);
+    expect(state.streamCtx!.setSinkId.mock.calls.length).toBeGreaterThan(callsBefore);
+    expect(state.streamCtx!.setSinkId).toHaveBeenLastCalledWith('stream-speakers');
+  });
+
+  it('re-applies the voice sink after resume (setSinkId is ignored while suspended)', async () => {
+    am.ensureContext();
+    await am.setOutputDevice('voice-speakers');
+    const callsBefore = state.ctx!.setSinkId.mock.calls.length;
+
+    state.ctx!.state = 'suspended';
+    await am.resumeContext();
+
+    expect(state.ctx!.resume).toHaveBeenCalledTimes(1);
+    expect(state.ctx!.setSinkId.mock.calls.length).toBeGreaterThan(callsBefore);
+    expect(state.ctx!.setSinkId).toHaveBeenLastCalledWith('voice-speakers');
+  });
+
+  it('keeps the voice bus untouched when only the stream device changes', async () => {
+    am.ensureContext();
+    am.ensureStreamContext();
+    await am.setOutputDevice('voice-speakers');
+    const voiceCalls = state.ctx!.setSinkId.mock.calls.length;
+
+    await am.setStreamOutputDevice('stream-speakers');
+
+    expect(state.ctx!.setSinkId.mock.calls.length).toBe(voiceCalls);
+    expect(state.streamCtx!.setSinkId).toHaveBeenCalledWith('stream-speakers');
+  });
+
+  it('exposes distinct master outputs for the two buses', () => {
+    expect(am.getMasterOutput()).toBe(state.masterBoost);
+    expect(am.getStreamMasterOutput()).toBe(state.streamMasterBoost);
+    expect(am.getMasterOutput()).not.toBe(am.getStreamMasterOutput());
+  });
+
+  it('plays the test tone on the requested bus', async () => {
+    await am.playTestTone('stream');
+    expect(state.streamCtx).not.toBeNull();
+    expect(state.streamCtx!.createOscillator).toHaveBeenCalled();
+    expect(state.ctx).toBeNull();
+
+    await am.playTestTone();
+    expect(state.ctx).not.toBeNull();
+    expect(state.ctx!.createOscillator).toHaveBeenCalled();
+  });
+});
