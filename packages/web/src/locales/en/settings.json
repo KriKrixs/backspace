@@ -54,6 +54,7 @@
       "title": "Stream Output Device",
       "checkingAccess": "Checking audio access…",
       "device": {
+        "followVoice": "Same as voice output",
         "systemDefault": "System Default",
         "unsupported": "This browser doesn't support choosing an output device. Audio plays to the system default."
       },

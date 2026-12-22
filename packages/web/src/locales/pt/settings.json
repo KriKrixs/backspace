@@ -54,6 +54,7 @@
       "title": "Dispositivo de saída de transmissões",
       "checkingAccess": "Verificando acesso ao áudio…",
       "device": {
+        "followVoice": "Mesmo que a saída de voz",
         "systemDefault": "Padrão do sistema",
         "unsupported": "Este navegador não permite escolher um dispositivo de saída. O áudio é reproduzido no padrão do sistema."
       },

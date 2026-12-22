@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useVoiceStore } from './voiceStore';
+import { STREAM_OUTPUT_FOLLOW_VOICE } from '../utils/outputDeviceIds';
 
 // AudioManager loads an AudioWorklet module that jsdom cannot evaluate.
 vi.mock('../audio/AudioManager', () => ({
@@ -24,8 +25,14 @@ function storedState(): Record<string, unknown> {
 }
 
 describe('voiceStore stream output device', () => {
-  it('defaults to the system default', () => {
-    expect(useVoiceStore.getInitialState().streamOutputDeviceId).toBe('default');
+  it('defaults to following the voice output device', () => {
+    expect(useVoiceStore.getInitialState().streamOutputDeviceId).toBe(STREAM_OUTPUT_FOLLOW_VOICE);
+  });
+
+  it('resets to following the voice output device', () => {
+    useVoiceStore.getState().setStreamOutputDevice('stream-speakers');
+    useVoiceStore.getState().reset();
+    expect(useVoiceStore.getState().streamOutputDeviceId).toBe(STREAM_OUTPUT_FOLLOW_VOICE);
   });
 
   it('persists the stream output device independently of the voice output device', () => {
@@ -38,7 +45,7 @@ describe('voiceStore stream output device', () => {
     expect(storedState().streamOutputDeviceId).toBe('stream-speakers');
   });
 
-  it('keeps the default when a stored state predates the key', async () => {
+  it('falls back to following the voice output when a stored state predates the key', async () => {
     const version = useVoiceStore.persist.getOptions().version;
     localStorage.setItem(
       STORAGE_KEY,
@@ -48,7 +55,7 @@ describe('voiceStore stream output device', () => {
     await useVoiceStore.persist.rehydrate();
 
     expect(useVoiceStore.getState().outputDeviceId).toBe('voice-speakers');
-    expect(useVoiceStore.getState().streamOutputDeviceId).toBe('default');
+    expect(useVoiceStore.getState().streamOutputDeviceId).toBe(STREAM_OUTPUT_FOLLOW_VOICE);
   });
 
   it('prunes a stale stream output device without touching the voice one', async () => {
@@ -64,6 +71,39 @@ describe('voiceStore stream output device', () => {
     await useVoiceStore.getState().pruneStaleDevices();
 
     expect(useVoiceStore.getState().outputDeviceId).toBe('voice-speakers');
+    expect(useVoiceStore.getState().streamOutputDeviceId).toBe(STREAM_OUTPUT_FOLLOW_VOICE);
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps following the voice output when pruning, even if the voice device is gone', async () => {
+    useVoiceStore.setState({ outputDeviceId: 'gone', streamOutputDeviceId: STREAM_OUTPUT_FOLLOW_VOICE });
+    vi.stubGlobal('navigator', {
+      mediaDevices: {
+        enumerateDevices: vi.fn().mockResolvedValue([
+          { kind: 'audiooutput', deviceId: 'other-speakers' },
+        ]),
+      },
+    });
+
+    await useVoiceStore.getState().pruneStaleDevices();
+
+    expect(useVoiceStore.getState().outputDeviceId).toBe('default');
+    expect(useVoiceStore.getState().streamOutputDeviceId).toBe(STREAM_OUTPUT_FOLLOW_VOICE);
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps an explicit system default when pruning', async () => {
+    useVoiceStore.setState({ outputDeviceId: 'voice-speakers', streamOutputDeviceId: 'default' });
+    vi.stubGlobal('navigator', {
+      mediaDevices: {
+        enumerateDevices: vi.fn().mockResolvedValue([
+          { kind: 'audiooutput', deviceId: 'voice-speakers' },
+        ]),
+      },
+    });
+
+    await useVoiceStore.getState().pruneStaleDevices();
+
     expect(useVoiceStore.getState().streamOutputDeviceId).toBe('default');
     vi.unstubAllGlobals();
   });

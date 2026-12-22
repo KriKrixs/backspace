@@ -4,6 +4,7 @@ vi.mock('@sapphi-red/web-noise-suppressor', () => ({
   RnnoiseWorkletNode: class {}, loadRnnoise: vi.fn(),
 }));
 import { AudioManager } from './AudioManager';
+import { STREAM_OUTPUT_FOLLOW_VOICE } from '../utils/outputDeviceIds';
 
 interface FakeNode {
   connect: ReturnType<typeof vi.fn>;
@@ -81,7 +82,7 @@ describe('AudioManager stream output bus', () => {
     state.streamMasterBoost = null;
     state.streamKeepAliveOscillator = null;
     state.desiredOutputDeviceId = 'default';
-    state.desiredStreamOutputDeviceId = 'default';
+    state.desiredStreamOutputDeviceId = STREAM_OUTPUT_FOLLOW_VOICE;
     state.isInitialized = false;
     vi.stubGlobal('AudioContext', class {
       constructor() { return makeFakeContext(); }
@@ -96,8 +97,10 @@ describe('AudioManager stream output bus', () => {
     // Both setters defer until their context exists; create both first.
     am.ensureContext();
     am.ensureStreamContext();
-    await am.setOutputDevice('voice-speakers');
+    // Pin the stream bus to its own device first: while it follows the
+    // voice output, a voice change legitimately reaches the stream context.
     await am.setStreamOutputDevice('stream-speakers');
+    await am.setOutputDevice('voice-speakers');
 
     expect(state.ctx).not.toBeNull();
     expect(state.streamCtx).not.toBeNull();
@@ -119,6 +122,64 @@ describe('AudioManager stream output bus', () => {
     expect(state.streamCtx!.setSinkId).toHaveBeenCalledWith('');
   });
 
+  it('follows the voice output device while the stream bus is on follow-voice', async () => {
+    am.ensureContext();
+    am.ensureStreamContext();
+    await am.setStreamOutputDevice(STREAM_OUTPUT_FOLLOW_VOICE);
+    await am.setOutputDevice('voice-speakers');
+
+    expect(state.streamCtx!.setSinkId).toHaveBeenLastCalledWith('voice-speakers');
+  });
+
+  it('follows the voice output device when the stream context is created after the voice device', async () => {
+    am.ensureContext();
+    await am.setOutputDevice('voice-speakers');
+
+    am.ensureStreamContext();
+
+    expect(state.streamCtx!.setSinkId).toHaveBeenCalledWith('voice-speakers');
+  });
+
+  it('maps follow-voice to an empty sink id when the voice output is the system default', async () => {
+    am.ensureContext();
+    am.ensureStreamContext();
+    await am.setStreamOutputDevice(STREAM_OUTPUT_FOLLOW_VOICE);
+    await am.setOutputDevice('default');
+
+    expect(state.streamCtx!.setSinkId).toHaveBeenLastCalledWith('');
+  });
+
+  it('stops following the voice output once a concrete stream device is chosen', async () => {
+    am.ensureContext();
+    am.ensureStreamContext();
+    await am.setStreamOutputDevice(STREAM_OUTPUT_FOLLOW_VOICE);
+    await am.setStreamOutputDevice('stream-speakers');
+    const streamCalls = state.streamCtx!.setSinkId.mock.calls.length;
+
+    await am.setOutputDevice('voice-speakers');
+
+    expect(state.streamCtx!.setSinkId.mock.calls.length).toBe(streamCalls);
+    expect(state.streamCtx!.setSinkId).toHaveBeenLastCalledWith('stream-speakers');
+  });
+
+  it('resumes the stream context from resumeContext when it exists and is suspended', async () => {
+    am.ensureContext();
+    am.ensureStreamContext();
+    state.streamCtx!.state = 'suspended';
+
+    await am.resumeContext();
+
+    expect(state.streamCtx!.resume).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not create the stream context from resumeContext', async () => {
+    am.ensureContext();
+
+    await am.resumeContext();
+
+    expect(state.streamCtx).toBeNull();
+  });
+
   it('defers the stream sink until the stream context exists', async () => {
     // No context yet: the preference is remembered, nothing is applied.
     await am.setStreamOutputDevice('stream-speakers');
@@ -130,7 +191,7 @@ describe('AudioManager stream output bus', () => {
     expect(state.streamCtx!.setSinkId).toHaveBeenCalledWith('stream-speakers');
   });
 
-  it('re-applies the stream sink after resume (setSinkId is ignored while suspended)', async () => {
+  it('re-applies the stream sink after resume', async () => {
     am.ensureStreamContext();
     await am.setStreamOutputDevice('stream-speakers');
     const callsBefore = state.streamCtx!.setSinkId.mock.calls.length;
@@ -143,7 +204,7 @@ describe('AudioManager stream output bus', () => {
     expect(state.streamCtx!.setSinkId).toHaveBeenLastCalledWith('stream-speakers');
   });
 
-  it('re-applies the voice sink after resume (setSinkId is ignored while suspended)', async () => {
+  it('re-applies the voice sink after resume', async () => {
     am.ensureContext();
     await am.setOutputDevice('voice-speakers');
     const callsBefore = state.ctx!.setSinkId.mock.calls.length;

@@ -9,6 +9,8 @@ export interface DeviceChangeRecoveryAudio {
 export interface DeviceChangeRecoveryState {
   inputDeviceId: string;
   outputDeviceId: string;
+  /** Stream sink to re-apply, already resolved: the follow-voice sentinel
+   *  must be replaced with the current `outputDeviceId` by the caller. */
   streamOutputDeviceId: string;
 }
 
@@ -29,8 +31,10 @@ export interface DeviceChangeRecoveryState {
  * `setSinkId` binding while the context keeps running, and
  * `pruneStaleDevices` cannot always confirm the device is gone (labels
  * hidden pre-permission, enumeration failure). Re-issuing `setSinkId`
- * with the desired id is idempotent, so re-applying unconditionally
- * re-binds a dropped sink without disturbing a healthy one. The two
+ * with the desired id is harmless, so re-applying unconditionally
+ * re-binds a dropped sink without disturbing a healthy one (per the
+ * Web Audio spec, re-applying the *current* id returns immediately, so
+ * this only helps when the binding was actually dropped). The two
  * buses are independent: each context keeps its own sink binding.
  *
  * All failures are swallowed: a `setSinkId` rejection (e.g. Safari has

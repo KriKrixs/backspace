@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AudioManager } from '../../../../audio/AudioManager';
+import { useVoiceStore } from '../../../../stores/voiceStore';
 import { useAudioDevices } from '../../../../hooks/useAudioDevices';
+import { STREAM_OUTPUT_FOLLOW_VOICE } from '../../../../utils/outputDeviceIds';
 import { DropdownItem } from './SettingsPickerPrimitives';
 
 /**
@@ -46,6 +48,7 @@ const PICKER_KEYS = {
   },
   'voice.streamOutput': {
     checkingAccess: 'voice.streamOutput.checkingAccess',
+    followVoice: 'voice.streamOutput.device.followVoice',
     systemDefault: 'voice.streamOutput.device.systemDefault',
     unsupported: 'voice.streamOutput.device.unsupported',
     permissionDescription: 'voice.streamOutput.permissionPrompt.description',
@@ -134,14 +137,23 @@ export function OutputDevicePicker({ deviceId, onSelect, bus, i18nPrefix }: Outp
   // current default, but the picker is hidden.
   const showPicker = permState === 'granted' && supportsSinkId;
   const systemDefaultLabel = t(keys.systemDefault);
-  const selectedLabel = deviceId === 'default'
-    ? systemDefaultLabel
-    : outputLabels.get(deviceId) ?? systemDefaultLabel;
+  const followVoiceLabel = bus === 'stream' && 'followVoice' in keys ? t(keys.followVoice) : null;
+  const selectedLabel = deviceId === STREAM_OUTPUT_FOLLOW_VOICE && followVoiceLabel !== null
+    ? followVoiceLabel
+    : deviceId === 'default'
+      ? systemDefaultLabel
+      : outputLabels.get(deviceId) ?? systemDefaultLabel;
 
   const handleSelect = (id: string) => {
     onSelect(id);
     const am = AudioManager.getInstance();
-    (bus === 'stream' ? am.setStreamOutputDevice(id) : am.setOutputDevice(id)).catch(() => {});
+    // The stream bus resolves the follow-voice sentinel against the
+    // current voice output device; AudioManager keeps the sentinel
+    // itself so later voice changes keep following.
+    const resolved = bus === 'stream' && id === STREAM_OUTPUT_FOLLOW_VOICE
+      ? useVoiceStore.getState().outputDeviceId
+      : id;
+    (bus === 'stream' ? am.setStreamOutputDevice(resolved) : am.setOutputDevice(id)).catch(() => {});
     setListOpen(false);
   };
 
@@ -161,6 +173,9 @@ export function OutputDevicePicker({ deviceId, onSelect, bus, i18nPrefix }: Outp
         </button>
         {listOpen && (
           <div className="mt-1 rounded-md bg-surface-base border border-border-hard py-1 max-h-64 overflow-y-auto">
+            {followVoiceLabel !== null && (
+              <DropdownItem label={followVoiceLabel} active={deviceId === STREAM_OUTPUT_FOLLOW_VOICE} onClick={() => handleSelect(STREAM_OUTPUT_FOLLOW_VOICE)} />
+            )}
             <DropdownItem label={systemDefaultLabel} active={deviceId === 'default'} onClick={() => handleSelect('default')} />
             {outputs.filter(d => d.deviceId !== 'default').map((d) => (
               <DropdownItem

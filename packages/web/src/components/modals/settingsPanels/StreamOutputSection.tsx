@@ -5,10 +5,12 @@ import { SectionShell } from './_shared/SettingsPickerPrimitives';
 import { OutputDevicePicker, platformSupportsOutputSelection } from './_shared/OutputDevicePicker';
 
 /**
- * Output device for remote screen-share audio only. Independent of the
- * voice output device: screen-share audio plays through AudioManager's
- * separate stream AudioContext, so the two can be routed to different
- * devices (e.g. voice on headphones, streams on speakers).
+ * Output device for remote screen-share audio only. Defaults to
+ * "Same as voice output" (the follow-voice sentinel), so existing users
+ * keep hearing streams on their voice device; picking a concrete device
+ * or "System Default" routes screen-share audio independently through
+ * AudioManager's separate stream AudioContext (e.g. voice on headphones,
+ * streams on speakers).
  *
  * Hidden entirely on platforms with no per-element output routing (iOS
  * Safari) — see `platformSupportsOutputSelection`.

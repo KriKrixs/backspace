@@ -54,6 +54,7 @@
       "title": "Stream-Ausgabegerät",
       "checkingAccess": "Audiozugriff wird geprüft…",
       "device": {
+        "followVoice": "Wie Sprachausgabe",
         "systemDefault": "Systemstandard",
         "unsupported": "Dieser Browser unterstützt die Auswahl eines Ausgabegeräts nicht. Der Ton wird über den Systemstandard ausgegeben."
       },

@@ -54,6 +54,7 @@
       "title": "直播输出设备",
       "checkingAccess": "正在检查音频权限…",
       "device": {
+        "followVoice": "与语音输出相同",
         "systemDefault": "系统默认",
         "unsupported": "此浏览器不支持选择输出设备。音频将通过系统默认设备播放。"
       },

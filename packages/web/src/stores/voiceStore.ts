@@ -7,6 +7,7 @@ import { clampThresholdDb, VOICE_GATE_DEFAULT_THRESHOLD_DB } from '../audio/voic
 import { useSpaceStore, getChannelOrigin, getMyUserIdForOrigin } from './spaceStore';
 import { isElectron } from '../platform/platform';
 import { resumeAfkMedia } from '../utils/voiceActions';
+import { STREAM_OUTPUT_FOLLOW_VOICE } from '../utils/outputDeviceIds';
 
 export interface ScreenShareConfig {
   height: number | 'native';
@@ -138,7 +139,11 @@ export interface VoiceState {
   outputVolume: number; // 0-200 (100 = default)
   inputDeviceId: string;
   outputDeviceId: string;
-  /** Output device for remote screen-share audio only; independent of `outputDeviceId` (voice + sound effects). */
+  /**
+   * Output device for remote screen-share audio only. `STREAM_OUTPUT_FOLLOW_VOICE`
+   * (the default) follows `outputDeviceId`; `'default'` is the system default;
+   * any other value is a concrete device id independent of the voice output.
+   */
   streamOutputDeviceId: string;
   cameraDeviceId: string | null; // null = auto-select on next camera enable
   focusedParticipantId: string | null;
@@ -361,7 +366,7 @@ export const useVoiceStore = create<VoiceState>()(
       outputVolume: 100,
       inputDeviceId: 'default',
       outputDeviceId: 'default',
-      streamOutputDeviceId: 'default',
+      streamOutputDeviceId: STREAM_OUTPUT_FOLLOW_VOICE,
       cameraDeviceId: null,
       focusedParticipantId: null,
       screenShareConfig: { height: 720, fps: 60, mode: 'gaming', customBitrateKbps: null, shareAudio: !isElectron(), codec: 'vp9' },
@@ -631,8 +636,10 @@ export const useVoiceStore = create<VoiceState>()(
           if (audioOutIds.size > 0 && s.outputDeviceId !== 'default' && !audioOutIds.has(s.outputDeviceId)) {
             next.outputDeviceId = 'default';
           }
-          if (audioOutIds.size > 0 && s.streamOutputDeviceId !== 'default' && !audioOutIds.has(s.streamOutputDeviceId)) {
-            next.streamOutputDeviceId = 'default';
+          if (audioOutIds.size > 0 && s.streamOutputDeviceId !== 'default'
+            && s.streamOutputDeviceId !== STREAM_OUTPUT_FOLLOW_VOICE
+            && !audioOutIds.has(s.streamOutputDeviceId)) {
+            next.streamOutputDeviceId = STREAM_OUTPUT_FOLLOW_VOICE;
           }
           if (videoInIds.size > 0 && s.cameraDeviceId !== null && !videoInIds.has(s.cameraDeviceId)) {
             next.cameraDeviceId = null;
@@ -942,7 +949,7 @@ export const useVoiceStore = create<VoiceState>()(
         outputVolume: 100,
         inputDeviceId: 'default',
         outputDeviceId: 'default',
-        streamOutputDeviceId: 'default',
+        streamOutputDeviceId: STREAM_OUTPUT_FOLLOW_VOICE,
         cameraDeviceId: null,
         focusedParticipantId: null,
         participantVolumes: new Map(),

@@ -51,6 +51,7 @@ import { useVoiceStore } from '../../stores/voiceStore';
 import { AudioManager } from '../../audio/AudioManager';
 import { isAppSystemAudioSource, userDevicesSignature } from '../../utils/systemAudioSource';
 import { reacquireLiveStream } from '../../utils/deviceChangeRecovery';
+import { STREAM_OUTPUT_FOLLOW_VOICE } from '../../utils/outputDeviceIds';
 
 export function AppLayout() {
   const { t } = useTranslation('common');
@@ -101,16 +102,19 @@ export function AppLayout() {
 
   // Sync persisted output device preferences to AudioManager.
   // AudioManager defers setSinkId until the AudioContext is actually created,
-  // so this is safe to call before any user interaction. The stream bus is
-  // independent: screen-share audio follows its own device.
+  // so this is safe to call before any user interaction. The stream bus
+  // follows the voice output device while its persisted id is the
+  // follow-voice sentinel; otherwise it uses its own device.
   const outputDeviceId = useVoiceStore((s) => s.outputDeviceId);
   useEffect(() => {
     AudioManager.getInstance().setOutputDevice(outputDeviceId);
   }, [outputDeviceId]);
   const streamOutputDeviceId = useVoiceStore((s) => s.streamOutputDeviceId);
   useEffect(() => {
-    AudioManager.getInstance().setStreamOutputDevice(streamOutputDeviceId);
-  }, [streamOutputDeviceId]);
+    AudioManager.getInstance().setStreamOutputDevice(
+      streamOutputDeviceId === STREAM_OUTPUT_FOLLOW_VOICE ? outputDeviceId : streamOutputDeviceId,
+    );
+  }, [streamOutputDeviceId, outputDeviceId]);
 
   // Audio device hot-plug handler.
   //
@@ -124,7 +128,7 @@ export function AppLayout() {
   //       the new OS default. The downstream syncMic effect republishes.
   //   (3) Re-apply both output sinks with their persisted ids (see
   //       `reacquireLiveStream`): an OS-level removal can drop a running
-  //       context's setSinkId binding, and re-issuing it is idempotent.
+  //       context's setSinkId binding, and re-issuing it is harmless.
   //   (4) Toast on a *new* audioinput appearance (debounced + dedupe by groupId).
   //       Removals do not toast — the user already knows they unplugged it.
   useEffect(() => {
@@ -197,7 +201,9 @@ export function AppLayout() {
       await reacquireLiveStream(AudioManager.getInstance(), {
         inputDeviceId: s.inputDeviceId,
         outputDeviceId: s.outputDeviceId,
-        streamOutputDeviceId: s.streamOutputDeviceId,
+        streamOutputDeviceId: s.streamOutputDeviceId === STREAM_OUTPUT_FOLLOW_VOICE
+          ? s.outputDeviceId
+          : s.streamOutputDeviceId,
       });
     };
 

@@ -3,6 +3,7 @@ import rnnoiseWorkletPath from '@sapphi-red/web-noise-suppressor/rnnoiseWorklet.
 import rnnoiseWasmPath from '@sapphi-red/web-noise-suppressor/rnnoise.wasm?url';
 import rnnoiseWasmSimdPath from '@sapphi-red/web-noise-suppressor/rnnoise_simd.wasm?url';
 import voiceGateWorkletPath from './voiceGate.worklet.ts?worker&url';
+import { STREAM_OUTPUT_FOLLOW_VOICE } from '../utils/outputDeviceIds';
 import {
   resolveVoiceGateConfig,
   VOICE_GATE_DEFAULT_THRESHOLD_DB,
@@ -49,7 +50,10 @@ export class AudioManager {
 
   private currentInputDeviceId: string = 'default';
   private desiredOutputDeviceId: string = 'default';
-  private desiredStreamOutputDeviceId: string = 'default';
+  // `STREAM_OUTPUT_FOLLOW_VOICE` means the stream bus mirrors
+  // `desiredOutputDeviceId`; any other value is the stream bus's own
+  // desired sink ('default' = system default, otherwise a device id).
+  private desiredStreamOutputDeviceId: string = STREAM_OUTPUT_FOLLOW_VOICE;
   private currentStream: MediaStream | null = null;
   private isInitialized = false;
   
@@ -198,9 +202,9 @@ export class AudioManager {
 
     // Same keep-alive as the voice bus: Safari suspends a context it
     // detects as silent (e.g. while every stream track is muted), which
-    // would drop the sink binding and silence playback on unmute. A
-    // sub-bass oscillator at near-zero gain keeps the rendering thread
-    // alive without producing audible sound.
+    // would silence playback on unmute. A sub-bass oscillator at
+    // near-zero gain keeps the rendering thread alive without producing
+    // audible sound.
     this.streamKeepAliveOscillator = this.streamCtx.createOscillator();
     this.streamKeepAliveOscillator.frequency.value = 20;
     const streamKeepAliveGain = this.streamCtx.createGain();
@@ -232,6 +236,12 @@ export class AudioManager {
   async setOutputDevice(deviceId: string): Promise<void> {
     this.desiredOutputDeviceId = deviceId;
     await this.applyOutputDevice();
+    // While the stream bus follows the voice output, a voice change is
+    // also a stream change — including changes made from the quick
+    // output popup, which only calls this setter.
+    if (this.desiredStreamOutputDeviceId === STREAM_OUTPUT_FOLLOW_VOICE) {
+      await this.applyStreamOutputDevice();
+    }
   }
 
   private async applyOutputDevice(): Promise<void> {
@@ -258,9 +268,12 @@ export class AudioManager {
   private async applyStreamOutputDevice(): Promise<void> {
     if (!this.streamCtx || !('setSinkId' in this.streamCtx)) return;
     try {
-      const sinkId = this.desiredStreamOutputDeviceId === 'default' ? '' : this.desiredStreamOutputDeviceId;
+      const effective = this.desiredStreamOutputDeviceId === STREAM_OUTPUT_FOLLOW_VOICE
+        ? this.desiredOutputDeviceId
+        : this.desiredStreamOutputDeviceId;
+      const sinkId = effective === 'default' ? '' : effective;
       await (this.streamCtx as SinkCapableAudioContext).setSinkId(sinkId);
-      console.log(`[AudioManager] Stream output device set to: ${this.desiredStreamOutputDeviceId}`);
+      console.log(`[AudioManager] Stream output device set to: ${effective}`);
     } catch (err) {
       console.error('[AudioManager] Failed to set stream output device:', err);
     }
@@ -291,13 +304,22 @@ export class AudioManager {
       try {
         await this.ctx.resume();
         console.log('[AudioManager] AudioContext resumed.');
-        // setSinkId is ignored while the context is suspended, so the
-        // applyOutputDevice() call in initContext may have been dropped.
-        // Re-apply now that the context is running.
+        // Re-apply the sink: a context created while suspended may not
+        // have taken the applyOutputDevice() call in initContext, and
+        // re-issuing setSinkId with the desired id is harmless.
         await this.applyOutputDevice();
       } catch (err) {
         console.error('[AudioManager] Failed to resume context:', err);
       }
+    }
+    // The stream context is independent and may be suspended even when
+    // the voice context is not (e.g. after a tab switch). Resume it too
+    // so a first interaction brings both buses back, not just voice.
+    // No-op when it does not exist yet: it is created lazily on first
+    // stream use, and creating it here would pay for a context a user
+    // who never watches a stream does not need.
+    if (this.streamCtx) {
+      await this.resumeStreamContext();
     }
   }
 
@@ -311,9 +333,10 @@ export class AudioManager {
       try {
         await this.streamCtx.resume();
         console.log('[AudioManager] Stream AudioContext resumed.');
-        // setSinkId is ignored while the context is suspended, so the
-        // applyStreamOutputDevice() call in initStreamContext may have
-        // been dropped. Re-apply now that the context is running.
+        // Re-apply the sink: a context created while suspended may not
+        // have taken the applyStreamOutputDevice() call in
+        // initStreamContext, and re-issuing setSinkId with the desired
+        // id is harmless.
         await this.applyStreamOutputDevice();
       } catch (err) {
         console.error('[AudioManager] Failed to resume stream context:', err);
