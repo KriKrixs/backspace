@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, render as renderBare, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import type React from 'react';
 import userEvent from '@testing-library/user-event';
 import { FOCUSED_STREAM_CLICK_DELAY_MS, VoiceGrid } from './VoiceGrid';
 import { VoiceLayoutButton } from './VoiceLayoutButton';
@@ -25,6 +27,9 @@ vi.mock('../../hooks/useLiveKit', async (importOriginal) => {
     setStreamSubscription: vi.fn(),
   };
 });
+
+// The tiles' context menus navigate, so every render needs a router.
+const render = (ui: React.ReactElement) => renderBare(ui, { wrapper: MemoryRouter });
 
 function participant(identity: string, isLocal: boolean) {
   return {

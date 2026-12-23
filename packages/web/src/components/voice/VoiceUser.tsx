@@ -6,6 +6,8 @@ import { useContextMenuStore, type ContextMenuItem } from '../../stores/contextM
 import { buildParticipantMenuItems } from './voiceMenuItems';
 import { VoiceStatusBadges, useVoiceStatusBadges } from './VoiceStatusBadges';
 import { useVoiceParticipantMeta } from '../../hooks/useVoiceParticipantMeta';
+import { pointAnchor } from '../../hooks/useFloatingPosition';
+import { resolveChannelPerson, usePersonMenu } from '../ui/usePersonMenu';
 import type { UserTile } from '../../hooks/useLiveKit';
 
 interface VoiceUserProps {
@@ -27,6 +29,7 @@ export function VoiceUser({ tile, large, edgeToEdge = false, chromeVisible = tru
   const badges = useVoiceStatusBadges(participant);
 
   const openContextMenu = useContextMenuStore((s) => s.open);
+  const buildPersonItems = usePersonMenu();
 
   const [, forceUpdate] = useState(0);
 
@@ -64,16 +67,22 @@ export function VoiceUser({ tile, large, edgeToEdge = false, chromeVisible = tru
   // Context Menu
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
-      const hasParticipantMenu = !isLocal && currentVoiceChannelId !== null;
-      if (!hasParticipantMenu && !layoutMenuItem) return;
+      const items: ContextMenuItem[] = [];
+      if (layoutMenuItem) items.push(layoutMenuItem, { key: 'layout-sep', type: 'separator' });
+      if (!isLocal) {
+        items.push(...buildPersonItems(
+          resolveChannelPerson(currentVoiceChannelId, participant.userId, { user, origin: userOrigin }),
+          pointAnchor(e.clientX, e.clientY),
+        ));
+        // In a DM call the participant's items are about the person only.
+        if (currentVoiceChannelId) items.push(...buildParticipantMenuItems(participant.userId, currentVoiceChannelId));
+      }
+      if (items.length === 0) return;
       e.preventDefault();
       e.stopPropagation();
-      openContextMenu({ x: e.clientX, y: e.clientY }, [
-        ...(layoutMenuItem ? [layoutMenuItem, { key: 'layout-sep', type: 'separator' } as const] : []),
-        ...(hasParticipantMenu ? buildParticipantMenuItems(participant.userId, currentVoiceChannelId) : []),
-      ]);
+      openContextMenu({ x: e.clientX, y: e.clientY }, items);
     },
-    [isLocal, currentVoiceChannelId, participant.userId, openContextMenu, layoutMenuItem],
+    [isLocal, currentVoiceChannelId, participant.userId, user, userOrigin, openContextMenu, buildPersonItems, layoutMenuItem],
   );
 
   return (
