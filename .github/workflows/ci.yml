@@ -138,7 +138,7 @@ jobs:
           platforms: linux/amd64
           push: false
           load: true
-          tags: backspace:ci
+          tags: peervox:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -149,7 +149,7 @@ jobs:
           container=$(docker run --detach --network none \
             --env "JWT_SECRET=$secret" \
             --env BACKUP_DISABLED=true \
-            --env TRUSTED_PROXY_HOPS=0 backspace:ci)
+            --env TRUSTED_PROXY_HOPS=0 peervox:ci)
           trap 'docker rm --force "$container" >/dev/null' EXIT
           for _ in {1..30}; do
             if docker exec "$container" node --input-type=module -e '
@@ -158,7 +158,7 @@ jobs:
               const health = await fetch(`${origin}/api/health`, options);
               const page = await fetch(`${origin}/`, options);
               if (!health.ok || (await health.json()).status !== "ok" ||
-                  !page.ok || !(await page.text()).includes("<title>Backspace</title>")) {
+                  !page.ok || !(await page.text()).includes("<title>PeerVox</title>")) {
                 process.exitCode = 1;
               }
             ' 2>/dev/null; then

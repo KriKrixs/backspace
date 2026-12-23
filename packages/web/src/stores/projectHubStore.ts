@@ -3,7 +3,7 @@ import { browserHubStorage, readHubSeenVersion, writeHubSeenVersion } from '../u
 
 /**
  * Whether the home instance has updated since the signed-in user last opened
- * the Backspace page.
+ * the PeerVox page.
  *
  * The sidebar item, the mobile row, the mobile You tab and the page all read
  * this through `useHubUpdateState`, never by comparing versions themselves.
@@ -32,7 +32,7 @@ export function hubUpdateState(seenVersion: string | null, version: string | nul
 interface ProjectHubState {
   /** User id the value below belongs to; null before sign-in. */
   userId: string | null;
-  /** Last version this user saw on the Backspace page; null when none recorded. */
+  /** Last version this user saw on the PeerVox page; null when none recorded. */
   seenVersion: string | null;
   /** Load the stored value for `userId` (no-op when it is already loaded). */
   load: (userId: string | null) => void;

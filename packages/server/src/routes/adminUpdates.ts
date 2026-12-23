@@ -13,7 +13,7 @@ import type { InstanceUpdateStatus } from '@backspace/shared';
  *
  * There is no POST here and no way to trigger an update from the API. Applying
  * a container update from inside the container would require mounting
- * /var/run/docker.sock, which hands the container root on the host. Backspace
+ * /var/run/docker.sock, which hands the container root on the host. PeerVox
  * parses uploaded media, scrapes URLs for embeds, and accepts federation
  * payloads from remote instances, so any remote-code-execution bug in it would
  * become host root the moment that socket exists. The panel hands the operator

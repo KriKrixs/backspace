@@ -1,5 +1,5 @@
 # ============================================================
-# Backspace — Multi-stage Docker build
+# PeerVox — Multi-stage Docker build
 # ============================================================
 
 # Stage 1: Production dependencies

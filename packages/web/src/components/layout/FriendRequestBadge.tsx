@@ -3,7 +3,7 @@ import { useSocialStore, isIncomingRequest } from '../../stores/socialStore';
 import { UnreadCountBadge } from './UnreadCountBadge';
 
 /**
- * The count on the Backspace button of the space sidebar: friend requests
+ * The count on the PeerVox button of the space sidebar: friend requests
  * waiting for the user's answer, from every connected instance. The list
  * holds one entry per person, so a request mirrored on several instances
  * counts once. Unread DMs have their own bubbles (`SidebarDmBubbles`).

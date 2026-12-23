@@ -30,7 +30,7 @@ import { useAudioDevices } from '../../hooks/useAudioDevices';
 import { useInstanceUpdateBadge } from '../../hooks/useInstanceUpdateBadge';
 import { useHubUpdateState } from '../../hooks/useHubUpdateState';
 import { activeHomeNavItem } from '../../utils/homeNav';
-import { BackspaceMark } from '../projectHub/BackspaceMark';
+import { PeerVoxMark } from '../projectHub/PeerVoxMark';
 import { HubUpdateDot } from '../projectHub/HubUpdateDot';
 import { DropdownItem } from '../modals/settingsPanels/_shared/SettingsPickerPrimitives';
 import type { UserSettingsTab } from '../modals/UserSettings';
@@ -506,14 +506,14 @@ export function ChannelSidebar() {
           </div>
 
           <div
-            onClick={() => navigate('/backspace')}
+            onClick={() => navigate('/peervox')}
             className={`flex items-center gap-3 px-2 h-[42px] rounded-[6px] cursor-pointer mb-[2px] transition-colors group ${
-              activeHomeItem === 'backspace'
+              activeHomeItem === 'peervox'
                 ? 'bg-interactive-selected text-white'
                 : 'text-txt-tertiary hover:bg-interactive-hover hover:text-txt-secondary'
             }`}
           >
-            <BackspaceMark className={`flex-shrink-0 ${activeHomeItem === 'backspace' ? 'text-white' : 'opacity-70 group-hover:opacity-100'}`} />
+            <PeerVoxMark className={`flex-shrink-0 ${activeHomeItem === 'peervox' ? 'text-white' : 'opacity-70 group-hover:opacity-100'}`} />
             <span className="font-medium text-[16px]">{t('project:nav.label')}</span>
             {hubUpdate.state === 'updated' && <HubUpdateDot className="ml-auto" />}
           </div>

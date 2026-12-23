@@ -3,7 +3,7 @@
 Source files:
 - `packages/server/src/utils/embedClassifier.ts` — URL classification and provider detection
 - `packages/server/src/utils/embedResolver.ts` — URL extraction, embed resolution pipeline, DB persistence, batch fetching
-- `packages/server/src/utils/metadataFetcher.ts` — OpenGraph/HTML metadata scraping with Cheerio
+- `packages/server/src/utils/metadataFetcher.ts` — OpenGraph/HTML metadata scraping; `htmlMetadata.ts` reads the tags with htmlparser2
 - `packages/server/src/utils/ssrf.ts` — SSRF protection (URL validation, DNS resolution, per-hop redirect re-validation)
 - `packages/server/src/utils/ipClass.ts` (address classification: parses an IPv4, IPv6 or IPv4-mapped IPv6 address and reports which range it falls in)
 - `packages/web/src/components/chat/EmbedRenderer.tsx` — Client-side embed routing by type
@@ -211,15 +211,15 @@ Outbound fetches use `safeFetch()` (`ssrf.ts`), which follows redirects **manual
 ### Flow
 
 1. `safeFetch(url)` — SSRF-validated fetch (initial URL + every redirect hop); throws on block, caught to return `null`
-2. Request sent with `User-Agent: BackspaceBot/1.0`, 5-second timeout via `AbortController`
+2. Request sent with `User-Agent: PeerVoxBot/1.0`, 5-second timeout via `AbortController`
 3. **Content-Type detection** — if response is `image/*`, `video/*`, or `audio/*`, returns early with `contentType` field set (no HTML parsing)
 4. **Size guard** — rejects responses with `Content-Length > 512KB`
 5. **Stream-read with hard limit** — reads body via `ReadableStream`, stops at 512KB even for chunked (unknown-length) responses
-6. **HTML parsing** via Cheerio
+6. **HTML parsing** via `readHtmlMetadata()`: one htmlparser2 pass, no tree built
 
 ### Metadata Extraction
 
-Parsed from HTML using Cheerio with the following priority:
+Read from the HTML with the following priority:
 
 | Field | Primary Source | Fallback |
 |-------|---------------|----------|
@@ -328,7 +328,7 @@ Used for direct image URLs where dimensions are unknown (not provided by OG tags
 ### Headers
 
 ```
-User-Agent: BackspaceBot/1.0
+User-Agent: PeerVoxBot/1.0
 Accept: image/*
 Range: bytes=0-32767
 ```
@@ -510,7 +510,7 @@ Exposes `fetchUrlMetadata()` directly as a REST endpoint. Returns the `UrlMetada
 | `PROBE_TIMEOUT_MS` | 3,000ms | `embedResolver.ts` |
 | Metadata fetch timeout | 5,000ms | `metadataFetcher.ts` |
 | HTML body size limit | 512,000 bytes (512KB) | `metadataFetcher.ts` |
-| User-Agent | `BackspaceBot/1.0` | both fetchers |
+| User-Agent | `PeerVoxBot/1.0` | both fetchers |
 | Spotify iframe height | 152px | `RichEmbed.tsx` |
 | Default rich iframe height | 200px | `RichEmbed.tsx` |
 | YouTube thumbnail dimensions | 480x360 | `embedResolver.ts` |

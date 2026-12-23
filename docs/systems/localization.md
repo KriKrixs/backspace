@@ -1,6 +1,6 @@
 # Localization
 
-How Backspace is translated, and the rules every string, count, date and
+How PeerVox is translated, and the rules every string, count, date and
 error message follows so that the translations stay correct as the product
 moves. This spec is the contract; the foundation PR implements it and each
 surface sweep PR extends it.
@@ -111,7 +111,7 @@ Rules:
 | `uploads` | Transfer indicator, upload errors, crop dialog |
 | `desktop` | Renderer-side desktop strings: update banner, recovery notices, keybind setup |
 | `mobile` | Mobile shell, bottom navigation, screen titles |
-| `project` | The Backspace project hub page (`/backspace`) and its sidebar entry: header, the What's new, community, support, report, host and desktop cards, the This instance section and the footer links |
+| `project` | The PeerVox project hub page (`/peervox`) and its sidebar entry: header, the What's new, community, support, report, host and desktop cards, the This instance section and the footer links |
 | `errors` | Localized messages for every `ErrorCode` in `packages/shared` |
 
 One JSON file per namespace per language. `common` is the default

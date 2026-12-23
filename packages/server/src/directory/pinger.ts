@@ -136,7 +136,7 @@ async function performPing(deps: PingerDeps, mem: PingerMemory): Promise<PingOut
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'user-agent': `backspace-server/${deps.version}`,
+        'user-agent': `peervox-server/${deps.version}`,
       },
       body: JSON.stringify({ schema: 1, origin: deps.origin }),
       redirect: 'error',

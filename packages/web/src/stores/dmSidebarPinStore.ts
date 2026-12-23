@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { DM_SIDEBAR_PIN_LIMIT, dmSidebarPinKey, type DmChannel, type DmSidebarPinsState } from '@backspace/shared';
-import { api, type BackspaceApiClient } from '../api/client';
+import { api, type PeerVoxApiClient } from '../api/client';
 
 /**
  * The DM conversations pinned to the space sidebar (dm-system.md, "Sidebar
@@ -36,7 +36,7 @@ export function isDmPinned(pins: readonly string[], dm: DmKeyFields): boolean {
   return pins.includes(dmSidebarPinKey(dm));
 }
 
-interface PinTarget { origin: string; apiClient: BackspaceApiClient }
+interface PinTarget { origin: string; apiClient: PeerVoxApiClient }
 
 /** The browsing instance and every connected remote: where a change is written. */
 async function pinTargets(): Promise<PinTarget[]> {
@@ -53,7 +53,7 @@ async function pinTargets(): Promise<PinTarget[]> {
   return targets;
 }
 
-async function pushTo(apiClient: BackspaceApiClient, state: DmSidebarPinsState): Promise<void> {
+async function pushTo(apiClient: PeerVoxApiClient, state: DmSidebarPinsState): Promise<void> {
   try {
     await apiClient.dmPins.update(state);
   } catch (err) {

@@ -37,8 +37,8 @@ beforeEach(() => {
 });
 
 describe('SpaceSidebar @me item', () => {
-  it('is active on /backspace, which is reached from the DM sidebar', () => {
-    renderAt('/backspace');
+  it('is active on /peervox, which is reached from the DM sidebar', () => {
+    renderAt('/peervox');
     expect(railButton('Direct Messages')).toHaveAttribute('aria-current', 'page');
     expect(railButton('Explore Spaces')).not.toHaveAttribute('aria-current');
   });

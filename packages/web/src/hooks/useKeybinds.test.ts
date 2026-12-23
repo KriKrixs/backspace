@@ -41,7 +41,7 @@ beforeEach(() => {
     onKeybindAction: (listener) => { actionListener = listener; return vi.fn(); },
     getKeybindPortalStatus: async () => null,
     onKeybindPortalStatus: (listener) => { statusListener = listener; return vi.fn(); },
-  } as unknown as BackspaceElectronAPI;
+  } as unknown as PeerVoxElectronAPI;
 });
 afterEach(() => { cleanup(); delete window.backspace; });
 

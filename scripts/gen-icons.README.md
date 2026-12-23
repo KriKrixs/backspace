@@ -98,5 +98,3 @@ badge shape) instead of leaving the canvas transparent:
   (Android launcher masks crop arbitrarily past the icon's own bounds)
   with `mark-icon.svg`'s gradient glyph centred at 60% of the canvas
   height.
-
-`Artworks-Backspace/` is the design archive — never read by this script.

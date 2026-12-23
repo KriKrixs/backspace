@@ -4,10 +4,25 @@ import { ensureDefaults } from './migrate.js';
 
 function freshDb(): Database.Database {
   const db = new Database(':memory:');
-  db.exec(`CREATE TABLE instance_settings (id integer PRIMARY KEY, worker_id integer, instance_id text, max_bitrate_kbps integer, min_bitrate_kbps integer, bitrate_step_kbps integer, allowed_resolutions text, allowed_framerates text, max_resolution integer, max_framerate integer, installed_at integer, push_vapid_public_key text, push_vapid_private_key text, updated_at integer);
+  db.exec(`CREATE TABLE instance_settings (id integer PRIMARY KEY, instance_name text, worker_id integer, instance_id text, max_bitrate_kbps integer, min_bitrate_kbps integer, bitrate_step_kbps integer, allowed_resolutions text, allowed_framerates text, max_resolution integer, max_framerate integer, installed_at integer, push_vapid_public_key text, push_vapid_private_key text, updated_at integer);
     CREATE TABLE users (id text PRIMARY KEY, is_admin integer DEFAULT 0, home_instance text, is_deleted integer DEFAULT 0, created_at integer);`);
   return db;
 }
+
+describe('ensureDefaults instance name', () => {
+  it('names a new instance after the project', () => {
+    const db = freshDb();
+    ensureDefaults(db);
+    expect(db.prepare('SELECT instance_name FROM instance_settings WHERE id = 1').get()).toEqual({ instance_name: 'PeerVox' });
+  });
+
+  it('keeps the name an existing instance has', () => {
+    const db = freshDb();
+    db.exec("INSERT INTO instance_settings (id, instance_name) VALUES (1, 'Backspace')");
+    ensureDefaults(db);
+    expect(db.prepare('SELECT instance_name FROM instance_settings WHERE id = 1').get()).toEqual({ instance_name: 'Backspace' });
+  });
+});
 
 describe('ensureDefaults instance epoch', () => {
   it('skips deleted accounts when promoting the first real account', () => {

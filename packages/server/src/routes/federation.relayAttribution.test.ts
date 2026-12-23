@@ -68,7 +68,7 @@ function applyMigrations(db: Database.Database): void {
 function seedInstanceSettings(): void {
   testDb.insert(schema.instanceSettings).values({
     id: 1,
-    instanceName: 'Home Backspace',
+    instanceName: 'Home PeerVox',
     instanceId: 'home-epoch-0000',
     autoAcceptPeering: 1,
     registrationOpen: 1,

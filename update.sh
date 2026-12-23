@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================
-# Backspace — update a running instance
+# PeerVox — update a running instance
 # ============================================================
 # Takes a database snapshot, refreshes the checkout where that is possible,
 # fetches the new image, restarts only the backspace service, waits for it to
@@ -15,7 +15,7 @@
 #
 # Only the `backspace` service is ever named, and --remove-orphans is never
 # passed. Production hosts run other containers in the same compose project and
-# behind the same Caddy; an update to Backspace has no business recreating or
+# behind the same Caddy; an update to PeerVox has no business recreating or
 # reaping any of them.
 # ============================================================
 
@@ -41,7 +41,7 @@ step()    { echo ""; echo -e "${BOLD}${CYAN}─── $* ───${NC}"; echo "
 SERVICE="backspace"
 CONTAINER="backspace"
 HEALTH_TIMEOUT=180
-RELEASES_API="https://api.github.com/repos/KriKrixs/backspace/releases/latest"
+RELEASES_API="https://api.github.com/repos/PeerVox/PeerVox/releases/latest"
 
 MODE="update"
 ASSUME_YES=false
@@ -106,7 +106,7 @@ fi
 
 if [[ ! -f .env ]]; then
   error "No .env in $(pwd)."
-  error "Run this from your Backspace install directory, or ./install.sh first."
+  error "Run this from your PeerVox install directory, or ./install.sh first."
   exit 1
 fi
 
@@ -217,10 +217,10 @@ if [[ "$MODE" == "check" ]]; then
   fetch_url() {
     if command -v curl >/dev/null 2>&1; then
       curl -fsSL --max-time 10 -H 'Accept: application/vnd.github+json' \
-        -H 'User-Agent: Backspace' "$1" 2>/dev/null || true
+        -H 'User-Agent: PeerVox' "$1" 2>/dev/null || true
     elif command -v wget >/dev/null 2>&1; then
       wget -qO- --timeout=10 --header='Accept: application/vnd.github+json' \
-        --header='User-Agent: Backspace' "$1" 2>/dev/null || true
+        --header='User-Agent: PeerVox' "$1" 2>/dev/null || true
     fi
   }
 
@@ -251,8 +251,8 @@ if [[ "$MODE" == "check" ]]; then
     success "You are on the latest release ($CURRENT_VERSION)."
   else
     echo ""
-    echo -e "  ${BOLD}Backspace $latest is available.${NC} You are on $CURRENT_VERSION."
-    echo -e "  Release notes: https://github.com/KriKrixs/backspace/releases/tag/v${latest}"
+    echo -e "  ${BOLD}PeerVox $latest is available.${NC} You are on $CURRENT_VERSION."
+    echo -e "  Release notes: https://github.com/PeerVox/PeerVox/releases/tag/v${latest}"
     echo ""
     echo -e "  Update with: ${BOLD}./update.sh${NC}"
   fi
@@ -300,7 +300,7 @@ else
 fi
 
 # The first upgrade to the fixed-address bridge moves the app and bundled
-# Caddy together. Routine updates still name only Backspace.
+# Caddy together. Routine updates still name only PeerVox.
 restart_services=("$SERVICE")
 compose_services="$($COMPOSE config --services)"
 if contains_line "$compose_services" caddy; then
@@ -471,7 +471,7 @@ NEW_VERSION="$(running_version)"
 
 if [[ -z "$CURRENT_VERSION" ]]; then
   warn "The pre-update version was unreadable, so there is nothing to compare against."
-  success "Backspace is running version ${NEW_VERSION:-unknown}"
+  success "PeerVox is running version ${NEW_VERSION:-unknown}"
 elif [[ -z "$NEW_VERSION" ]]; then
   error "The container is healthy but did not report a version."
   roll_back || true

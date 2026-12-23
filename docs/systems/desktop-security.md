@@ -20,7 +20,7 @@ Source files:
 | `nodeIntegration` | `false` | The renderer has no direct access to Node.js globals (`require`, `process`, `fs`, ...). |
 | `sandbox` | `true` | The renderer process runs inside Electron's OS-level sandbox (Chromium's sandbox), matching Chrome's own security model for untrusted web content. |
 
-This matters because the renderer loads a remote, federated, user-facing web app (arbitrary chat content, embeds, and — for federation — content served by third-party Backspace instances the user has connected to). The renderer is treated as untrusted; all privileged operations (notifications, tray, window controls, keybinds, auto-update) go through the `contextBridge`-exposed `window.backspace` API in `preload.ts`, never through direct Node/Electron access.
+This matters because the renderer loads a remote, federated, user-facing web app (arbitrary chat content, embeds, and — for federation — content served by third-party PeerVox instances the user has connected to). The renderer is treated as untrusted; all privileged operations (notifications, tray, window controls, keybinds, auto-update) go through the `contextBridge`-exposed `window.backspace` API in `preload.ts`, never through direct Node/Electron access.
 
 ## Electron fuses
 
@@ -34,13 +34,13 @@ Path resolution in `afterPack.js` matches electron-builder 26's own `addElectron
 
 | Fuse | State | Why |
 |---|---|---|
-| `RunAsNode` | Disabled | Prevents `ELECTRON_RUN_AS_NODE=1 ./Backspace` (or an equivalent env var) from turning the packaged binary into an arbitrary Node.js code execution vector. This codebase never sets that env var or calls `process.fork()` on itself, so disabling it has no functional impact. |
+| `RunAsNode` | Disabled | Prevents `ELECTRON_RUN_AS_NODE=1 ./PeerVox` (or an equivalent env var) from turning the packaged binary into an arbitrary Node.js code execution vector. This codebase never sets that env var or calls `process.fork()` on itself, so disabling it has no functional impact. |
 | `EnableNodeCliInspectArguments` | Disabled | Prevents `--inspect`/`--inspect-brk` from attaching a debugger to a running instance, which would otherwise let a local attacker read/write the main process's memory and call any Electron/Node API it has access to. |
 | `OnlyLoadAppFromAsar` | Enabled | Electron will only load application code from `app.asar`, refusing to load from a sibling unpacked directory an attacker could plant. Compatible with the existing `asarUnpack: **/*.node` config: that setting unpacks native `.node` addons only, which are loaded via Node's own `dlopen`, not Electron's asar-aware app-code loader — `OnlyLoadAppFromAsar` does not affect them. |
 
 Inspect a packaged build's fuse states with:
 ```bash
-pnpm --filter @backspace/desktop exec electron-fuses read --app /path/to/Backspace.app
+pnpm --filter @backspace/desktop exec electron-fuses read --app /path/to/PeerVox.app
 ```
 
 `@electron/fuses` is on the `^2.1.3` line. `2.0.0` made the package ESM-only, and `afterPack.js` is CommonJS, so the hook loads it with `await import('@electron/fuses')`. It needs Node 22.12 or newer; the desktop build runs on the `.nvmrc` version (24).
@@ -90,7 +90,7 @@ What this does **not** do is make a hostile instance safe: a web client the user
 
 No desktop release build carries a Developer ID or CA-issued signature, and there is no notarization step. Beyond that the posture differs per platform:
 
-- **macOS — ad-hoc signed, not unsigned.** `scripts/macSign.js` runs last in the `afterPack` hook and re-seals the packaged bundle with `codesign --force --sign - --timestamp=none`: first every `.node`/`.dylib` under `Contents/Resources` (which `--deep` does not reach), then `--deep` over the whole `.app`, then a `codesign --verify --deep --strict` so a bad seal fails the build. This exists because packaging *invalidates* the ad-hoc signatures the prebuilt Electron binaries ship with — it renames the executable, rewrites `Info.plist`, injects `app.asar`, and (in the same hook) deletes files under `Contents/Resources`. macOS reports an invalid signature as "Backspace.app is damaged and can't be opened", with no "Open Anyway" affordance anywhere in the UI, so re-sealing is what makes the app openable at all. What the ad-hoc signature gives is a valid bundle seal and nothing more. It does **not** give notarization (first launch still shows the Gatekeeper prompt, cleared via System Settings → Privacy & Security → Open Anyway), it does **not** give a team identifier (so macOS auto-update stays unavailable — see below), and it does **not** give a stable cdhash across releases (so macOS drops Input Monitoring and Screen Recording grants on every update, meaning global keybinds and screen sharing must be re-authorised each time).
+- **macOS — ad-hoc signed, not unsigned.** `scripts/macSign.js` runs last in the `afterPack` hook and re-seals the packaged bundle with `codesign --force --sign - --timestamp=none`: first every `.node`/`.dylib` under `Contents/Resources` (which `--deep` does not reach), then `--deep` over the whole `.app`, then a `codesign --verify --deep --strict` so a bad seal fails the build. This exists because packaging *invalidates* the ad-hoc signatures the prebuilt Electron binaries ship with — it renames the executable, rewrites `Info.plist`, injects `app.asar`, and (in the same hook) deletes files under `Contents/Resources`. macOS reports an invalid signature as "PeerVox.app is damaged and can't be opened", with no "Open Anyway" affordance anywhere in the UI, so re-sealing is what makes the app openable at all. What the ad-hoc signature gives is a valid bundle seal and nothing more. It does **not** give notarization (first launch still shows the Gatekeeper prompt, cleared via System Settings → Privacy & Security → Open Anyway), it does **not** give a team identifier (so macOS auto-update stays unavailable — see below), and it does **not** give a stable cdhash across releases (so macOS drops Input Monitoring and Screen Recording grants on every update, meaning global keybinds and screen sharing must be re-authorised each time).
 - **Windows — unsigned.** No certificate is configured, so installers carry no Authenticode signature and users meet the SmartScreen "Windows protected your PC" prompt.
 - **Linux — unsigned.** AppImage and `.deb` artifacts carry no signature, and releases are not served from a GPG-signed apt repository.
 
@@ -116,7 +116,7 @@ Procuring real certificates is a real-money, real-identity action outside what c
 
 ### Linux
 
-AppImage/`.deb` distribution does not require a paid certificate; Linux package managers rely on repository-level trust (e.g. a GPG-signed apt repo) rather than binary code signing. If Backspace ever ships via a `.deb` apt repository, GPG-sign the repository metadata — this is a separate, lower-priority item from macOS/Windows signing and is not detailed further here.
+AppImage/`.deb` distribution does not require a paid certificate; Linux package managers rely on repository-level trust (e.g. a GPG-signed apt repo) rather than binary code signing. If PeerVox ever ships via a `.deb` apt repository, GPG-sign the repository metadata — this is a separate, lower-priority item from macOS/Windows signing and is not detailed further here.
 
 ### Known gap: auto-update without a verifiable signature
 
@@ -133,11 +133,11 @@ Once Developer ID / Authenticode signing (above) is wired up, `electron-updater`
 Squirrel.Mac validates a staged update against the **running app's designated requirement**. For an ad-hoc signed bundle, `codesign` derives that requirement from the binary's own code directory hash. Read off a shipped 1.0.3 build:
 
 ```
-$ codesign -d -r- /Applications/Backspace.app
-Executable=/Applications/Backspace.app/Contents/MacOS/Backspace
+$ codesign -d -r- /Applications/PeerVox.app
+Executable=/Applications/PeerVox.app/Contents/MacOS/PeerVox
 # designated => cdhash H"4a9e49fe20f82802702a4e9d752748e990909659"
 
-$ codesign -dv /Applications/Backspace.app
+$ codesign -dv /Applications/PeerVox.app
 CodeDirectory v=20400 size=302 flags=0x2(adhoc) ...
 Signature=adhoc
 TeamIdentifier=not set

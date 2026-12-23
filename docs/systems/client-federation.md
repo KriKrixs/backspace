@@ -20,7 +20,7 @@ Source files:
 - **Friend & DM relay are S2S.** Sending a friend request to `alice@orbit.tld` does not require having a federated account on `orbit.tld`; the sender's home server queues the relay (see `social.md` §6 outbound flow). DM messages are similarly relayed server-to-server once the initial channel exists.
 - **Spaces are client-federated.** Joining a remote space still requires creating a federated account on that instance via the Connections UI.
 
-Backspace supports **client-side federation**: a single app session (web or desktop — both are feature-identical) can connect to multiple Backspace instances simultaneously. The user has a **home instance** (their primary identity) and zero or more **connected remote instances**.
+PeerVox supports **client-side federation**: a single app session (web or desktop — both are feature-identical) can connect to multiple PeerVox instances simultaneously. The user has a **home instance** (their primary identity) and zero or more **connected remote instances**.
 
 ```
 ┌─────────────────────────────────────────────────┐
@@ -154,7 +154,7 @@ interface ConnectedInstance {
   username: string;         // e.g., 'erin@nova.ddns.net'
   status: 'connected' | 'connecting' | 'disconnected' | 'error';
   error?: string;
-  api: BackspaceApiClient;  // Authenticated API client
+  api: PeerVoxApiClient;  // Authenticated API client
 }
 
 interface InstanceState {
@@ -327,7 +327,7 @@ Source: `stores/spaceStore.ts` (`userViews`, `upsertUserView`, prune in `removeI
 ### API Client Resolution
 
 ```typescript
-getApiForOrigin(origin: string): BackspaceApiClient
+getApiForOrigin(origin: string): PeerVoxApiClient
 ```
 
 Returns the correct API client for the given origin. Uses a resolver pattern to break circular dependencies between stores:

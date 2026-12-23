@@ -1,6 +1,6 @@
-# Contributing to Backspace
+# Contributing to PeerVox
 
-Thanks for considering a contribution! Backspace is free and open source software
+Thanks for considering a contribution! PeerVox is free and open source software
 (GNU AGPL-3.0), and contributions of all
 sizes are welcome: bug reports, fixes, features, documentation, and design.
 

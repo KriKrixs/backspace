@@ -37,7 +37,7 @@ See `docs/systems/database.md` for full schemas.
 
 ## Architecture Overview
 
-Backspace federation is peer-to-peer with no central authority. Each instance maintains its own copy of all data. Peers exchange real-time events for DMs and friendships via a signed relay protocol.
+PeerVox federation is peer-to-peer with no central authority. Each instance maintains its own copy of all data. Peers exchange real-time events for DMs and friendships via a signed relay protocol.
 
 **Canonical identity:** The `(homeUserId, homeInstance)` pair is globally unique. Local users have `homeInstance = NULL` and `homeUserId = NULL`. Federated users are represented as **replicated user stubs** -- minimal user records with `passwordHash = '!federation-replicated'` (bcrypt never produces this value, so login is impossible).
 
@@ -186,7 +186,7 @@ An established peering (`active`, `unreachable`, `needs_attention`) is never re-
 | `409 PEER_HANDSHAKE_IN_PROGRESS` | left `pending` for the remote's handshake; attempt counted |
 | other status, network error, timeout | attempt counted; a row this attempt created is removed unless entries were queued on it; a traffic row an admin claimed goes back to `'auto'`; an admin's own row is kept |
 
-Every released Backspace version serves `/api/federation/epoch` (it shipped on 2026-07-01, before v1.0.0), so verify-before-activate holds back no released peer. Only a build from before that date, or a server that is not Backspace, answers the verification with 404; its row never activates.
+Every released PeerVox version serves `/api/federation/epoch` (it shipped on 2026-07-01, before v1.0.0), so verify-before-activate holds back no released peer. Only a build from before that date, or a server that is not PeerVox, answers the verification with 404; its row never activates.
 
 **A remote that holds an older peering with us (#309).** A `409 PEER_EXISTS_RESET_REQUIRED` means the remote keeps a row for us under another secret, which only its admin can clear. Retrying the handshake only repeated the refusal, and each retry re-ran reset detection on the remote. So the row is parked as `rejected` / `stale_peering_on_remote` and never retried by a handshake. The recovery keeps working:
 
@@ -547,7 +547,7 @@ The peering handshake must never report success when trust was not actually re-e
 - **Common reset case (one click from the survivor).** When the reset box makes contact, the survivor's detection (`markPeerReset`) moves the survivor's row to `needs_attention`. The survivor's **Re-peer** (reset local row → `/peer/initiate`) then lands on the reset box's clean responder slot → both sides re-key and the initiator verifies via `fetchPeerEpoch` → both active with a matching secret. If the reset box initiated first, the survivor's 409 refusal (rule 1) parks the reset box's row as `rejected` / `stale_peering_on_remote` rather than activating it, and the survivor's later Re-peer is accepted on that row. The exact sequence on both instances is under [Peer state](#peer-state).
 - **Bidirectional-stale case.** If both sides still hold a conflicting row, each side that holds one must reset once — the honest `409` / `verified:false` reporting tells the admin exactly that ("the remote still holds stale peering for you; its admin must reset their side, then Re-peer again"), instead of falsely reporting success on a dead peering.
 
-**Backward compatibility.** A server whose `/api/federation/epoch` answers 404 cannot be verified, so no sender activates it; its row stays `pending`: a responder that returns 200 without adopting the secret is otherwise indistinguishable from a healthy fresh peering. `/epoch` shipped on 2026-07-01, before v1.0.0, so no released Backspace version is affected; only a build from before that date or a server that is not Backspace is.
+**Backward compatibility.** A server whose `/api/federation/epoch` answers 404 cannot be verified, so no sender activates it; its row stays `pending`: a responder that returns 200 without adopting the secret is otherwise indistinguishable from a healthy fresh peering. `/epoch` shipped on 2026-07-01, before v1.0.0, so no released PeerVox version is affected; only a build from before that date or a server that is not PeerVox is.
 
 **Handshake `sourceOrigin` honors `PUBLIC_ORIGIN`.** `resolveLocalOrigin()` (`routes/federation.ts`) now delegates to `getOurOrigin()`, so the origin advertised in the handshake `sourceOrigin` is byte-identical to the `X-Federation-Origin` used for all authenticated S2S requests. Previously it used `https://${DOMAIN}` and ignored `PUBLIC_ORIGIN`, which silently desynced the responder's peer-row key from the auth origin on any instance where `PUBLIC_ORIGIN != https://DOMAIN` — producing permanent `403 Not peered`. See "Public Origin Override" below.
 

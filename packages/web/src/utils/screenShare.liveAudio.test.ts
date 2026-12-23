@@ -98,11 +98,11 @@ const DESKTOP_SOURCE = { sourceId: 'screen:0:0', pickerMode: 'app' } as const;
 
 function installDesktop(): ReturnType<typeof vi.fn> {
   const preselectScreenSource = vi.fn().mockResolvedValue(undefined);
-  installElectron({ preselectScreenSource } as Partial<BackspaceElectronAPI>);
+  installElectron({ preselectScreenSource } as Partial<PeerVoxElectronAPI>);
   return preselectScreenSource;
 }
 
-function installElectron(api: Partial<BackspaceElectronAPI> | null): void {
+function installElectron(api: Partial<PeerVoxElectronAPI> | null): void {
   if (api) (window as { backspace?: unknown }).backspace = api;
   else delete (window as { backspace?: unknown }).backspace;
 }
@@ -396,22 +396,22 @@ describe('published audio ends with the share when the video ends by itself', ()
 
 describe('canAddScreenShareAudioLater (the setup screen asks it before Start)', () => {
   it('is true for a source the desktop app listed and can preselect', () => {
-    installElectron({ preselectScreenSource: vi.fn() } as Partial<BackspaceElectronAPI>);
+    installElectron({ preselectScreenSource: vi.fn() } as Partial<PeerVoxElectronAPI>);
     expect(canAddScreenShareAudioLater('window:42:0', 'app')).toBe(true);
   });
 
   it('is false without a listed source (portal or prompted capture)', () => {
-    installElectron({ preselectScreenSource: vi.fn() } as Partial<BackspaceElectronAPI>);
+    installElectron({ preselectScreenSource: vi.fn() } as Partial<PeerVoxElectronAPI>);
     expect(canAddScreenShareAudioLater(null, 'app')).toBe(false);
   });
 
   it('is false on a desktop build too old to preselect', () => {
-    installElectron({} as Partial<BackspaceElectronAPI>);
+    installElectron({} as Partial<PeerVoxElectronAPI>);
     expect(canAddScreenShareAudioLater('screen:0:0', 'app')).toBe(false);
   });
 
   it('is false when the system picker chose (Wayland, or a guess about XWayland)', () => {
-    installElectron({ preselectScreenSource: vi.fn() } as Partial<BackspaceElectronAPI>);
+    installElectron({ preselectScreenSource: vi.fn() } as Partial<PeerVoxElectronAPI>);
     expect(canAddScreenShareAudioLater('screen:0:0', 'system')).toBe(false);
     expect(canAddScreenShareAudioLater('screen:0:0', null)).toBe(false);
   });

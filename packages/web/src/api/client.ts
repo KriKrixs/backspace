@@ -228,7 +228,7 @@ export class RateLimitError extends HttpError {
   }
 }
 
-export class BackspaceApiClient {
+export class PeerVoxApiClient {
   readonly auth: {
     register: (data: RegisterRequest) => Promise<AuthResponse>;
     login: (data: LoginRequest) => Promise<AuthResponse>;
@@ -1084,14 +1084,14 @@ function handleUnauthorized(): void {
   }
 }
 
-export const api = new BackspaceApiClient(
+export const api = new PeerVoxApiClient(
   '/api',
   () => localStorage.getItem('backspace_token'),
   handleUnauthorized,
 );
 
-export function createApiClient(origin: string, getToken: () => string | null, onUnauthorized?: () => void): BackspaceApiClient {
+export function createApiClient(origin: string, getToken: () => string | null, onUnauthorized?: () => void): PeerVoxApiClient {
   const baseUrl = origin ? `${origin}/api` : '/api';
-  return new BackspaceApiClient(baseUrl, getToken, onUnauthorized);
+  return new PeerVoxApiClient(baseUrl, getToken, onUnauthorized);
 }
 

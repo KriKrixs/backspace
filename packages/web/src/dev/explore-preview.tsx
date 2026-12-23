@@ -283,7 +283,7 @@ const INSTANCE_INFO: InstanceInfoResponse = {
   registrationOpen: true,
   federatedRegistrationOpen: true,
   instanceId: 'workbench',
-  sourceCodeUrl: 'https://github.com/KriKrixs/backspace',
+  sourceCodeUrl: 'https://github.com/PeerVox/PeerVox',
   commit: null,
   directoryConfigured: true,
   directoryAvailable: true,

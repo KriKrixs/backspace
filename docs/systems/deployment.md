@@ -1,6 +1,6 @@
 # Deployment & Operations
 
-Operator- and contributor-facing reference for hosting Backspace: the Docker build pipeline, admin bootstrap, database backup/restore, image pinning, and the relevant environment variables.
+Operator- and contributor-facing reference for hosting PeerVox: the Docker build pipeline, admin bootstrap, database backup/restore, image pinning, and the relevant environment variables.
 
 Source files:
 - `Dockerfile` -- multi-stage build (builder → runtime)
@@ -28,17 +28,17 @@ Source files:
 
 ## 1. Pipeline Overview
 
-Backspace ships as a single application container. In the default **All-in-One** deployment it is fronted by the bundled Caddy (automatic HTTPS); behind an operator's own reverse proxy or a tunnel, Caddy is dropped and the container is published on a host loopback port instead (see [Deployment modes](#deployment-modes) below). The application image is a **prebuilt multi-architecture image published to GHCR** — `docker compose pull` (install.sh's default path) fetches `ghcr.io/krikrixs/backspace` for `linux/amd64` or `linux/arm64`, so weak/ARM hosts skip the heavy local build; a from-source build is the fallback when the image can't be pulled.
+PeerVox ships as a single application container. In the default **All-in-One** deployment it is fronted by the bundled Caddy (automatic HTTPS); behind an operator's own reverse proxy or a tunnel, Caddy is dropped and the container is published on a host loopback port instead (see [Deployment modes](#deployment-modes) below). The application image is a **prebuilt multi-architecture image published to GHCR** — `docker compose pull` (install.sh's default path) fetches `ghcr.io/peervox/peervox` for `linux/amd64` or `linux/arm64`, so weak/ARM hosts skip the heavy local build; a from-source build is the fallback when the image can't be pulled.
 
 ### Prebuilt image (GHCR)
 
-`.github/workflows/release.yml` builds and pushes the application image to `ghcr.io/krikrixs/backspace` on every `v*` tag, once the whole of `ci.yml` has passed on that commit. A manual `workflow_dispatch` of the same workflow republishes the image alone, without the desktop installers.
+`.github/workflows/release.yml` builds and pushes the application image to `ghcr.io/peervox/peervox` on every `v*` tag, once the whole of `ci.yml` has passed on that commit. A manual `workflow_dispatch` of the same workflow republishes the image alone, without the desktop installers.
 
 - **Multi-arch.** The `image` job builds each architecture on a runner of that architecture (no emulation), scans it, and pushes it by digest, without a tag. `image-publish` then puts both under the public tags with `docker buildx imagetools create`, only if both passed. So a Raspberry Pi pulls a prebuilt image instead of building it (the Vite build OOMs small ARM boxes).
 - **Tags.** `docker/metadata-action` derives `{version}`, `{major}.{minor}`, `latest` (on plain `vX.Y.Z` tags, never on a prerelease), and `sha-<short>`. A `workflow_dispatch` with an extra `tag` input publishes that tag too (e.g. `latest` without cutting a release).
 - **AGPL § 13 commit stamping is preserved.** The workflow resolves `git rev-parse --short HEAD` and passes it as `--build-arg BACKSPACE_COMMIT=…`, exactly like `install.sh`, plus OCI labels (`source`, `licenses=AGPL-3.0-only`, `revision`). The pulled image therefore advertises its exact source version via `GET /api/instance/info`.
 - **Auth.** The push authenticates with the built-in `GITHUB_TOKEN` (`permissions: packages: write`). The GHCR package must be set **public** once for unauthenticated `docker pull` to work.
-- **Compose wiring.** `docker-compose.yml` declares **both** `image: ${BACKSPACE_IMAGE:-ghcr.io/krikrixs/backspace}:${BACKSPACE_IMAGE_TAG:-latest}` **and** `build: .`. `pull`/`up` uses the image; `up --build` (install.sh's fallback) builds from source and tags the result under the same ref. Operators pin a version or point at a fork's registry via `BACKSPACE_IMAGE` / `BACKSPACE_IMAGE_TAG`.
+- **Compose wiring.** `docker-compose.yml` declares **both** `image: ${BACKSPACE_IMAGE:-ghcr.io/peervox/peervox}:${BACKSPACE_IMAGE_TAG:-latest}` **and** `build: .`. `pull`/`up` uses the image; `up --build` (install.sh's fallback) builds from source and tags the result under the same ref. Operators pin a version or point at a fork's registry via `BACKSPACE_IMAGE` / `BACKSPACE_IMAGE_TAG`.
 
 ### Deployment modes
 
@@ -54,7 +54,7 @@ One installer, three modes, recorded as `DEPLOY_MODE` in `.env`. `install.sh` au
 
 **`COMPOSE_FILE` wiring.** In proxy/tunnel mode install.sh writes `COMPOSE_FILE=docker-compose.yml:docker-compose.proxy.yml` into `.env`. Docker Compose reads `COMPOSE_FILE` from `.env`, so **every** later `docker compose …` command in the directory transparently uses both files — the operator (and the update commands) never need `-f` flags. All-in-One leaves `COMPOSE_FILE` unset (defaults to `docker-compose.yml`).
 
-**Server proxy-awareness.** Backspace accepts a proxy hop only when its IP matches
+**Server proxy-awareness.** PeerVox accepts a proxy hop only when its IP matches
 `TRUSTED_PROXY_ADDRESSES` (comma-separated IP addresses or CIDRs) and the hop
 is inside `TRUSTED_PROXY_HOPS` (0–4, default 1). Missing or malformed addresses
 stop startup while forwarding is enabled. See [web-security.md](web-security.md)
@@ -68,8 +68,8 @@ proxy settings.
   `APP_NETWORK_SUBNET`, `APP_NETWORK_DYNAMIC_RANGE`, and `CADDY_PROXY_IP`
   together in `.env`. Pick a fixed address in the subnet outside the dynamic
   range and away from the gateway. The dynamic range leaves Caddy's address
-  available when Backspace starts first. For an upgrade, run
-  `docker compose up -d` for the stack so Backspace and Caddy both attach to the
+  available when PeerVox starts first. For an upgrade, run
+  `docker compose up -d` for the stack so PeerVox and Caddy both attach to the
   new bridge. The database, uploads and Caddy volumes keep their existing
   mounts. When changing the new bridge's IPAM later, recreate the bridge
   with `docker compose down` then `docker compose up -d`, keeping the volumes.
@@ -85,7 +85,7 @@ proxy settings.
   trust to write these headers. If another workload can connect with the same
   address, attach the proxy to the application network with a fixed,
   dedicated source IP instead and allowlist that IP. The same peer check applies
-  to a reverse proxy in front of a native Backspace process.
+  to a reverse proxy in front of a native PeerVox process.
 - **CDN before a reverse proxy.** With an appending inner proxy, add the CDN's
   published proxy ranges alongside the immediate peer and set
   `TRUSTED_PROXY_HOPS=2`. For bundled Caddy, include its exact address in the
@@ -314,7 +314,7 @@ Remediation applies only to pre-change instances; newly installed instances neve
 
 ### Upload storage
 
-Backspace stores finalized media in `UPLOAD_DIR` by default. To use Amazon S3 or an S3-compatible service, create a private bucket and dedicate one prefix to each Backspace instance. **Anyone with an upload URL can read that file through Backspace, and cleanup can delete unreferenced files under this prefix.** Keep backups and other applications' data elsewhere.
+PeerVox stores finalized media in `UPLOAD_DIR` by default. To use Amazon S3 or an S3-compatible service, create a private bucket and dedicate one prefix to each PeerVox instance. **Anyone with an upload URL can read that file through PeerVox, and cleanup can delete unreferenced files under this prefix.** Keep backups and other applications' data elsewhere.
 
 Set these values in `.env`. Compose already passes this file to the server.
 
@@ -339,7 +339,7 @@ Allow memory for the part size multiplied by concurrency per active file, plus s
 
 #### Optional local upload queue
 
-By default (`S3_UPLOAD_QUEUE_BYTES=0`), Backspace waits for S3 to confirm uploads. For a faster response on a slow S3 connection, set `S3_UPLOAD_QUEUE_BYTES=2147483648` for a 2 GiB queue. Backspace starts sending complete parts to S3 while the browser is still uploading. The server buffers any backlog on disk and can serve the complete local file while S3 finishes. The composer shows processing progress and enables sending only after S3 confirms the original and any preview. **Until the copy succeeds, the server disk holds the only copy of an acknowledged upload.** Use a persistent volume, keep the queue in backups and monitor the log for retry warnings.
+By default (`S3_UPLOAD_QUEUE_BYTES=0`), PeerVox waits for S3 to confirm uploads. For a faster response on a slow S3 connection, set `S3_UPLOAD_QUEUE_BYTES=2147483648` for a 2 GiB queue. PeerVox starts sending complete parts to S3 while the browser is still uploading. The server buffers any backlog on disk and can serve the complete local file while S3 finishes. The composer shows processing progress and enables sending only after S3 confirms the original and any preview. **Until the copy succeeds, the server disk holds the only copy of an acknowledged upload.** Use a persistent volume, keep the queue in backups and monitor the log for retry warnings.
 
 The budget covers reserved upload sizes and completed files awaiting S3 across the instance. Files that do not fit continue through the direct S3 path. Allow separate space for resumable sessions and media processing. The queue lives in `UPLOAD_DIR/.s3-queue/`, outside the temporary session sweeps. Run one server per upload directory.
 
@@ -347,9 +347,9 @@ To disable the queue, set the budget to zero and restart. Existing files continu
 
 #### Switching an existing installation
 
-Changing the backend selects a single store. Backspace neither copies old files automatically nor falls back to disk when S3 fails. The database keeps the same filenames and clients keep the same URLs.
+Changing the backend selects a single store. PeerVox neither copies old files automatically nor falls back to disk when S3 fails. The database keeps the same filenames and clients keep the same URLs.
 
-1. Stop Backspace and back up the database and current media. Keep the local `.tus/` directory in place for resumable sessions.
+1. Stop PeerVox and back up the database and current media. Keep the local `.tus/` directory in place for resumable sessions.
 2. Copy the completed uploads, thumbnails and `stickers/` directory into an empty prefix, preserving relative names. For the default Compose paths, run the following with the AWS CLI configured for your provider.
 
    ```sh
@@ -361,7 +361,7 @@ Changing the backend selects a single store. Backspace neither copies old files 
 
 ## 3. Database Backups
 
-Backspace takes **DB-only** SQLite snapshots via `VACUUM INTO`, which produces a consistent, fully-checkpointed copy of the live database without locking it for the duration of a file copy. Snapshots live in `data/backups/` (configurable). Uploads and other files under `data/` are **not** included — see the same-disk limitation below.
+PeerVox takes **DB-only** SQLite snapshots via `VACUUM INTO`, which produces a consistent, fully-checkpointed copy of the live database without locking it for the duration of a file copy. Snapshots live in `data/backups/` (configurable). Uploads and other files under `data/` are **not** included — see the same-disk limitation below.
 
 ### Triggers
 
@@ -379,7 +379,7 @@ The pre-migration snapshot is deliberately conservative:
 
 - **Gated on a pending migration.** `initDatabase` snapshots only when **(a)** the DB file already existed before this boot (captured *before* opening the handle, since opening creates the file — a post-open check would snapshot an empty 0-row DB on first boot) **and (b)** `hasPendingMigrations(sqlite, migrationsFolder)` returns true. `hasPendingMigrations` (`db/pendingMigrations.ts`) compares the applied-migration count in `__drizzle_migrations` against the journal's entry count; a missing table (pre-drizzle / empty DB) counts as pending. Because schema history is stable across most restarts, this avoids churning the pre-migration retention with identical copies on every reboot.
 - **Boot passes that rewrite rows take it too.** After migrating, `initDatabase` runs passes that repair stored data: the 1-on-1 DM key backfill (dm-system.md) and the stored permission normalisation (permissions.md, "Stored form"). Each calls `snapshotBefore` only when it is about to change a row, before the first write, so a clean database gets no snapshot; one snapshot per boot covers the migration and every pass.
-- **Fail-closed: a snapshot failure aborts startup by design.** If the snapshot throws (e.g. **disk full**), `initDatabase` logs and **re-throws — the migration does not run and the server does not start.** The box stays on the *old* code with its data intact until the operator frees space and restarts. **Backspace never migrates the schema without first securing a backup.** This is intentional: a failed-but-applied migration on an unbacked-up DB is the one unrecoverable scenario, so we refuse to enter it.
+- **Fail-closed: a snapshot failure aborts startup by design.** If the snapshot throws (e.g. **disk full**), `initDatabase` logs and **re-throws — the migration does not run and the server does not start.** The box stays on the *old* code with its data intact until the operator frees space and restarts. **PeerVox never migrates the schema without first securing a backup.** This is intentional: a failed-but-applied migration on an unbacked-up DB is the one unrecoverable scenario, so we refuse to enter it.
 
 `BACKUP_DISABLED=true` turns off both the pre-migration snapshot **and** the scheduled worker (the gate at the top of `initDatabase` and the early return in `startBackupWorker`). Use it only when an external backup system owns `data/`.
 
@@ -488,7 +488,7 @@ The third-party images are **pinned to explicit tags** in `docker-compose.yml`, 
 
 Pinning makes deploys reproducible — a rebuild pulls the exact same proxy/SFU version every time, so an upstream release can't silently change behavior under you.
 
-The `backspace` image itself defaults to `ghcr.io/krikrixs/backspace:latest` (`BACKSPACE_IMAGE` / `BACKSPACE_IMAGE_TAG`). `latest` is chosen for a frictionless first install, but it is a **moving** tag: operators who want reproducible upgrades should pin `BACKSPACE_IMAGE_TAG` to a released version (e.g. `1.0.0`) in `.env` and bump it deliberately. On the source-build path (`install.sh`'s fallback) the image is built from the `Dockerfile`, which pins the `node:24-slim` base by digest.
+The `backspace` image itself defaults to `ghcr.io/peervox/peervox:latest` (`BACKSPACE_IMAGE` / `BACKSPACE_IMAGE_TAG`). `latest` is chosen for a frictionless first install, but it is a **moving** tag: operators who want reproducible upgrades should pin `BACKSPACE_IMAGE_TAG` to a released version (e.g. `1.0.0`) in `.env` and bump it deliberately. On the source-build path (`install.sh`'s fallback) the image is built from the `Dockerfile`, which pins the `node:24-slim` base by digest.
 
 **Upgrade procedure:** bump the tag in `docker-compose.yml` → test the new version (locally or on one box) → redeploy. Concretely:
 

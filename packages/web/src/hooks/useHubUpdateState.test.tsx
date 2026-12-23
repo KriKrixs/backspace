@@ -46,7 +46,7 @@ function info(version: string): InstanceInfoResponse {
     registrationOpen: true,
     federatedRegistrationOpen: true,
     instanceId: 'instance-1',
-    sourceCodeUrl: 'https://github.com/TheZwiss/backspace',
+    sourceCodeUrl: 'https://github.com/PeerVox/PeerVox',
     commit: null,
     directoryConfigured: false,
     directoryAvailable: false,

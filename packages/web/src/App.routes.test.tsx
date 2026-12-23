@@ -50,9 +50,14 @@ afterEach(() => {
 });
 
 describe('App routes', () => {
-  it('serves /backspace inside the app layout', () => {
+  it('serves /peervox inside the app layout', () => {
+    renderAt('/peervox');
+    expect(screen.getByTestId('layout')).toHaveTextContent(/^\/peervox$/);
+  });
+
+  it('redirects the page\'s former address', () => {
     renderAt('/backspace');
-    expect(screen.getByTestId('layout')).toHaveTextContent(/^\/backspace$/);
+    expect(screen.getByTestId('layout')).toHaveTextContent(/^\/peervox$/);
   });
 
   it('still serves /explore inside the app layout', () => {
@@ -60,9 +65,9 @@ describe('App routes', () => {
     expect(screen.getByTestId('layout')).toHaveTextContent(/^\/explore$/);
   });
 
-  it('sends a signed-out visitor of /backspace to the login page', () => {
+  it('sends a signed-out visitor of /peervox to the login page', () => {
     useAuthStore.setState({ token: null });
-    renderAt('/backspace');
+    renderAt('/peervox');
     expect(screen.getByTestId('login')).toBeInTheDocument();
   });
 });

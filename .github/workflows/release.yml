@@ -123,7 +123,7 @@ jobs:
             type=semver,pattern={{version}}
             type=sha
           labels: |
-            org.opencontainers.image.title=Backspace
+            org.opencontainers.image.title=PeerVox
             org.opencontainers.image.description=Self-hosted Discord alternative — text, voice, video, and federation.
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.licenses=AGPL-3.0-only
@@ -138,7 +138,7 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           load: true
           push: false
-          tags: backspace:scan
+          tags: peervox:scan
           labels: ${{ steps.docker_meta.outputs.labels }}
           build-args: |
             BACKSPACE_COMMIT=${{ steps.build_meta.outputs.commit }}
@@ -150,7 +150,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
-          image-ref: backspace:scan
+          image-ref: peervox:scan
           ignore-unfixed: true
           format: sarif
           output: trivy-image.sarif
@@ -281,11 +281,11 @@ jobs:
         # exactly as before while this job reported success. Look first, create
         # only on a confirmed absence, and let anything else fail the job.
         #
-        # The title matches every release shipped so far ("Backspace 1.0.3").
+        # The title matches every release shipped so far ("PeerVox 1.0.3").
         # electron-builder would name the draft after the bare version instead,
         # because `releaseInfo.releaseName` is not set in electron-builder.yml.
         #
-        # The body starts as a "# Backspace X.Y.Z" heading followed by a
+        # The body starts as a "# PeerVox X.Y.Z" heading followed by a
         # Downloads table. GitHub sorts the asset list by name and offers no
         # other order, which puts Linux first and Windows last; the table is
         # what a visitor reads instead, in Windows, Linux, macOS order with
@@ -319,20 +319,20 @@ jobs:
           asset() { printf '[%s](%s/%s)' "$1" "$base" "$1"; }
           notes="$(mktemp)"
           {
-            echo "# Backspace $version"
+            echo "# PeerVox $version"
             echo
             echo "## Downloads"
             echo
             echo "| Platform | Download |"
             echo "|---|---|"
-            echo "| Windows x64 | $(asset "Backspace-$version-win-x64.exe") |"
-            echo "| Windows arm64 | $(asset "Backspace-$version-win-arm64.exe") |"
-            echo "| Linux AppImage x86_64 | $(asset "Backspace-$version-linux-x86_64.AppImage") |"
-            echo "| Linux AppImage arm64 | $(asset "Backspace-$version-linux-arm64.AppImage") |"
-            echo "| Linux deb amd64 | $(asset "Backspace-$version-linux-amd64.deb") |"
-            echo "| Linux deb arm64 | $(asset "Backspace-$version-linux-arm64.deb") |"
-            echo "| macOS Apple Silicon | $(asset "Backspace-$version-mac-arm64.dmg") |"
-            echo "| macOS Intel | $(asset "Backspace-$version-mac-x64.dmg") |"
+            echo "| Windows x64 | $(asset "PeerVox-$version-win-x64.exe") |"
+            echo "| Windows arm64 | $(asset "PeerVox-$version-win-arm64.exe") |"
+            echo "| Linux AppImage x86_64 | $(asset "PeerVox-$version-linux-x86_64.AppImage") |"
+            echo "| Linux AppImage arm64 | $(asset "PeerVox-$version-linux-arm64.AppImage") |"
+            echo "| Linux deb amd64 | $(asset "PeerVox-$version-linux-amd64.deb") |"
+            echo "| Linux deb arm64 | $(asset "PeerVox-$version-linux-arm64.deb") |"
+            echo "| macOS Apple Silicon | $(asset "PeerVox-$version-mac-arm64.dmg") |"
+            echo "| macOS Intel | $(asset "PeerVox-$version-mac-x64.dmg") |"
             echo
             echo "The \`.blockmap\` and \`latest*.yml\` files are read by the auto-updater and are not meant to be downloaded by hand."
           } > "$notes"
@@ -340,7 +340,7 @@ jobs:
           echo "No release carries $TAG yet — creating the draft."
           gh release create "$TAG" \
             --draft \
-            --title "Backspace $version" \
+            --title "PeerVox $version" \
             --notes-file "$notes"
 
   desktop:
@@ -473,14 +473,14 @@ jobs:
           case "$RUNNER_OS" in
             macOS)
               artifacts=(
-                "dist-electron/mac/Backspace.app"
-                "dist-electron/mac-arm64/Backspace.app"
+                "dist-electron/mac/PeerVox.app"
+                "dist-electron/mac-arm64/PeerVox.app"
               )
               ;;
             Windows)
               artifacts=(
-                "dist-electron/win-unpacked/Backspace.exe"
-                "dist-electron/win-arm64-unpacked/Backspace.exe"
+                "dist-electron/win-unpacked/PeerVox.exe"
+                "dist-electron/win-arm64-unpacked/PeerVox.exe"
               )
               ;;
             Linux)
@@ -491,9 +491,9 @@ jobs:
               # linux.executableName explicitly. Keep this path in step with
               # packages/desktop/electron-builder.yml; nothing else couples them.
               if [ "$RUNNER_ARCH" = "ARM64" ]; then
-                artifacts=("dist-electron/linux-arm64-unpacked/Backspace")
+                artifacts=("dist-electron/linux-arm64-unpacked/PeerVox")
               else
-                artifacts=("dist-electron/linux-unpacked/Backspace")
+                artifacts=("dist-electron/linux-unpacked/PeerVox")
               fi
               ;;
             *)
@@ -558,7 +558,7 @@ jobs:
         if: runner.os == 'macOS'
         working-directory: packages/desktop
         # Backstop for the ad-hoc signing done in scripts/macSign.js. A bundle
-        # whose signature does not validate is reported by macOS as "Backspace
+        # whose signature does not validate is reported by macOS as "PeerVox
         # is damaged and can't be opened", which no user can work around from
         # the UI — so a broken seal must fail the release loudly rather than
         # ship. macSign.js already verifies before packaging; this re-checks the

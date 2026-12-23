@@ -2,6 +2,7 @@ import type { AvatarColor, InvitePreview, SpaceVisibility } from '@backspace/sha
 import { eq } from 'drizzle-orm';
 import { getDb, schema } from '../db/index.js';
 import { safeFetch } from './ssrf.js';
+import { DEFAULT_INSTANCE_NAME } from './instanceName.js';
 
 export interface SpaceInviteSnapshot {
   spaceId: string;
@@ -30,7 +31,7 @@ export function getLocalInvitePreview(inviteCode: string): InvitePreview | null 
 
   const settings = db.select().from(schema.instanceSettings)
     .where(eq(schema.instanceSettings.id, 1)).get();
-  const instanceName = settings?.instanceName ?? 'Backspace';
+  const instanceName = settings?.instanceName ?? DEFAULT_INSTANCE_NAME;
 
   return {
     spaceId: space.id,
@@ -94,7 +95,7 @@ export async function fetchSpaceInviteSnapshot(
       icon: data.icon ?? null,
       avatarColor: data.avatarColor ?? null,
       memberCount: typeof data.memberCount === 'number' ? data.memberCount : 0,
-      instanceName: data.instanceName ?? 'Backspace',
+      instanceName: data.instanceName ?? DEFAULT_INSTANCE_NAME,
     };
   } catch {
     return null;

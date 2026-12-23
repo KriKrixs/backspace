@@ -266,7 +266,7 @@ async function main(): Promise<void> {
   try {
     startUploadQueue();
     await app.listen({ port: config.port, host: config.host });
-    console.log(`Backspace server running at http://${config.host}:${config.port}`);
+    console.log(`PeerVox server running at http://${config.host}:${config.port}`);
   } catch (err) {
     app.log.error(err);
     process.exit(1);

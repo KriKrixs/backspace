@@ -76,7 +76,7 @@ describe('sendDirectoryPing', () => {
     expect(init.signal).toBeInstanceOf(AbortSignal);
     const headers = new Headers(init.headers);
     expect(headers.get('content-type')).toBe('application/json');
-    expect(headers.get('user-agent')).toBe('backspace-server/1.4.0');
+    expect(headers.get('user-agent')).toBe('peervox-server/1.4.0');
   });
 
   it('204 clears dirty when the document is unchanged, stamps the ping and resets the retry state', async () => {

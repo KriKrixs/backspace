@@ -1,12 +1,12 @@
-Backspace, modified version
+PeerVox, a modified version of Backspace
 Copyright (c) 2026 Jannis Braun and Backspace contributors (original work)
 Copyright (c) 2026 Kylian Barusseau, HardCPP and contributors (changes since 2026-12-16)
 Based on Backspace v1.12.0, https://github.com/TheZwiss/backspace
 
-This is a modified version of Backspace, changed since 2026-12-16. It is not
+PeerVox is a modified version of Backspace, changed since 2026-12-16. It is not
 published, reviewed or supported by the original author. The changes are
 recorded in the git history and the release notes:
-https://github.com/KriKrixs/backspace
+https://github.com/PeerVox/PeerVox
 
 This program is free and open source software under the GNU Affero General Public
 License v3.0 (AGPL-3.0-only); see the LICENSE file.
@@ -47,10 +47,13 @@ authored for the Backspace project and are covered by the project license.
 Icons and brand assets
 ================================================================================
 
-The Backspace name, logo, and app icons (assets/brand/,
-packages/web/public/icons/, packages/desktop build resources) are original
-works and trademarks of Jannis Braun. The AGPL grants no right to use these
-trademarks; trademark use is governed separately by applicable law.
+The PeerVox logo and app icons (assets/brand/, packages/web/public/icons/,
+packages/desktop build resources) are original works made for PeerVox. They are
+not derived from the Backspace logo.
+
+"Backspace" is a trademark of Jannis Braun. It is used in this repository only
+to name the original project. The AGPL grants no right to use it, and PeerVox is
+not affiliated with or endorsed by its owner.
 
 In-application UI icons are hand-authored inline SVGs and are covered by the
 project license.
@@ -59,11 +62,11 @@ project license.
 npm dependencies
 ================================================================================
 
-Backspace depends on open-source packages distributed via npm, all under
+PeerVox depends on open-source packages distributed via npm, all under
 permissive licenses (predominantly MIT, ISC, Apache-2.0, and BSD variants).
 The image-processing dependency "sharp" loads libvips, distributed as a
 prebuilt binary under the LGPL-3.0-or-later license; it is used unmodified and
-dynamically, and is not statically linked into Backspace.
+dynamically, and is not statically linked into PeerVox.
 
 The desktop app on Linux optionally depends on "@vencord/venmic"
 (https://github.com/Vencord/venmic), a prebuilt native PipeWire module distributed

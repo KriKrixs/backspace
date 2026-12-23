@@ -39,7 +39,6 @@ are especially welcome.
 
 ## Supported versions
 
-The latest release receives security fixes. This repository is a modified version
-of Backspace; if a problem also affects the
-[original project](https://github.com/TheZwiss/backspace), please report it there
-too.
+The latest release receives security fixes. PeerVox is a modified version
+of Backspace; if a problem also affects the original project, please report it to
+its author too.

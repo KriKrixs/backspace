@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Backspace social preview generator
+ * PeerVox social preview generator
  *
  * Renders scripts/social-preview.html with headless Chrome at exactly
  * 1280x640, device scale 1, and writes the result to
@@ -92,7 +92,7 @@ async function main() {
     .replaceAll('{{MARK_SVG}}', markSvg)
     .replaceAll('{{DM_SANS_DATA_URI}}', dmSansDataUri);
 
-  const tmpDir = mkdtempSync(join(tmpdir(), 'backspace-social-preview-'));
+  const tmpDir = mkdtempSync(join(tmpdir(), 'peervox-social-preview-'));
   const tmpHtml = join(tmpDir, 'social-preview.html');
   const tmpPng = join(tmpDir, 'social-preview.png');
 

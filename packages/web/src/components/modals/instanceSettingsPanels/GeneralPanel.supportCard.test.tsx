@@ -38,7 +38,7 @@ import { api } from '../../../api/client';
 import { useSettingsStore } from '../../../stores/settingsStore';
 
 const SUPPORT = 'Show the Support card';
-const SUPPORT_DESCRIPTION = "Shows a card on the Backspace page that links to the project's Ko-fi page. Turning it off hides only that card.";
+const SUPPORT_DESCRIPTION = "Shows a card on the PeerVox page that links to the project's Ko-fi page. Turning it off hides only that card.";
 
 const base: InstanceAdminSettings = {
   instanceName: 'Workbench',
@@ -97,10 +97,10 @@ describe('GeneralPanel Support card switch', () => {
     expect(screen.getByText(SUPPORT_DESCRIPTION)).toBeInTheDocument();
   });
 
-  it('sits in its own "Backspace page" section, not under GIF search', () => {
+  it('sits in its own "PeerVox page" section, not under GIF search', () => {
     seed({});
     renderPanel();
-    const section = screen.getByText('Backspace page').parentElement as HTMLElement;
+    const section = screen.getByText('PeerVox page').parentElement as HTMLElement;
     expect(within(section).getByRole('switch', { name: SUPPORT })).toBeInTheDocument();
     const gifSection = screen.getByText('GIF Search').parentElement as HTMLElement;
     expect(within(gifSection).queryByRole('switch', { name: SUPPORT })).not.toBeInTheDocument();
@@ -179,11 +179,11 @@ describe('GeneralPanel without a funding link', () => {
     seed({});
     renderPanel();
     expect(screen.queryByRole('switch', { name: SUPPORT })).not.toBeInTheDocument();
-    expect(screen.queryByText('Backspace page')).not.toBeInTheDocument();
+    expect(screen.queryByText('PeerVox page')).not.toBeInTheDocument();
   });
 });
 
-describe('GeneralPanel save and the Backspace page', () => {
+describe('GeneralPanel save and the PeerVox page', () => {
   it('tells the shared instance info reader to reread after a successful save', async () => {
     const update = seed({ supportCardEnabled: true });
     renderPanel();

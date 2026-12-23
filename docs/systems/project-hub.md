@@ -1,12 +1,13 @@
-# Project Hub (the Backspace page)
+# Project Hub (the PeerVox page)
 
-A page at `/backspace` about the Backspace project, not about the instance the
+A page at `/peervox` about the PeerVox project, not about the instance the
 user is on. It holds cards for what changed in this version, the community
 space, funding, bug reports and feature requests,
-self-hosting, and the desktop app, then a short "This instance" section and
-footer links. On desktop it is reached from the "Backspace" item in the DM
-sidebar; on mobile from the "Backspace" row on the You screen, which pushes the
-`backspace` screen.
+self-hosting, and the desktop app, then a short "This instance" section,
+footer links and the credit to the original project ("Based on Backspace,
+created by Jannis Braun"), which stays. On desktop it is reached from the "PeerVox" item in the DM
+sidebar; on mobile from the "PeerVox" row on the You screen, which pushes the
+`peervox` screen.
 
 The page links out and fetches no project data when it is viewed: release
 notes are the GitHub release page, so an instance nobody administers still
@@ -21,9 +22,9 @@ Source files:
 - `packages/web/src/stores/projectHubStore.ts` - `useProjectHubStore` and `hubUpdateState`, the one derived view
 - `packages/web/src/hooks/useHubUpdateState.ts` - the hook every dot and the What's new card read
 - `packages/web/src/hooks/useHomeInstanceInfo.ts` - the shared reader of `GET /api/instance/info` (version, `supportCardEnabled`); `invalidateHomeInstanceInfo` after an admin save marks the value stale and rereads it, keeping the old value on screen until the answer replaces it (and keeping it if the reread fails)
-- `packages/web/src/utils/homeNav.ts` - `activeHomeNavItem`, which of Friends, Explore and Backspace is selected
-- `packages/web/src/components/projectHub/` - `ProjectHubPage`, `HubCard`, `WhatsNewCard`, `CommunityCard`, `ReportCard`, `InstanceSection`, `BackspaceMark`, `HubUpdateDot`
-- `packages/web/src/components/layout/ChannelSidebar.tsx` - the sidebar item; `MobileYouScreen.tsx` - the row; `MobileShell.tsx` - `MobileBackspaceScreen`; `MobileBottomNav.tsx` - the You tab dot
+- `packages/web/src/utils/homeNav.ts` - `activeHomeNavItem`, which of Friends, Explore and PeerVox is selected
+- `packages/web/src/components/projectHub/` - `ProjectHubPage`, `HubCard`, `WhatsNewCard`, `CommunityCard`, `ReportCard`, `InstanceSection`, `PeerVoxMark`, `HubUpdateDot`
+- `packages/web/src/components/layout/ChannelSidebar.tsx` - the sidebar item; `MobileYouScreen.tsx` - the row; `MobileShell.tsx` - `MobileProjectHubScreen`; `MobileBottomNav.tsx` - the You tab dot
 - `packages/web/src/locales/*/project.json` - the `project` namespace
 - `packages/web/dev-project-hub.html`, `packages/web/src/dev/project-hub-preview.tsx` - the design workbench
 

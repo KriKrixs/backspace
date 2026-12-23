@@ -27,7 +27,7 @@ import {
 const HANDSHAKE_TIMEOUT_MS = 10_000;
 
 /**
- * The `error` a Backspace `/peer/accept` answers with when its row for us is
+ * The `error` a PeerVox `/peer/accept` answers with when its row for us is
  * `revoked`. Releases before PEER_REVOKED sent it with no `code`, so this exact
  * string is how their answer is told apart from a 403 sent by something in
  * front of the remote. The text has not changed since the handshake shipped.
@@ -73,7 +73,7 @@ export async function interpretAcceptAnswer(response: Response): Promise<AcceptA
   if (response.status === 409 && code === 'PEER_HANDSHAKE_IN_PROGRESS') {
     return { kind: 'in_progress', error: error ?? 'The remote instance is completing its own handshake with this instance' };
   }
-  // Only the two refusals a Backspace /peer/accept sends are permanent. Any
+  // Only the two refusals a PeerVox /peer/accept sends are permanent. Any
   // other 403 (a WAF, an IP block, a proxy deny rule, a default vhost during a
   // redeploy) is not the remote's answer and stays transient.
   if (response.status === 403 && code === 'PEERING_REQUIRES_APPROVAL') {

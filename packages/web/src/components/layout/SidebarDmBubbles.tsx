@@ -20,7 +20,7 @@ import { formatDmHeaderName } from '../../utils/dmFormatters';
 import { sidebarDmBubbleList } from '../../utils/sidebarDmBubbles';
 
 /**
- * The DM conversations shown in the space sidebar, between the Backspace
+ * The DM conversations shown in the space sidebar, between the PeerVox
  * button and the spaces: the pinned ones, then the unread ones
  * (`sidebarDmBubbleList`).
  */
@@ -32,7 +32,7 @@ export function SidebarDmBubbles() {
   if (list.length === 0) return null;
   return (
     <>
-      {/* Sets the conversations apart from the Backspace button. Rendered only
+      {/* Sets the conversations apart from the PeerVox button. Rendered only
           with bubbles, so an empty strip does not stack two dividers. */}
       <div className="w-8 h-[2px] bg-white/[0.06] rounded-full mb-1.5 shrink-0" />
       {list.map(({ dm, pinned }) => <SidebarDmBubble key={dm.id} dm={dm} pinned={pinned} />)}

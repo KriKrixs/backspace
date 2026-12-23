@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted |
 | Date | 2026-09-28 |
-| Issue | [#345](https://github.com/TheZwiss/backspace/issues/345) (follow-ups of #344) |
+| Issue | #345 (follow-ups of #344), in the tracker of the original project |
 
 ## Summary
 

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 /**
  * The dot that says the instance updated since the user last opened the
- * Backspace page: the brand primary 8px dot, informational rather than the
+ * PeerVox page: the brand primary 8px dot, informational rather than the
  * red "needs you" dot. The desktop sidebar item and the mobile You-screen row
  * draw this one component; the caller decides when (`useHubUpdateState`
  * returning `updated`) and where (`className`, for example `ml-auto`).

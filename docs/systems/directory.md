@@ -2,7 +2,7 @@
 
 The opt-in public directory of spaces. A space owner asks for a space to be
 listed, the instance admin has allowed listing on that instance, and the space
-appears in the Outer Space section of the Explore page on every Backspace
+appears in the Outer Space section of the Explore page on every PeerVox
 instance that reads the same hub. Joining an entry runs the existing
 connect-then-join flow. Nothing is listed until both people act, and the hub
 never holds anything an instance does not serve on a public endpoint of its
@@ -11,8 +11,7 @@ own.
 **Off by default.** This project runs no hub, so `DIRECTORY_ENDPOINT` is empty
 unless an operator sets it, and an instance without it neither lists nor browses
 anything. The hub itself was written by the original author and its code is not
-in this repository: see `scripts/directory-hub` in
-<https://github.com/TheZwiss/backspace>. Section 7 keeps the contract an instance
+in this repository. Section 7 keeps the contract an instance
 expects from it.
 
 Source files:
@@ -40,7 +39,7 @@ Source files:
 
 ## 1. Why this exists
 
-Backspace federates, but nobody can find anything. The Explore page lists
+PeerVox federates, but nobody can find anything. The Explore page lists
 discoverable spaces on the home instance and on the instances the user has
 already connected to, and there is no way to learn that any other instance
 exists short of being handed a link. For a newcomer without an invite the
@@ -73,7 +72,7 @@ the user is not connected to.
 ## 2. The model
 
 ```
-space owner flips "List in the global Backspace directory"  (or admin ladder rung, delete, visibility)
+space owner flips "List in the global PeerVox directory"  (or admin ladder rung, delete, visibility)
         |
         v  markDirectoryDirty(): bumps the document version, drops the endpoint cache, change ping 3 s later
 instance server pinger  --POST { origin }-->  DIRECTORY_ENDPOINT  (the hub)
@@ -282,7 +281,7 @@ hub is a stranger and reads it like anyone else.
 |---|---|
 | `schema` | fixed at `1` |
 | `origin` | `resolveLocalOrigin()`: `PUBLIC_ORIGIN` if set, else `https://DOMAIN`, else `http://localhost:<port>`. The hub compares it with the origin it fetched and rejects a mismatch, which is how a misconfigured `DOMAIN` reaches the admin status line |
-| `instance.name` | `instance_settings.instance_name`, `Backspace` when null |
+| `instance.name` | `instance_settings.instance_name`, `PeerVox` when null |
 | `instance.federatedRegistrationOpen` | whether this instance accepts new federated accounts; the feed shows a "Closed to new accounts" badge when false |
 | `instance.version` | `config.version` |
 | `spaces[].id` | the instance-local space id |
@@ -391,7 +390,7 @@ the backoff ladder steps once per failure.
 
 **What it sends.** `POST {DIRECTORY_ENDPOINT}/v1/ping`, body
 `{ "schema": 1, "origin": "https://chat.example.org" }`, `Content-Type:
-application/json`, `User-Agent: backspace-server/<version>`, a 10 second
+application/json`, `User-Agent: peervox-server/<version>`, a 10 second
 `AbortSignal.timeout`, `redirect: 'error'`. Nothing else is ever in the body,
 and the hub's answer body is never logged.
 
@@ -580,7 +579,7 @@ One page, one search box, two sections in fixed order, strictly disjoint.
 - **Outer Space**: `directoryStore.fetch(query)` reading `GET /api/directory`
   from the home instance, 50 entries per page with a "Show more" control that
   appends the next page, never the whole feed. Header "Outer Space", subtitle
-  "Communities across Backspace".
+  "Communities across PeerVox".
 
 **Show more, and what its absence means.** The button renders while the store's
 `status` is `ok` and `hasMore` is true. The first page sets `hasMore` from the
@@ -984,7 +983,7 @@ above, each writing both stored flags:
 |------|-------|--------------------|--------------------|
 | `invite` | Invite only. Spaces here are listed nowhere. Invite links still work. | false | false |
 | `local` | Local space discovery. Spaces appear in Explore for people on this instance and on instances connected to it. | true | false |
-| `global` | Allow global listing. Each space can then be manually listed in the global Backspace directory from its own Discovery settings. | true | true |
+| `global` | Allow global listing. Each space can then be manually listed in the global PeerVox directory from its own Discovery settings. | true | true |
 
 The selected rung is derived from the draft, not stored, so nothing can drift
 out of step with the two booleans the save sends. The combination the server
@@ -1007,7 +1006,7 @@ own only radios:
 
 - While `directoryListedSpaceCount` is 0 and the endpoint is not known to be
   missing, the amber note "Turning this on does not list any spaces by itself.
-  Each space still has to switch on "List in the global Backspace directory"
+  Each space still has to switch on "List in the global PeerVox directory"
   in its Discovery settings." The switch's name is interpolated from the
   space-settings catalog key, so a rename there reaches the note. It appears as
   soon as the rung is picked in the draft. Once any space is listed the note is
@@ -1085,7 +1084,7 @@ needs the endpoint exactly as much as browsing does: with none, the pinger
 never starts and no hub is ever told. The rung is disabled and its description
 is replaced by "This instance is not configured to reach a directory, so
 nothing here can be listed globally", instead of promising that spaces "appear
-in the public Backspace directory, on every instance". A rung already stored as
+in the public PeerVox directory, on every instance". A rung already stored as
 selected still reads as selected, unlike the switch, which renders off: a radio
 shows what the draft will save, and rendering a different rung as checked would
 make the ladder disagree with its own write. Stepping down from it stays
@@ -1108,7 +1107,7 @@ space settings panel below sees the cleared directory flag after the ladder
 dropped to a lower rung.
 
 **Space settings, Discovery panel** (`SpaceSettings.tsx:DiscoveryPanel`), an
-"Outer Space" group with the switch "List in the global Backspace directory", always
+"Outer Space" group with the switch "List in the global PeerVox directory", always
 rendered:
 
 - Enabled when the instance allows it and the draft visibility is public or

@@ -205,7 +205,7 @@ export function GeneralPanel() {
         payload.gifApiKey = gifKeyDraft;
       }
       await updateInstanceSettings(payload);
-      // The Backspace page reads the instance name and the Support card
+      // The PeerVox page reads the instance name and the Support card
       // switch from its own cached copy of the public info; reread it so the
       // change shows there without a reload.
       invalidateHomeInstanceInfo();
@@ -498,7 +498,7 @@ export function GeneralPanel() {
       </div>
 
       {/*
-        The Support card on the Backspace page. Hides only that card: the
+        The Support card on the PeerVox page. Hides only that card: the
         page's other links stay. Offered only while the project has a funding
         link, since without one the card never shows (projectLinks.ts).
       */}

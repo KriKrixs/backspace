@@ -205,7 +205,7 @@ Close and reopen are relayed to all peer instances that hold a copy of the DM:
 ## Sidebar pins
 
 A user can pin DM conversations to the space sidebar, where they show as
-bubbles between the Backspace button and the spaces, apart from the spaces
+bubbles between the PeerVox button and the spaces, apart from the spaces
 (design-system.md, "Space sidebar DM bubbles"). Unread conversations show
 there too until they are read; a pinned one always shows.
 

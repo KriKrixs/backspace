@@ -5,6 +5,10 @@ import { isElectron } from './platform';
 /**
  * Listens for deep link events from the Electron main process and navigates accordingly.
  *
+ * The desktop app hands every link over as `backspace://`, whatever scheme it was
+ * opened with, because older web clients know no other. `peervox://` is accepted
+ * too, so that can change once they are gone.
+ *
  * Supported routes:
  *   backspace://join/{code}            → /join/{code}
  *   backspace://join/{code}@{host}     → /join/{code}@{host}
@@ -26,7 +30,7 @@ export function useDeepLinkHandler(): void {
         return;
       }
 
-      if (parsed.protocol !== 'backspace:') return;
+      if (parsed.protocol !== 'backspace:' && parsed.protocol !== 'peervox:') return;
 
       // URL host + pathname gives us the route
       // backspace://join/code  → host="join", pathname="/code"

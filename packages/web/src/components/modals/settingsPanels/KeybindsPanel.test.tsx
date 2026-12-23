@@ -9,7 +9,7 @@ vi.mock('../../../platform/platform', () => ({ isElectron: () => true, isElectro
 const retry = vi.fn();
 beforeEach(() => {
   retry.mockClear();
-  window.backspace = { retryKeybindPortal: retry } as unknown as BackspaceElectronAPI;
+  window.backspace = { retryKeybindPortal: retry } as unknown as PeerVoxElectronAPI;
   useKeybindStore.setState({ keybinds: [{ actionId: 'pushToTalk', keys: [123], displayLabel: 'STALE LOCAL KEY' }] });
 });
 afterEach(() => { cleanup(); delete window.backspace; mock.status = null; });

@@ -10,7 +10,7 @@
 //   <@&owner>   the space's owner (`OWNER_MENTION_ID`), named by the owner
 //               group's title. No role has this id: role ids are snowflakes.
 //   @everyone   every member who can see the channel
-//   @here       the same audience as @everyone. Backspace has no "online
+//   @here       the same audience as @everyone. PeerVox has no "online
 //               only" audience at alert time; each recipient's own settings
 //               decide.
 //

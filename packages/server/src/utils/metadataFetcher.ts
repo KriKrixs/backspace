@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import { readHtmlMetadata } from './htmlMetadata.js';
 import { safeFetch } from './ssrf.js';
 
 export interface UrlMetadata {
@@ -21,7 +21,7 @@ export async function fetchUrlMetadata(url: string): Promise<UrlMetadata | null>
   try {
     const response = await safeFetch(url, {
       headers: {
-        'User-Agent': 'BackspaceBot/1.0',
+        'User-Agent': 'PeerVoxBot/1.0',
       },
       signal: controller.signal,
     });
@@ -62,21 +62,18 @@ export async function fetchUrlMetadata(url: string): Promise<UrlMetadata | null>
     }
     html += decoder.decode(); // flush remaining
 
-    const $ = cheerio.load(html);
+    const { meta, title } = readHtmlMetadata(html);
 
-    const rawWidth = $('meta[property="og:image:width"]').attr('content');
-    const rawHeight = $('meta[property="og:image:height"]').attr('content');
+    const rawWidth = meta.get('og:image:width');
+    const rawHeight = meta.get('og:image:height');
     const parsedWidth = rawWidth ? parseInt(rawWidth, 10) : NaN;
     const parsedHeight = rawHeight ? parseInt(rawHeight, 10) : NaN;
 
     const metadata: UrlMetadata = {
-      title: $('meta[property="og:title"]').attr('content') || $('title').text() || null,
-      description:
-        $('meta[property="og:description"]').attr('content') ||
-        $('meta[name="description"]').attr('content') ||
-        null,
-      image: $('meta[property="og:image"]').attr('content') || null,
-      siteName: $('meta[property="og:site_name"]').attr('content') || null,
+      title: meta.get('og:title') || title || null,
+      description: meta.get('og:description') || meta.get('description') || null,
+      image: meta.get('og:image') || null,
+      siteName: meta.get('og:site_name') || null,
       url,
       imageWidth: Number.isFinite(parsedWidth) && parsedWidth > 0 ? parsedWidth : undefined,
       imageHeight: Number.isFinite(parsedHeight) && parsedHeight > 0 ? parsedHeight : undefined,

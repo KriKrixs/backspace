@@ -30,7 +30,7 @@ type RecoveryAction =
   | 'quit';
 
 /**
- * Whether a System Audio share on this OS build carries Backspace's own
+ * Whether a System Audio share on this OS build carries PeerVox's own
  * playback to viewers. See packages/desktop/src/systemAudioCapability.ts.
  */
 type OwnAudioInSystemAudio = 'excluded' | 'included' | 'unavailable' | 'unknown';
@@ -78,7 +78,7 @@ interface DesktopUpdateSnapshot {
   status: DesktopUpdateStatus;
 }
 
-interface BackspaceElectronAPI {
+interface PeerVoxElectronAPI {
   // Platform info
   platform: NodeJS.Platform;
   // Window controls
@@ -194,7 +194,7 @@ interface BackspaceElectronAPI {
 }
 
 interface Window {
-  backspace?: BackspaceElectronAPI;
+  backspace?: PeerVoxElectronAPI;
 }
 
 interface KeybindPortalStatus {

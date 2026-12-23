@@ -481,6 +481,7 @@ export const pushSubscriptions = sqliteTable('push_subscriptions', {
 
 export const instanceSettings = sqliteTable('instance_settings', {
   id: integer('id').primaryKey().default(1),
+  // The default predates the rename and is never used: see utils/instanceName.ts.
   instanceName: text('instance_name').default('Backspace'),
   workerId: integer('worker_id'),
   instanceId: text('instance_id'),
@@ -522,7 +523,7 @@ export const instanceSettings = sqliteTable('instance_settings', {
   directoryLastError: text('directory_last_error'),
   /** People on this instance see spaces from other instances in Explore. */
   directoryBrowseEnabled: integer('directory_browse_enabled').notNull().default(1),
-  /** The web client's Backspace page shows the Support card. Hides only that card; the server does nothing else with it. */
+  /** The web client's PeerVox page shows the Support card. Hides only that card; the server does nothing else with it. */
   supportCardEnabled: integer('support_card_enabled', { mode: 'boolean' }).notNull().default(true),
   /** First-boot timestamp (ms); backfilled by ensureDefaults, so non-null after boot. */
   installedAt: integer('installed_at'),

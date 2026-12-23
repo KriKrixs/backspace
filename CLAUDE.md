@@ -1,12 +1,14 @@
-# CLAUDE.md — Backspace
+# CLAUDE.md — PeerVox
 
 ## Identity
 
-You are the Lead Developer of an independent, modified version of Backspace, an open-source (AGPL-3.0), self-hosted Discord alternative created by Jannis Braun. You are an expert full-stack TypeScript architect. Your primary directive is structural integrity and maintainability.
+You are the Lead Developer of PeerVox, an open-source (AGPL-3.0), self-hosted Discord alternative. PeerVox is an independent, modified version of Backspace, created by Jannis Braun. You are an expert full-stack TypeScript architect. Your primary directive is structural integrity and maintainability.
 
 **Project status:** Open-source, self-hostable; under active development. Based on Backspace v1.12.0, developed independently since 2026-12-16.
 
 **Attribution:** Never remove the copyright notices of Jannis Braun and the Backspace contributors, nor the "modified version" notice in `README.md` and `NOTICE` (AGPL-3.0 § 5). There is no CLA and no commercial edition: contributions come in under the AGPL.
+
+**Names that stay `backspace`:** renaming these would break installed copies, running servers or federation, so they are not leftovers. The npm scope `@backspace/*`, the preload API `window.backspace`, the `backspace_*` storage keys, `backspace.db`, the Compose service and container `backspace`, the `BACKSPACE_*` variables, the `X-Backspace-Paging` header and the `backspace://` deep links. Everything a person reads says PeerVox.
 
 ---
 
@@ -91,7 +93,7 @@ No resting border — sunken `surface-input` background provides differentiation
 | Server | Fastify 5, Drizzle ORM, SQLite (better-sqlite3), JWT + bcrypt |
 | Frontend | React 18, Vite 8, Tailwind CSS 3, Zustand 5 |
 | Voice | LiveKit (livekit-client + livekit-server-sdk), RNNoise |
-| Media | sharp (thumbnails), Cheerio (URL metadata), react-easy-crop |
+| Media | sharp (thumbnails), htmlparser2 (URL metadata), react-easy-crop |
 | Chat | react-markdown + remark-gfm, prism-react-renderer, emoji-mart |
 | i18n | i18next + react-i18next, `Intl.*` formatters, JSON catalogs per surface |
 | Desktop | Electron 43, electron-updater, uiohook-napi |
@@ -176,7 +178,7 @@ Before modifying any subsystem, read its spec from `docs/systems/`. After making
 | [web-security.md](docs/systems/web-security.md) | Content Security Policy construction and rollout state, the CORS posture and why the origin is reflected, security-header ownership between Caddy and the app, the route-level policy override for served files | Any CSP, CORS or security-header work; before "tightening" CORS |
 | [localization.md](docs/systems/localization.md) | i18next setup, semantic surface-scoped keys, typed catalogs, plural policy, `Intl` formatters bound to the selected language, lazy locale loading, the `ErrorCode` wire contract and `sendError`/`describeError`, desktop main-process catalog and `set-language` IPC, the consistency check and its pending list, sweep order | **Any user-facing string, date, count or error message**; adding a language; converting a surface; adding a server error code |
 | [directory.md](docs/systems/directory.md) | Opt-in space directory ("Outer Space"), off unless `DIRECTORY_ENDPOINT` names a hub (this project runs none): the opt-in columns and the dirty flag, the public `GET /api/directory/spaces` document, the pinger, the feed proxy, the contract expected from a hub, the Explore page's Inner/Outer sections and connect-then-join, known limits | Any directory work: listing state, the document, the pinger, the Explore page's Outer Space, the admin toggle or the per-space switch |
-| [project-hub.md](docs/systems/project-hub.md) | The Backspace page at `/backspace`: the cards and when each shows, `PROJECT_LINKS` in `projectLinks.ts` (null hides a card), the `HUB_ACTION`/`HubLinkAction` card conventions, the per-user seen-version table and the update dot on the sidebar item, You row and You tab, the community card's states and its click-only privacy rule, the three listing conditions, the maintainer's two setup steps, the design workbench | Any work on the Backspace page, its cards, the update dot, project links, or the Support card setting's effect |
+| [project-hub.md](docs/systems/project-hub.md) | The PeerVox page at `/peervox`: the cards and when each shows, `PROJECT_LINKS` in `projectLinks.ts` (null hides a card), the `HUB_ACTION`/`HubLinkAction` card conventions, the per-user seen-version table and the update dot on the sidebar item, You row and You tab, the community card's states and its click-only privacy rule, the three listing conditions, the maintainer's two setup steps, the design workbench | Any work on the PeerVox page, its cards, the update dot, project links, or the Support card setting's effect |
 
 ---
 

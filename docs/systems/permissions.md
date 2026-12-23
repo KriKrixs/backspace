@@ -867,7 +867,7 @@ is marked mentionable:
 | Token | Reaches | Needs MENTION_EVERYONE |
 |---|---|---|
 | `@everyone` | every member who can see the channel | always |
-| `@here` | the same members as `@everyone`. Backspace has no "online only" audience when it decides an alert; each member's own settings decide | always |
+| `@here` | the same members as `@everyone`. PeerVox has no "online only" audience when it decides an alert; each member's own settings decide | always |
 | `<@&roleId>` | every member holding that role in the channel's space | unless the role is mentionable (`roles.mentionable`) |
 | `<@&owner>` | the space's owner (`OWNER_MENTION_ID`), shown as the owner group's name | unless the owner made the owner group mentionable (`spaces.owner_mentionable`, spaces.md "Owner display") |
 

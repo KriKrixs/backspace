@@ -1,15 +1,15 @@
 <div align="center">
 
-<img src="packages/web/public/icons/logo.png" alt="Backspace" width="160" />
+<img src="packages/web/public/icons/logo.png" alt="PeerVox" width="160" />
 
-# Backspace
+# PeerVox
 
 **Платформа для общения, которую вы держите у себя. Текст, голос, видео и федерация.**
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-3da639.svg)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/node-24_LTS-339933.svg)](https://nodejs.org/)
-[![Release](https://img.shields.io/github/v/release/KriKrixs/backspace?color=16a34a&label=release)](https://github.com/KriKrixs/backspace/releases)
+[![Release](https://img.shields.io/github/v/release/PeerVox/PeerVox?color=16a34a&label=release)](https://github.com/PeerVox/PeerVox/releases)
 [![Security policy](https://img.shields.io/badge/security-policy-blue.svg)](SECURITY.md)
 
 [English](README.md) · **Русский**
@@ -18,7 +18,7 @@
 
 ---
 
-> **Это изменённая версия Backspace.** Она основана на
+> **PeerVox — изменённая версия Backspace.** Она основана на
 > [Backspace v1.12.0](https://github.com/TheZwiss/backspace) (автор — Jannis Braun)
 > и меняется с 16.12.2026 силами Kylian Barusseau, HardCPP и других участников.
 > Автор оригинала её не публикует, не проверяет и не поддерживает.
@@ -28,23 +28,23 @@
 > его у себя. Для продвинутых сценариев (свой обратный прокси, туннели,
 > разработка, архитектура) смотрите английскую версию: она обновляется первой.
 
-Backspace — аналог Discord с открытым исходным кодом, который вы запускаете на
+PeerVox — аналог Discord с открытым исходным кодом, который вы запускаете на
 собственном железе: пространства, каналы, роли, голос и видео, демонстрация
 экрана, личные сообщения, друзья, обмен файлами и поиск по сообщениям. Сверх
-того **федерация между серверами** позволяет независимым серверам Backspace
+того **федерация между серверами** позволяет независимым серверам PeerVox
 общаться друг с другом, и каждый остаётся под управлением своего владельца.
 
 Это **свободное программное обеспечение** под **GNU AGPL-3.0**.
 Подробности — в разделе [License](README.md#license) английского README.
 
-## Чем Backspace отличается
+## Чем PeerVox отличается
 
 Свой сервер для общения обычно заставляет выбирать: либо голос и видео
 игрового уровня, либо вылизанный интерфейс в духе Discord, либо федерация между
 независимыми серверами. Редко все три сразу, и почти никогда с теми подробными
 настройками медиа, которых люди ждут.
 
-Backspace делает все три вещи одновременно:
+PeerVox делает все три вещи одновременно:
 
 - **Голос и видео с настоящим пультом управления.** Это больше, чем кнопка
   «показать экран». Разрешение, частота кадров, кодек (VP9 или аппаратный
@@ -99,7 +99,7 @@ Backspace делает все три вещи одновременно:
 
 ## Установка
 
-Штатный способ развернуть Backspace — **интерактивный установщик**. Он
+Штатный способ развернуть PeerVox — **интерактивный установщик**. Он
 настраивает всё (`.env`, секреты, HTTPS, при желании голос) и поднимает стек за
 вас. Он **сам определяет окружение** и выбирает один из трёх режимов
 развёртывания. Режим по умолчанию, «всё в одном», не требует ничего, кроме
@@ -127,8 +127,8 @@ Backspace делает все три вещи одновременно:
 ### 1. Запустите установщик
 
 ```bash
-git clone https://github.com/KriKrixs/backspace.git
-cd backspace
+git clone https://github.com/PeerVox/PeerVox.git
+cd PeerVox
 ./install.sh
 ```
 
@@ -207,6 +207,6 @@ Issue и обсуждения можно вести на русском язык
 
 ## Лицензия
 
-Backspace распространяется под **GNU AGPL-3.0**.
+PeerVox распространяется под **GNU AGPL-3.0**.
 Условия — в файле [LICENSE](LICENSE) и разделе
 [License](README.md#license) английского README.

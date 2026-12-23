@@ -1,79 +1,117 @@
 import fs from 'fs';
 import path from 'path';
 
-export type MigrationResult =
-  | { kind: 'no-op'; reason: 'old-missing' | 'new-populated' | 'identical' }
-  | { kind: 'migrated'; from: string; to: string }
-  | { kind: 'failed'; error: Error };
+export type ImportResult =
+  | { kind: 'no-op'; reason: 'no-legacy-profile' | 'already-populated' }
+  | { kind: 'imported'; from: string; to: string }
+  /** The profile was left untouched: the caller runs on `from` until a later launch succeeds. */
+  | { kind: 'deferred'; from: string; reason: 'in-use' | 'copy-failed'; error?: Error };
 
-export interface MigrationOptions {
-  oldDir: string;
+export interface ImportOptions {
+  /** Where this app keeps its profile. */
   newDir: string;
-  oldParent: string;
+  /** Profiles of earlier app names, most recent name first. */
+  legacyDirs: readonly string[];
 }
 
-function dirExists(dir: string): boolean {
+/**
+ * Rebuilt by Chromium on demand, or tied to the process that wrote them. Lock
+ * files must not follow the profile, or the copy would look like it is in use.
+ */
+const NOT_COPIED = new Set([
+  'Cache',
+  'Code Cache',
+  'GPUCache',
+  'DawnCache',
+  'DawnGraphiteCache',
+  'DawnWebGPUCache',
+  'ShaderCache',
+  'GrShaderCache',
+  'Crashpad',
+  'SingletonLock',
+  'SingletonCookie',
+  'SingletonSocket',
+  'lockfile',
+]);
+
+function isPopulated(dir: string): boolean {
   try {
-    return fs.statSync(dir).isDirectory();
+    return fs.readdirSync(dir).length > 0;
   } catch {
     return false;
   }
 }
 
-function isEmpty(dir: string): boolean {
-  return fs.readdirSync(dir).length === 0;
-}
-
-function copyDirRecursive(src: string, dest: string): void {
-  fs.mkdirSync(dest, { recursive: true });
-  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-    const s = path.join(src, entry.name);
-    const d = path.join(dest, entry.name);
-    if (entry.isDirectory()) {
-      copyDirRecursive(s, d);
-    } else if (entry.isSymbolicLink()) {
-      fs.symlinkSync(fs.readlinkSync(s), d);
-    } else {
-      fs.copyFileSync(s, d);
-    }
+function lockExists(lock: string): boolean {
+  try {
+    fs.lstatSync(lock);
+    return true;
+  } catch {
+    return false;
   }
 }
 
-export function migrateUserData(opts: MigrationOptions): MigrationResult {
-  const { oldDir, newDir, oldParent } = opts;
-
+/**
+ * Whether a running app holds the profile. Chromium marks it with a
+ * `SingletonLock` symlink to `<host>-<pid>` on Linux and macOS, which outlives a
+ * crash, and on Windows with a `lockfile` the OS removes with its process.
+ */
+export function isProfileInUse(dir: string): boolean {
+  if (lockExists(path.join(dir, 'lockfile'))) return true;
+  let target: string;
   try {
-    if (path.resolve(oldDir) === path.resolve(newDir)) {
-      return { kind: 'no-op', reason: 'identical' };
-    }
-    if (!dirExists(oldDir)) {
-      return { kind: 'no-op', reason: 'old-missing' };
-    }
-    if (dirExists(newDir)) {
-      if (!isEmpty(newDir)) {
-        return { kind: 'no-op', reason: 'new-populated' };
-      }
-      fs.rmdirSync(newDir);
-    }
+    target = fs.readlinkSync(path.join(dir, 'SingletonLock'));
+  } catch {
+    return false;
+  }
+  const pid = Number(/-(\d+)$/.exec(target)?.[1]);
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    // EPERM: the process exists and belongs to someone else.
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
 
-    fs.mkdirSync(path.dirname(newDir), { recursive: true });
+/**
+ * Brings the profile of an earlier app name (sessions, settings, instance URL)
+ * to `newDir`, once.
+ *
+ * It copies rather than moves: the original stays usable, so going back to the
+ * previous version keeps working. The copy is built beside `newDir` and renamed into place, so an
+ * interrupted one is never mistaken for a profile.
+ */
+export function importLegacyUserData({ newDir, legacyDirs }: ImportOptions): ImportResult {
+  if (isPopulated(newDir)) return { kind: 'no-op', reason: 'already-populated' };
+  const from = legacyDirs.find(isPopulated);
+  if (from === undefined) return { kind: 'no-op', reason: 'no-legacy-profile' };
+  if (isProfileInUse(from)) return { kind: 'deferred', from, reason: 'in-use' };
 
+  const staging = `${newDir}.importing`;
+  try {
+    fs.rmSync(staging, { recursive: true, force: true });
+    fs.cpSync(from, staging, {
+      recursive: true,
+      verbatimSymlinks: true,
+      preserveTimestamps: true,
+      filter: (source) => !NOT_COPIED.has(path.basename(source)),
+    });
+    fs.rmSync(newDir, { recursive: true, force: true });
+    fs.renameSync(staging, newDir);
+    return { kind: 'imported', from, to: newDir };
+  } catch (error) {
     try {
-      fs.renameSync(oldDir, newDir);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EXDEV') throw err;
-      copyDirRecursive(oldDir, newDir);
-      fs.rmSync(oldDir, { recursive: true, force: true });
-    }
-
-    try {
-      fs.rmdirSync(oldParent);
+      fs.rmSync(staging, { recursive: true, force: true });
     } catch {
-      // Parent has other children, or doesn't exist — both fine.
+      // Best effort: the next attempt clears it first.
     }
-
-    return { kind: 'migrated', from: oldDir, to: newDir };
-  } catch (err) {
-    return { kind: 'failed', error: err instanceof Error ? err : new Error(String(err)) };
+    return {
+      kind: 'deferred',
+      from,
+      reason: 'copy-failed',
+      error: error instanceof Error ? error : new Error(String(error)),
+    };
   }
 }

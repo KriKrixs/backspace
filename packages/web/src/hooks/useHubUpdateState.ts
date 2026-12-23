@@ -6,7 +6,7 @@ import { useHomeInstanceInfo } from './useHomeInstanceInfo';
 
 /**
  * Whether the home instance has updated since the signed-in user last opened
- * the Backspace page, and the version it runs (null while unknown).
+ * the PeerVox page, and the version it runs (null while unknown).
  *
  * Every surface that shows the dot or the What's new text calls this. Nothing
  * else compares versions for that purpose.

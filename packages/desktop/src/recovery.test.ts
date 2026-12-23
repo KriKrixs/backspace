@@ -166,7 +166,7 @@ describe('buildTrayMenuTemplate', () => {
   it('includes Show/Hide/Change Instance/Quit base items', () => {
     const items = buildTrayMenuTemplate(defaultState());
     const labels = items.map((i) => i.label);
-    expect(labels).toContain('Show Backspace');
+    expect(labels).toContain('Show PeerVox');
     expect(labels).toContain('Hide');
     expect(labels).toContain('Change Instance');
     expect(labels).toContain('Quit');
@@ -231,24 +231,24 @@ describe('buildTrayMenuTemplate', () => {
 
 describe('buildAppMenuTemplate', () => {
   it('returns top-level menu with App, File, Edit, View, Window submenus in macOS order', () => {
-    const template = buildAppMenuTemplate('Backspace', defaultState());
-    expect(template.map((m) => m.label)).toEqual(['Backspace', 'File', 'Edit', 'View', 'Window']);
+    const template = buildAppMenuTemplate('PeerVox', defaultState());
+    expect(template.map((m) => m.label)).toEqual(['PeerVox', 'File', 'Edit', 'View', 'Window']);
   });
 
   it('declares the Window menu with role window so macOS adds its tiling items and shortcuts', () => {
-    const windowMenu = buildAppMenuTemplate('Backspace', defaultState()).find((m) => m.label === 'Window');
+    const windowMenu = buildAppMenuTemplate('PeerVox', defaultState()).find((m) => m.label === 'Window');
     expect(windowMenu!.role).toBe('window');
     const roles = (windowMenu!.submenu as MenuItemConstructorOptions[]).map((i) => i.role);
     expect(roles).toEqual(expect.arrayContaining(['minimize', 'zoom', 'front']));
   });
 
   it('keeps the role on a translated Window menu', () => {
-    const windowMenu = buildAppMenuTemplate('Backspace', defaultState(), undefined, 'de').find((m) => m.role === 'window');
+    const windowMenu = buildAppMenuTemplate('PeerVox', defaultState(), undefined, 'de').find((m) => m.role === 'window');
     expect(windowMenu!.label).toBe('Fenster');
   });
 
   it('offers Close Window (Cmd+W) in File and Enter Full Screen in View', () => {
-    const template = buildAppMenuTemplate('Backspace', defaultState());
+    const template = buildAppMenuTemplate('PeerVox', defaultState());
     const fileMenu = template.find((m) => m.label === 'File');
     const viewMenu = template.find((m) => m.label === 'View');
     expect((fileMenu!.submenu as MenuItemConstructorOptions[]).map((i) => i.role)).toEqual(['close']);
@@ -256,7 +256,7 @@ describe('buildAppMenuTemplate', () => {
   });
 
   it('App submenu includes About and Change Instance', () => {
-    const template = buildAppMenuTemplate('Backspace', defaultState());
+    const template = buildAppMenuTemplate('PeerVox', defaultState());
     const [appMenu] = template;
     const appSub = appMenu!.submenu as MenuItemConstructorOptions[];
     const labels = appSub.map((i) => i.label).filter(Boolean);
@@ -266,7 +266,7 @@ describe('buildAppMenuTemplate', () => {
   });
 
   it('App submenu includes Check for Updates with state-correct label', () => {
-    const template = buildAppMenuTemplate('Backspace', defaultState({ updateState: 'idle' }));
+    const template = buildAppMenuTemplate('PeerVox', defaultState({ updateState: 'idle' }));
     const [appMenu] = template;
     const appSub = appMenu!.submenu as MenuItemConstructorOptions[];
     const item = appSub.find((i) => i.id === 'check-for-updates');
@@ -275,11 +275,11 @@ describe('buildAppMenuTemplate', () => {
   });
 
   it('App submenu inserts Restart to Install Update only when downloaded', () => {
-    const [idleAppMenu] = buildAppMenuTemplate('Backspace', defaultState({ updateState: 'idle' }));
+    const [idleAppMenu] = buildAppMenuTemplate('PeerVox', defaultState({ updateState: 'idle' }));
     const idleSub = idleAppMenu!.submenu as MenuItemConstructorOptions[];
     expect(idleSub.find((i) => i.id === 'restart-to-install')).toBeUndefined();
 
-    const [dlAppMenu] = buildAppMenuTemplate('Backspace', defaultState({ updateState: 'downloaded' }));
+    const [dlAppMenu] = buildAppMenuTemplate('PeerVox', defaultState({ updateState: 'downloaded' }));
     const dlSub = dlAppMenu!.submenu as MenuItemConstructorOptions[];
     const restartItem = dlSub.find((i) => i.id === 'restart-to-install');
     expect(restartItem).toBeDefined();
@@ -287,7 +287,7 @@ describe('buildAppMenuTemplate', () => {
   });
 
   it('App submenu omits updater actions when updates are managed externally', () => {
-    const [appMenu] = buildAppMenuTemplate('Backspace', defaultState({ updateState: 'external' }));
+    const [appMenu] = buildAppMenuTemplate('PeerVox', defaultState({ updateState: 'external' }));
     const appSub = appMenu!.submenu as MenuItemConstructorOptions[];
     expect(appSub.find((i) => i.id === 'check-for-updates')).toBeUndefined();
     expect(appSub.find((i) => i.id === 'restart-to-install')).toBeUndefined();
@@ -384,7 +384,7 @@ describe('manual-download update state in the menus', () => {
     expect(ids).toContain('download-update');
     expect(ids).not.toContain('restart-to-install');
     expect(items.find((i) => i.id === 'download-update')!.label)
-      .toBe('Download Backspace 1.0.4…');
+      .toBe('Download PeerVox 1.0.4…');
   });
 
   it('falls back to an unversioned label when no version is known', () => {
@@ -414,7 +414,7 @@ describe('manual-download update state in the menus', () => {
 
   it('applies the same treatment to the macOS app menu', () => {
     const template = buildAppMenuTemplate(
-      'Backspace',
+      'PeerVox',
       defaultState({ updateState: 'available-manual', updateVersion: '1.0.4' }),
     );
     const appSubmenu = template[0]!.submenu as Array<{ id?: string; label?: string }>;

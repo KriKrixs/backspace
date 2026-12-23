@@ -8,7 +8,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { isElectron } from '../../platform/platform';
 import { PROJECT_LINKS, type ProjectLinks } from '../../utils/projectLinks';
 import { MemberListToggleButton } from '../layout/MemberListToggleButton';
-import { BackspaceMark } from './BackspaceMark';
+import { PeerVoxMark } from './PeerVoxMark';
 import { CommunityCard } from './CommunityCard';
 import { HUB_ACTION, HubCard, HubLinkAction } from './HubCard';
 import { InstanceSection } from './InstanceSection';
@@ -99,11 +99,11 @@ function useArrivalSnapshot(live: { state: HubUpdateState; version: string | nul
 // ─── Page ───────────────────────────────────────────────────────────────────
 
 /**
- * The Backspace page: what the project is, what changed, and where to go for
+ * The PeerVox page: what the project is, what changed, and where to go for
  * the community, funding, reports, self-hosting and the desktop app,
  * then which instance the user is on.
  *
- * Used by the desktop route `/backspace` and by the mobile screen, which
+ * Used by the desktop route `/peervox` and by the mobile screen, which
  * brings its own header and passes `showTopBar={false}`. `links` defaults to
  * the real constant; tests and the workbench pass filled-in values.
  *
@@ -133,7 +133,7 @@ export function ProjectHubPage(props: { links?: ProjectLinks; showTopBar?: boole
       {showTopBar && (
         <div className="h-12 px-4 flex items-center shadow-header flex-shrink-0 z-10 bg-surface-chat">
           <div className="flex items-center gap-2 mr-4">
-            <BackspaceMark className="text-txt-tertiary" />
+            <PeerVoxMark className="text-txt-tertiary" />
             <span className="font-bold text-txt-primary">{t('header.title')}</span>
           </div>
           <div className="ml-auto flex items-center gap-1">
@@ -200,6 +200,7 @@ export function ProjectHubPage(props: { links?: ProjectLinks; showTopBar?: boole
             <a href={links.repository} target="_blank" rel="noopener noreferrer" className="text-txt-tertiary hover:text-txt-secondary transition-colors">
               {t('footer.source')}
             </a>
+            <span className="w-full text-txt-tertiary">{t('footer.basedOn')}</span>
           </footer>
         </div>
       </div>

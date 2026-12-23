@@ -321,10 +321,10 @@
   },
   "keybinds": {
     "portal": {
-      "description": "On Wayland, the desktop manages all Backspace shortcuts. Assign, change or remove keys in the system's keyboard shortcut settings, under Backspace. Local browser/X11 bindings are not used here.",
+      "description": "On Wayland, the desktop manages all PeerVox shortcuts. Assign, change or remove keys in the system's keyboard shortcut settings, under PeerVox. Local browser/X11 bindings are not used here.",
       "idle": "Preparing first-time registration of all available actions.",
       "pending": "Connecting to the desktop portal. If a system dialog appears, choose shortcuts for the actions you want to use.",
-      "ready": "Backspace is registered. Open your system's keyboard shortcut settings to change or remove assignments. The list below is read-only and refreshes when you return to Backspace.",
+      "ready": "PeerVox is registered. Open your system's keyboard shortcut settings to change or remove assignments. The list below is read-only and refreshes when you return to PeerVox.",
       "unavailable": "The portal is unavailable, permission was denied, or the session ended. A Global Shortcuts portal backend is required. Local bindings are disabled on Wayland.",
       "retry": "Register or reconnect shortcuts",
       "assigned": "System shortcut: {{shortcut}}",
@@ -366,7 +366,7 @@
     },
     "accessibility": {
       "title": "Accessibility Permission Required",
-      "description": "Backspace needs Accessibility permission for global shortcuts to work outside the app.",
+      "description": "PeerVox needs Accessibility permission for global shortcuts to work outside the app.",
       "grant": "Grant Permission"
     },
     "hookError": {
@@ -383,7 +383,7 @@
     "autoLaunch": {
       "openAtLogin": {
         "label": "Start at boot",
-        "description": "Automatically launch Backspace when you log in"
+        "description": "Automatically launch PeerVox when you log in"
       },
       "startMinimized": {
         "label": "Start minimized",
@@ -391,7 +391,7 @@
       }
     },
     "updates": {
-      "appName": "Backspace Desktop",
+      "appName": "PeerVox Desktop",
       "versionLabel": "Version {{version}}",
       "checking": "Checking for updates…",
       "checkingShort": "Checking…",
@@ -410,7 +410,7 @@
       "download": "Download",
       "restart": "Restart",
       "manualNote": "This build cannot install updates itself, so new versions are downloaded from GitHub and replace the app by hand. See the release notes for the steps on your platform.",
-      "externalNote": "Flatpak applies updates atomically outside the app. Use your software manager or the <code>flatpak update</code> command to update Backspace."
+      "externalNote": "Flatpak applies updates atomically outside the app. Use your software manager or the <code>flatpak update</code> command to update PeerVox."
     },
     "instance": {
       "current": "Currently connected instance",
@@ -468,20 +468,20 @@
     "device": {
       "sectionTitle": "On this device",
       "label": "Show notifications",
-      "descriptionBrowser": "Direct messages, mentions, friend requests and calls, when Backspace is not the window you are looking at.",
+      "descriptionBrowser": "Direct messages, mentions, friend requests and calls, when PeerVox is not the window you are looking at.",
       "descriptionDesktop": "Direct messages, mentions, friend requests and calls, while the app runs, also minimized or in the tray."
     },
     "status": {
       "unsupported": "This browser cannot show notifications.",
       "blocked": "Notifications are blocked for this site. Allow them in your browser’s site settings, then turn this on.",
-      "pushActive": "You also get them when Backspace is closed.",
+      "pushActive": "You also get them when PeerVox is closed.",
       "pushStarting": "Connecting to your browser’s push service…",
-      "pushUnavailable": "This browser shows them only while Backspace is open.",
-      "appleHomeScreen": "On iPhone and iPad, add Backspace to your Home Screen first, then turn this on from there."
+      "pushUnavailable": "This browser shows them only while PeerVox is open.",
+      "appleHomeScreen": "On iPhone and iPad, add PeerVox to your Home Screen first, then turn this on from there."
     },
     "test": {
       "button": "Send a test notification",
-      "title": "Backspace",
+      "title": "PeerVox",
       "body": "Notifications work on this device.",
       "sent": "Test notification sent. If nothing appears, check that your system allows notifications for this browser.",
       "failed": "This browser refused to show the notification. Check its notification permission for this site."

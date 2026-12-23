@@ -283,7 +283,7 @@ async function main(): Promise<void> {
     window.backspace = {
       getKeybindPortalStatus: () => Promise.resolve(status),
       onKeybindPortalStatus: () => () => {},
-    } as unknown as BackspaceElectronAPI;
+    } as unknown as PeerVoxElectronAPI;
   }
   if (scene === 'register-invite') {
     const info: InstanceInfoResponse = {
@@ -292,7 +292,7 @@ async function main(): Promise<void> {
       registrationOpen: false,
       federatedRegistrationOpen: true,
       instanceId: 'instance-1',
-      sourceCodeUrl: 'https://github.com/KriKrixs/backspace',
+      sourceCodeUrl: 'https://github.com/PeerVox/PeerVox',
       commit: null,
       directoryConfigured: false,
       directoryAvailable: false,

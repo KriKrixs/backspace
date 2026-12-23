@@ -20,7 +20,7 @@ export function MobileBottomNav() {
   const readStates = useChatStore((s) => s.readStates);
   const requests = useSocialStore((s) => s.requests);
   const updateBadge = useInstanceUpdateBadge();
-  // The Backspace row lives on the You screen, so its dot surfaces here.
+  // The PeerVox row lives on the You screen, so its dot surfaces here.
   const hubUpdated = useHubUpdateState().state === 'updated';
 
   // Hide when any screen is pushed (chat, settings, friends, etc.)

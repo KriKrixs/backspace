@@ -172,17 +172,17 @@ describe('untranslated', () => {
 
   it('allows placeholder-only values and allowlisted words', () => {
     const root = makeRoot({
-      [locale('en', 'common')]: { counter: '{{used}}/{{max}}', hex: '#hex', brand: 'Backspace', ok: 'OK' },
-      [locale('de', 'common')]: { counter: '{{used}}/{{max}}', hex: '#hex', brand: 'Backspace', ok: 'OK' },
+      [locale('en', 'common')]: { counter: '{{used}}/{{max}}', hex: '#hex', brand: 'PeerVox', ok: 'OK' },
+      [locale('de', 'common')]: { counter: '{{used}}/{{max}}', hex: '#hex', brand: 'PeerVox', ok: 'OK' },
     });
-    expect(checkUntranslated(root, { allowlist: ['Backspace', 'OK', '#hex'] })).toEqual([]);
+    expect(checkUntranslated(root, { allowlist: ['PeerVox', 'OK', '#hex'] })).toEqual([]);
   });
 
   it('reads the allowlist file from the root when no list is given', () => {
     const root = makeRoot({
-      [locale('en', 'common')]: { brand: 'Backspace' },
-      [locale('de', 'common')]: { brand: 'Backspace' },
-      'scripts/i18n-allowlist.json': ['Backspace'],
+      [locale('en', 'common')]: { brand: 'PeerVox' },
+      [locale('de', 'common')]: { brand: 'PeerVox' },
+      'scripts/i18n-allowlist.json': ['PeerVox'],
     });
     expect(checkUntranslated(root)).toEqual([]);
   });

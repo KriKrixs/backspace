@@ -4,7 +4,7 @@
  *
  * Only the web client reads these, so they live here and not in `shared`,
  * which holds contracts between packages. They point at the project this build
- * comes from: the Backspace page is about the project. The instance's own source offer (a
+ * comes from: the PeerVox page is about the project. The instance's own source offer (a
  * fork's `BACKSPACE_SOURCE_URL`) comes from `GET /api/instance/info`, never
  * from here.
  *
@@ -36,7 +36,7 @@ export interface ProjectLinks {
   community: CommunityTarget | null;
 }
 
-const REPOSITORY = 'https://github.com/KriKrixs/backspace';
+const REPOSITORY = 'https://github.com/PeerVox/PeerVox';
 
 export const PROJECT_LINKS: ProjectLinks = {
   repository: REPOSITORY,

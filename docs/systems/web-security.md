@@ -21,7 +21,7 @@ Source files:
 
 ## 1. What the policy is for
 
-Backspace renders arbitrary user content and federates with instances it
+PeerVox renders arbitrary user content and federates with instances it
 discovers at runtime. A message can carry a link to any site on the web, and the
 embed pipeline pulls that site's preview image. A user can connect to a peer
 instance whose origin nobody knew about at build time. So `img-src`, `media-src`
@@ -668,7 +668,7 @@ or tunnels must identify the peer the backend actually sees.
 See [deployment.md](deployment.md) under “Server proxy-awareness”.
 
 Fastify also checks the immediate peer before using `X-Forwarded-Proto` and
-`X-Forwarded-Host` for request metadata. Backspace builds advertised URLs
+`X-Forwarded-Host` for request metadata. PeerVox builds advertised URLs
 from `DOMAIN` or `PUBLIC_ORIGIN`.
 
 ---

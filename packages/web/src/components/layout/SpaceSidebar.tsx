@@ -1098,9 +1098,9 @@ export function SpaceSidebar() {
       <SidebarItem
         id="@me"
         name={t('spaces:sidebar.directMessages')}
-        // The Backspace page is reached from the DM sidebar, so `@me` stays
+        // The PeerVox page is reached from the DM sidebar, so `@me` stays
         // lit there; `showDms` alone is only set on the `@me` route.
-        active={showDms || activeHomeNavItem(location.pathname, currentChannelId) === 'backspace'}
+        active={showDms || activeHomeNavItem(location.pathname, currentChannelId) === 'peervox'}
         onClick={handleDmClick}
         type="dm"
       />

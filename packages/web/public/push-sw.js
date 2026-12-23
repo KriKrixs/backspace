@@ -1,8 +1,8 @@
 /*
- * Backspace Web Push worker (docs/systems/push.md, "The push worker").
+ * PeerVox Web Push worker (docs/systems/push.md, "The push worker").
  *
  * A browser holds one push subscription per service worker registration, and
- * a subscription is bound to one VAPID key. Every Backspace instance has its
+ * a subscription is bound to one VAPID key. Every PeerVox instance has its
  * own key, so the client registers this script once per instance it receives
  * pushes from, each under its own scope (`/__push/<id>/`). No page lives
  * under those scopes: this worker controls nothing and serves no request.

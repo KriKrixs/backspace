@@ -56,11 +56,11 @@ function MobileFederationPanelWrapper() {
 }
 
 /**
- * The Backspace page as a pushed screen: the screen header in place of the
+ * The PeerVox page as a pushed screen: the screen header in place of the
  * page's own top bar. `links` defaults to the real constant, as on the page;
  * the design workbench passes filled-in values.
  */
-export function MobileBackspaceScreen({ links }: { links?: ProjectLinks }) {
+export function MobileProjectHubScreen({ links }: { links?: ProjectLinks }) {
   const { t } = useTranslation('project');
   return (
     <div className="flex flex-col h-full bg-surface-base">
@@ -127,7 +127,7 @@ export const mobileScreenMap: Readonly<Record<string, (params?: Record<string, s
   'group-dm-info': (params) => <MobileGroupDmInfo params={params} />,
   'voice-full': () => <MobileVoiceFullScreen />,
   'explore': () => <ExplorePage mobile />,
-  'backspace': () => <MobileBackspaceScreen />,
+  'peervox': () => <MobileProjectHubScreen />,
 };
 
 export function MobileShell() {

@@ -1,4 +1,4 @@
-// Dev-only workbench for the Backspace page (`/backspace`) and its two entry
+// Dev-only workbench for the PeerVox page (`/peervox`) and its two entry
 // points. Nothing in the app imports this file; `dev-project-hub.html` is its
 // only entry. It exists so every card state can be looked at and
 // screenshotted at desktop and phone width without a server, a Ko-fi page or
@@ -7,9 +7,9 @@
 // `?state=<name>&width=desktop|phone` renders one state in one frame:
 //   desktop  a 1200px window: the home sidebar (312px, the rail's 72px left
 //            as padding, as AppLayout hosts it) next to the page with its top
-//            bar, the router at `/backspace`.
-//   phone    a 390px phone: `MobileBackspaceScreen`, the component
-//            MobileShell's `backspace` screen renders (header and page), with
+//            bar, the router at `/peervox`.
+//   phone    a 390px phone: `MobileProjectHubScreen`, the component
+//            MobileShell's `peervox` screen renders (header and page), with
 //            `uiStore.isMobile` on.
 // The frame is pinned to its width and its `data-viewport` to its kind, so a
 // window that cannot go down to 390 (headless Chrome's floor is 500) still
@@ -55,7 +55,7 @@ import { ProjectHubPage } from '../components/projectHub/ProjectHubPage';
 import { ChannelSidebar } from '../components/layout/ChannelSidebar';
 import { MobileYouScreen } from '../components/layout/MobileYouScreen';
 import { MobileBottomNav } from '../components/layout/MobileBottomNav';
-import { MobileBackspaceScreen } from '../components/layout/MobileShell';
+import { MobileProjectHubScreen } from '../components/layout/MobileShell';
 import { useAuthStore } from '../stores/authStore';
 import { useExploreStore, type TaggedJoinRequest } from '../stores/exploreStore';
 import { useSpaceStore, type TaggedSpace } from '../stores/spaceStore';
@@ -138,7 +138,7 @@ const INSTANCE_INFO: InstanceInfoResponse = {
   registrationOpen: true,
   federatedRegistrationOpen: true,
   instanceId: 'workbench',
-  sourceCodeUrl: 'https://github.com/KriKrixs/backspace',
+  sourceCodeUrl: 'https://github.com/PeerVox/PeerVox',
   commit: null,
   directoryConfigured: true,
   directoryAvailable: true,
@@ -170,11 +170,11 @@ function directoryDocument(target: CommunityTarget, withSpace: boolean): Directo
   return {
     schema: 1,
     origin: target.origin,
-    instance: { name: 'Backspace Community', federatedRegistrationOpen: true, version: VERSION },
+    instance: { name: 'PeerVox Community', federatedRegistrationOpen: true, version: VERSION },
     spaces: withSpace
       ? [{
         id: target.spaceId,
-        name: 'Backspace',
+        name: 'PeerVox',
         description: 'The project space.',
         icon: null,
         banner: null,
@@ -189,7 +189,7 @@ function directoryDocument(target: CommunityTarget, withSpace: boolean): Directo
 
 const COMMUNITY_SPACE: TaggedSpace = {
   id: COMMUNITY_SPACE_ID,
-  name: 'Backspace',
+  name: 'PeerVox',
   icon: null,
   banner: null,
   avatarColor: 'mint',
@@ -347,7 +347,7 @@ function DesktopFrame({ state, links }: { state: HubState; links: ProjectLinks }
 }
 
 /**
- * The phone frame: MobileShell's `backspace` screen (the component its screen
+ * The phone frame: MobileShell's `peervox` screen (the component its screen
  * map entry renders, given the state's links), or for `entry-updated` the You
  * screen above the bottom nav, as the You tab shows them.
  */
@@ -365,7 +365,7 @@ function PhoneFrame({ state, links }: { state: HubState; links: ProjectLinks }) 
   }
   return (
     <div style={style} className="flex flex-col">
-      <MobileBackspaceScreen links={links} />
+      <MobileProjectHubScreen links={links} />
     </div>
   );
 }
@@ -437,8 +437,8 @@ async function start(): Promise<void> {
   await initI18n();
   seedStores(state, width);
   createRoot(host).render(
-    // The page is reached at `/backspace`; the entry points are seen from the DMs home.
-    <MemoryRouter initialEntries={[state === 'entry-updated' ? '/' : '/backspace']}>
+    // The page is reached at `/peervox`; the entry points are seen from the DMs home.
+    <MemoryRouter initialEntries={[state === 'entry-updated' ? '/' : '/peervox']}>
       {width === 'desktop' ? <DesktopFrame state={state} links={links} /> : <PhoneFrame state={state} links={links} />}
     </MemoryRouter>,
   );

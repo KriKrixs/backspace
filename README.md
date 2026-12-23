@@ -1,17 +1,17 @@
 <div align="center">
 
-<img src="packages/web/public/icons/logo.png" alt="Backspace" width="160" />
+<img src="packages/web/public/icons/logo.png" alt="PeerVox" width="160" />
 
-# Backspace
+# PeerVox
 
 **A self-hosted communication platform you own. Text, voice, video, and federation.**
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-3da639.svg)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/node-24_LTS-339933.svg)](https://nodejs.org/)
-[![Release](https://img.shields.io/github/v/release/KriKrixs/backspace?color=16a34a&label=release)](https://github.com/KriKrixs/backspace/releases)
-[![CI](https://github.com/KriKrixs/backspace/actions/workflows/ci.yml/badge.svg)](https://github.com/KriKrixs/backspace/actions/workflows/ci.yml)
-[![Security scans](https://github.com/KriKrixs/backspace/actions/workflows/security.yml/badge.svg)](https://github.com/KriKrixs/backspace/actions/workflows/security.yml)
+[![Release](https://img.shields.io/github/v/release/PeerVox/PeerVox?color=16a34a&label=release)](https://github.com/PeerVox/PeerVox/releases)
+[![CI](https://github.com/PeerVox/PeerVox/actions/workflows/ci.yml/badge.svg)](https://github.com/PeerVox/PeerVox/actions/workflows/ci.yml)
+[![Security scans](https://github.com/PeerVox/PeerVox/actions/workflows/security.yml/badge.svg)](https://github.com/PeerVox/PeerVox/actions/workflows/security.yml)
 [![Security policy](https://img.shields.io/badge/security-policy-blue.svg)](SECURITY.md)
 
 **English** · [Русский](README.ru.md)
@@ -20,32 +20,32 @@
 
 ---
 
-> **This is a modified version of Backspace.** It is based on
+> **PeerVox is a modified version of Backspace.** It is based on
 > [Backspace v1.12.0](https://github.com/TheZwiss/backspace) by Jannis Braun and
 > has been changed since 2026-12-16 by Kylian Barusseau, HardCPP and
 > contributors. It is developed independently: the original author does not
 > publish, review or support it. See [License](#license).
 
-Backspace is a self-hosted, open-source Discord alternative: a Discord-style chat
+PeerVox is a self-hosted, open-source Discord alternative: a Discord-style chat
 platform you run on your own hardware. Spaces, channels, roles, voice and video,
 screen sharing, direct messages, friends, file sharing, and message search. On top
-of that, **server-to-server federation** lets independent Backspace instances talk
+of that, **server-to-server federation** lets independent PeerVox instances talk
 to each other while each stays under its own control.
 
 It is **free and open source** under the **GNU AGPL-3.0**. See
 [License](#license) for the details.
 
 > **Project status** <a name="project-status"></a>
-> Backspace 1.x. Stable, self-hostable, and actively developed. The release
+> PeerVox 1.x. Stable, self-hostable, and actively developed. The release
 > badge above tracks the current version.
 
-## What makes Backspace different
+## What makes PeerVox different
 
 Self-hosted chat usually forces a trade-off: gaming-grade voice and video, *or* a
 polished Discord-style experience, *or* federation between independent servers.
 Rarely all three, and rarely with the fine-grained media controls people expect.
 
-Backspace does all three at once:
+PeerVox does all three at once:
 
 - **Voice and video with a real control surface.** This goes past a screen-share
   button. Choose resolution, frame rate, codec (VP9 or H.264), and
@@ -81,7 +81,7 @@ You own the server, the data, and the network it federates into.
       <sub><b>Text channels.</b> Markdown, replies, reactions, and live typing indicators.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/screen-share-settings.webp" alt="The screen-share settings popover" /><br/>
+      <img src="docs/screenshots/screen-share-settings.webp" alt="The screen-share dialog with its stream settings open" /><br/>
       <sub><b>Screen-share controls.</b> Resolution, frame rate, codec, and bitrate, within admin-set bounds.</sub>
     </td>
   </tr>
@@ -173,7 +173,7 @@ You own the server, the data, and the network it federates into.
 
 ## Installation
 
-The intended way to deploy Backspace is the **interactive installer**. It
+The intended way to deploy PeerVox is the **interactive installer**. It
 configures everything (`.env`, secrets, HTTPS, optional voice) and brings the
 stack up for you. It **auto-detects your environment** and picks one of three
 deployment modes. The default "All-in-One" (below) needs nothing but a host and
@@ -199,8 +199,8 @@ source automatically if the image can't be pulled.
 ### 1. Run the installer
 
 ```bash
-git clone https://github.com/KriKrixs/backspace.git
-cd backspace
+git clone https://github.com/PeerVox/PeerVox.git
+cd PeerVox
 ./install.sh
 ```
 
@@ -260,8 +260,8 @@ by hand, you can skip it and drive Docker Compose directly, but then DNS,
 responsibility:
 
 ```bash
-git clone https://github.com/KriKrixs/backspace.git
-cd backspace
+git clone https://github.com/PeerVox/PeerVox.git
+cd PeerVox
 
 cp .env.example .env
 # Set DOMAIN, and generate a secret:
@@ -280,7 +280,7 @@ The stack runs three services via Docker Compose:
 
 ## Deployment modes
 
-Homelabs differ. Backspace supports three deployment modes from **one installer**,
+Homelabs differ. PeerVox supports three deployment modes from **one installer**,
 which auto-detects which one fits and, in non-obvious cases, asks. The mode is
 recorded as `DEPLOY_MODE` in `.env`; you can also set it up front for a
 non-interactive install (`DEPLOY_MODE=proxy ./install.sh`).
@@ -313,7 +313,7 @@ canonical snippets are below.
 The app answers plain HTTP on `127.0.0.1:APP_PORT`; your proxy terminates TLS and
 forwards to it. Every snippet already includes the three things people get wrong:
 **WebSocket upgrade** (chat and live events won't work without it),
-**`X-Forwarded-*`** (Backspace uses these fields from approved proxies), and a **body-size limit** matching `MAX_UPLOAD_SIZE` (default 100 MB).
+**`X-Forwarded-*`** (PeerVox uses these fields from approved proxies), and a **body-size limit** matching `MAX_UPLOAD_SIZE` (default 100 MB).
 
 Replace `chat.example.com` and `8080` with your domain and `APP_PORT`.
 
@@ -585,7 +585,7 @@ The most important:
 | `S3_UPLOAD_QUEUE_BYTES` | no | `0` | Shared local disk budget for background S3 uploads. Set to `2147483648` for 2 GiB. Queued attachments rely on the server disk until S3 confirms receipt. Sending a message waits for confirmation. |
 | `S3_PART_SIZE_MIB` | no | `32` | S3 part size in MiB for files of at least 64 MiB. Accepts 5–128. |
 | `S3_UPLOAD_CONCURRENCY` | no | `4` | Parallel S3 part requests per file, from 1 to 8. |
-| `BACKSPACE_IMAGE` / `BACKSPACE_IMAGE_TAG` | no | `ghcr.io/krikrixs/backspace` / `latest` | Prebuilt image to pull; pin a tag or point at your fork's registry |
+| `BACKSPACE_IMAGE` / `BACKSPACE_IMAGE_TAG` | no | `ghcr.io/peervox/peervox` / `latest` | Prebuilt image to pull; pin a tag or point at your fork's registry |
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | no | none | Enable voice/video |
 | `COMPOSE_PROFILES`   | no       | none        | Set to `voice` to start the bundled LiveKit service |
 | `FEDERATION_ALLOW_PRIVATE_PEERS` | no | `false` | Set `true` only on a LAN-only deployment, so instances on private addresses can still peer when a user adds a handle. Admin-driven peering with a private peer works either way. |
@@ -610,7 +610,7 @@ uploads, search); only voice/video channels won't connect.
 
 ## Federation
 
-Backspace instances can peer with each other so users on different servers can
+PeerVox instances can peer with each other so users on different servers can
 become friends, DM, and call across instances, while each instance stays
 independently owned and operated. Peering is mutual and authenticated with
 HMAC-signed requests; identities are addressed as `username@instance`. Manage
@@ -626,18 +626,18 @@ notifications, global keybinds, and activity detection.
 ### Download
 
 Grab the installer for your platform from the
-[**latest release**](https://github.com/KriKrixs/backspace/releases/latest):
+[**latest release**](https://github.com/PeerVox/PeerVox/releases/latest):
 
 | Platform | File | Notes |
 |----------|------|-------|
-| Windows | `Backspace-<version>-win-x64.exe` / `-win-arm64.exe` | Pick x64 unless you know the machine is ARM; the x64 build also runs on Windows on ARM. SmartScreen may warn on first run; choose "More info" → "Run anyway". Auto-updates. |
-| Linux | `Backspace-<version>-linux-x86_64.AppImage` / `-linux-arm64.AppImage`, or `-linux-amd64.deb` / `-linux-arm64.deb` | AppImage auto-updates; `.deb` installs update via new releases. |
-| macOS | `Backspace-<version>-mac-arm64.dmg` (Apple Silicon) / `-mac-x64.dmg` (Intel) | Builds are ad-hoc signed but **not notarized**, so Gatekeeper blocks the first launch. Open it once, dismiss the warning, then go to **System Settings → Privacy & Security** and click **Open Anyway** next to the Backspace message. On macOS 14 and earlier, right-click the app → **Open** → **Open** works instead. Auto-update is not available on macOS yet, so check the releases page for new versions. |
+| Windows | `PeerVox-<version>-win-x64.exe` / `-win-arm64.exe` | Pick x64 unless you know the machine is ARM; the x64 build also runs on Windows on ARM. SmartScreen may warn on first run; choose "More info" → "Run anyway". Auto-updates. |
+| Linux | `PeerVox-<version>-linux-x86_64.AppImage` / `-linux-arm64.AppImage`, or `-linux-amd64.deb` / `-linux-arm64.deb` | AppImage auto-updates; `.deb` installs update via new releases. |
+| macOS | `PeerVox-<version>-mac-arm64.dmg` (Apple Silicon) / `-mac-x64.dmg` (Intel) | Builds are ad-hoc signed but **not notarized**, so Gatekeeper blocks the first launch. Open it once, dismiss the warning, then go to **System Settings → Privacy & Security** and click **Open Anyway** next to the PeerVox message. On macOS 14 and earlier, right-click the app → **Open** → **Open** works instead. Auto-update is not available on macOS yet, so check the releases page for new versions. |
 
 Every release also carries `.blockmap` and `latest*.yml` files. The auto-updater reads those; they are not downloads.
 
 On first launch the app asks for your instance URL. Enter the address of the
-Backspace server you use (e.g. `https://chat.example.com`).
+PeerVox server you use (e.g. `https://chat.example.com`).
 
 ### Building from source
 
@@ -653,7 +653,7 @@ Cross-platform builds are produced for Windows, macOS, and Linux. See
 
 ## Mobile
 
-Backspace works on mobile today. Just open your instance in a phone browser.
+PeerVox works on mobile today. Just open your instance in a phone browser.
 The UI has a dedicated touch layout (bottom navigation, swipe gestures, and
 full-screen views), and because it ships as an installable **PWA** you can use
 your browser's **Add to Home Screen** to install it as a standalone app: its own
@@ -662,11 +662,11 @@ reconnect.
 
 Native **iOS and Android app-store apps are planned**, once the project gains
 traction and the funding for the developer-program licenses is secured. Until
-then, the installable PWA is the supported way to run Backspace on a phone.
+then, the installable PWA is the supported way to run PeerVox on a phone.
 
 ## Architecture
 
-Backspace is a TypeScript monorepo managed with pnpm workspaces.
+PeerVox is a TypeScript monorepo managed with pnpm workspaces.
 
 ```
 packages/
@@ -683,26 +683,26 @@ packages/
 | Auth         | JWT + bcrypt |
 | Frontend     | React 18, Vite 8, Tailwind CSS 3, Zustand 5 |
 | Voice/Video  | LiveKit |
-| Media        | sharp (thumbnails), Cheerio (embeds) |
+| Media        | sharp (thumbnails), htmlparser2 (embeds) |
 | Desktop      | Electron 43 |
 | Deployment   | Docker Compose + Caddy (auto-HTTPS) |
 
 Every subsystem has a dedicated specification under
 [`docs/systems/`](docs/systems/): database schema, REST API, WebSocket
 protocol, federation, permissions, voice, the design system, and more. **These
-are the reference for how Backspace works**; start there if you want to
+are the reference for how PeerVox works**; start there if you want to
 understand or extend a subsystem.
 
 ## FAQ
 
-**Is Backspace a self-hosted Discord alternative?**
+**Is PeerVox a self-hosted Discord alternative?**
 Yes. It gives you a Discord-style experience (spaces, channels, roles, voice,
 video, screen sharing, DMs, friends) that you run entirely on your own server, so
 you own the data and set the rules.
 
 **How is it different from Revolt, Spacebar, Matrix, or Mumble?**
 See the full [comparison](docs/comparison.md), including where each of those is the
-better choice. In short: Backspace pairs a Discord-style client with a serious
+better choice. In short: PeerVox pairs a Discord-style client with a serious
 voice and screen-share control surface and optional server-to-server federation.
 
 **Does it have screen sharing and high-quality video?**
@@ -724,7 +724,7 @@ Yes, as an installable PWA with a dedicated touch layout. Native iOS and Android
 apps are planned.
 
 **What does "federation" mean here?**
-Independent Backspace instances can peer with each other so users on different
+Independent PeerVox instances can peer with each other so users on different
 servers can be friends, DM, and call across instances, while each server stays
 independently owned. Requests between servers are HMAC-authenticated.
 
@@ -737,7 +737,7 @@ the project.
 
 ## Privacy
 
-Backspace tracks nobody. There is no analytics, no crash reporting, and no usage
+PeerVox tracks nobody. There is no analytics, no crash reporting, and no usage
 report. An instance contacts other servers only to do what its admin or its
 users ask for: federated peers, link previews, GIF search, push notifications,
 off-site storage, a space directory if the admin configured one, and the check
@@ -769,7 +769,7 @@ and the register of dismissed findings are in
 
 ## License
 
-Backspace is **free and open source software**, licensed under the
+PeerVox is **free and open source software**, licensed under the
 **[GNU Affero General Public License v3.0](LICENSE)** (`AGPL-3.0-only`).
 
 In plain terms:
@@ -777,7 +777,7 @@ In plain terms:
 - Yes: self-host, run, study, and modify it, including commercially and inside a business.
 - Yes: redistribute it and your changes under the same AGPL-3.0 license.
 - Note: if you run a **modified** version as a network service, you must offer your
-  users its complete corresponding source (AGPL § 13). Backspace makes this easy:
+  users its complete corresponding source (AGPL § 13). PeerVox makes this easy:
   set `BACKSPACE_SOURCE_URL` to your fork so the in-app "Source code" link points
   at what you actually run.
 - Note: preserve the copyright and license notices.
@@ -786,19 +786,18 @@ Copyright © 2026 Jannis Braun and Backspace contributors (original work).
 Copyright © 2026 Kylian Barusseau, HardCPP and contributors (changes since
 2026-12-16).
 
-This is a modified version of [Backspace](https://github.com/TheZwiss/backspace),
+PeerVox is a modified version of [Backspace](https://github.com/TheZwiss/backspace),
 based on v1.12.0 and changed since 2026-12-16. The changes are recorded
 in the git history and in the
-[release notes](https://github.com/KriKrixs/backspace/releases).
+[release notes](https://github.com/PeerVox/PeerVox/releases).
 
-"Backspace", the Backspace logo, and app icons are trademarks of Jannis Braun and
-are not licensed under the AGPL. Bundled third-party components retain their own
+"Backspace" is a trademark of Jannis Braun. It is used here only to name the original
+project, and PeerVox is not affiliated with it. Bundled third-party components retain their own
 licenses; see [`NOTICE`](NOTICE).
 
 ## Acknowledgements
 
-Backspace was created by [Jannis Braun](https://github.com/TheZwiss), who wrote
-the project this version is built on.
+PeerVox is built on Backspace, created by [Jannis Braun](https://github.com/TheZwiss).
 
 Built on the shoulders of [Fastify](https://fastify.dev/),
 [Drizzle ORM](https://orm.drizzle.team/), [React](https://react.dev/),

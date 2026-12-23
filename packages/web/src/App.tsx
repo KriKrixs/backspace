@@ -93,13 +93,15 @@ export function App() {
             }
           />
           <Route
-            path="/backspace"
+            path="/peervox"
             element={
               <ProtectedRoute>
                 <AppLayout />
               </ProtectedRoute>
             }
           />
+          {/* The page's address before the project was renamed. */}
+          <Route path="/backspace" element={<Navigate to="/peervox" replace />} />
           <Route path="/" element={<Navigate to="/channels/@me" replace />} />
           <Route path="*" element={<Navigate to="/channels/@me" replace />} />
         </Routes>

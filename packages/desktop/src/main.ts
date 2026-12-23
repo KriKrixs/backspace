@@ -19,7 +19,22 @@ import { pathToFileURL } from 'url';
 import { startActivityDetection, stopActivityDetection, getCurrentActivity } from './activityDetector';
 import { KeybindManager } from './keybindManager';
 import { hideWindow, revealWindow } from './windowVisibility';
-import { deriveStartMinimizedFromArgs, parseExecPathFromDesktopFile, shouldReapplyAppImage } from './autoLaunch';
+import {
+  deriveStartMinimizedFromArgs,
+  parseExecPathFromDesktopFile,
+  shouldReapplyAppImage,
+} from './autoLaunch';
+import {
+  APP_ID,
+  APP_NAME,
+  DEEP_LINK_SCHEMES,
+  LEGACY_APP_NAME,
+  LINUX_AUTOSTART_NAME,
+  LOGIN_ITEM_NAME,
+  REPOSITORY_URL,
+  deepLinkFromArgs,
+  normalizeDeepLink,
+} from './identity';
 import {
   loadInstanceUrl,
   saveInstanceUrl,
@@ -52,7 +67,7 @@ import {
   buildAppMenuTemplate,
   type RecoveryState,
 } from './recovery';
-import { migrateUserData } from './userDataMigration';
+import { importLegacyUserData } from './userDataMigration';
 import { isNavigationAllowed } from './navigationPolicy';
 import { NotificationRetainer } from './notificationRetention';
 import {
@@ -67,25 +82,26 @@ import { BADGE_OVERLAY_SIZE, badgeOverlayBitmap, sanitizeBadgeCount, shouldFlash
 import { buildNativeContextMenuTemplate } from './nativeContextMenu';
 
 // Override Electron's package.json-derived app name so userData lives at
-// "<appData>/Backspace" instead of leaking the monorepo's "@backspace/desktop"
-// package name. Must run before any app.getPath('userData') consumer.
-app.setName('Backspace');
+// "<appData>/PeerVox" instead of leaking the monorepo's package name. Must run
+// before any app.getPath('userData') consumer.
+app.setName(APP_NAME);
 
-// One-time migration from the historical scoped path. After the move the old
-// folder is gone, so subsequent launches hit the old-missing no-op branch.
-{
-  const appDataDir = app.getPath('appData');
-  const oldParent = path.join(appDataDir, '@backspace');
-  const result = migrateUserData({
-    oldDir: path.join(oldParent, 'desktop'),
-    newDir: path.join(appDataDir, 'Backspace'),
-    oldParent,
-  });
-  if (result.kind === 'migrated') {
-    console.log(`[userData] migrated ${result.from} → ${result.to}`);
-  } else if (result.kind === 'failed') {
-    console.error('[userData] migration failed:', result.error);
-  }
+// Bring over the profile of an installed Backspace: the app was called that up
+// to 1.14, and by its package name before that. While it cannot be copied (the
+// old app is still running, or the disk is full), run on it where it is. The
+// single-instance lock then also covers the old app, and the next launch retries.
+const legacyProfileImport = importLegacyUserData({
+  newDir: app.getPath('userData'),
+  legacyDirs: [
+    path.join(app.getPath('appData'), LEGACY_APP_NAME),
+    path.join(app.getPath('appData'), '@backspace', 'desktop'),
+  ],
+});
+if (legacyProfileImport.kind === 'imported') {
+  console.log(`[userData] imported ${legacyProfileImport.from} → ${legacyProfileImport.to}`);
+} else if (legacyProfileImport.kind === 'deferred') {
+  console.warn(`[userData] import deferred (${legacyProfileImport.reason})`, legacyProfileImport.error ?? '');
+  app.setPath('userData', legacyProfileImport.from);
 }
 
 let mainWindow: BrowserWindow | null = null;
@@ -97,14 +113,14 @@ let pendingDeepLink: string | null = null;
 const knownInstanceOrigins = new Set<string>();
 
 // ─── AGPL-3.0 § 13 source offer ─────────────────────────────────────────────
-// Upstream fallback for the "Source code" menu items and the About panel.
-// Used when the connected instance can't be reached or advertises no source URL.
-const UPSTREAM_SOURCE_URL = 'https://github.com/KriKrixs/backspace';
+// REPOSITORY_URL is the fallback for the "Source code" menu items and the About
+// panel, for when the connected instance can't be reached or advertises no
+// source URL.
 
 /**
  * Resolve the Corresponding Source URL for the instance the desktop app is
  * pointed at, honouring an operator's modified fork via GET /api/instance/info.
- * Falls back to the upstream repo when no instance is loaded or the probe fails.
+ * Falls back to this project's repository when no instance is loaded or the probe fails.
  */
 async function resolveSourceUrl(): Promise<string> {
   let base: string | null = process.env.BACKSPACE_URL ?? loadInstanceUrl();
@@ -112,12 +128,12 @@ async function resolveSourceUrl(): Promise<string> {
     const current = mainWindow.webContents.getURL();
     if (current.startsWith('http://') || current.startsWith('https://')) base = current;
   }
-  if (!base) return UPSTREAM_SOURCE_URL;
+  if (!base) return REPOSITORY_URL;
 
   try {
     const origin = new URL(base).origin;
     const res = await fetch(`${origin}/api/instance/info`, { signal: AbortSignal.timeout(5000) });
-    if (!res.ok) return UPSTREAM_SOURCE_URL;
+    if (!res.ok) return REPOSITORY_URL;
     const info = (await res.json()) as { sourceCodeUrl?: unknown };
     if (typeof info.sourceCodeUrl === 'string' && /^https?:\/\//i.test(info.sourceCodeUrl)) {
       return info.sourceCodeUrl;
@@ -125,14 +141,14 @@ async function resolveSourceUrl(): Promise<string> {
   } catch {
     // Unreachable / malformed — fall back to upstream.
   }
-  return UPSTREAM_SOURCE_URL;
+  return REPOSITORY_URL;
 }
 
 /** Open the resolved source URL externally; upstream fallback on any failure. */
 function openSourceCode(): void {
   resolveSourceUrl()
     .then((url) => shell.openExternal(url))
-    .catch(() => { void shell.openExternal(UPSTREAM_SOURCE_URL); });
+    .catch(() => { void shell.openExternal(REPOSITORY_URL); });
 }
 
 // ─── Window State Persistence ───────────────────────────────────────────────
@@ -268,11 +284,11 @@ function applyLoginItemSettings(openAtLogin: boolean, startMinimized: boolean): 
       enabled: openAtLogin,
       path: process.execPath,
       args: startMinimized ? ['--hidden'] : [],
-      name: 'Backspace',
+      name: LOGIN_ITEM_NAME,
     });
   } else {
     // Linux: setLoginItemSettings creates ~/.config/autostart/<name>.desktop.
-    // - We pass an explicit `name: 'backspace'` so the filename is deterministic
+    // - We pass an explicit `name` so the filename is deterministic
     //   across deb/AppImage installs and Electron versions.
     // - For AppImage, $APPIMAGE points to the (possibly newly-updated) AppImage
     //   path; pass it as `path` so the autostart entry tracks updates.
@@ -280,7 +296,7 @@ function applyLoginItemSettings(openAtLogin: boolean, startMinimized: boolean): 
     //   but the runtime accepts them.
     const opts: Record<string, unknown> = {
       openAtLogin,
-      name: 'backspace',
+      name: LINUX_AUTOSTART_NAME,
     };
     if (process.env.APPIMAGE) {
       opts.path = process.env.APPIMAGE;
@@ -289,6 +305,41 @@ function applyLoginItemSettings(openAtLogin: boolean, startMinimized: boolean): 
       opts.args = ['--hidden'];
     }
     app.setLoginItemSettings(opts as Electron.Settings);
+  }
+}
+
+function linuxAutostartFile(name: string): string {
+  return path.join(os.homedir(), '.config', 'autostart', `${name}.desktop`);
+}
+
+/**
+ * Carries "start at login" over from the Backspace releases. Their entry points
+ * at an executable the update removed, so without this the app would silently
+ * stop starting. An entry the user had switched off is removed, not revived.
+ */
+function migrateLegacyLoginItem(): void {
+  if (!app.isPackaged || isSandboxed()) return;
+
+  if (process.platform === 'win32') {
+    const legacyPath = path.join(path.dirname(process.execPath), `${LEGACY_APP_NAME}.exe`);
+    const entry = app
+      .getLoginItemSettings({ path: legacyPath })
+      .launchItems?.find((item) => item.name === LEGACY_APP_NAME);
+    if (!entry) return;
+    app.setLoginItemSettings({ openAtLogin: false, path: legacyPath, name: LEGACY_APP_NAME });
+    if (entry.enabled) applyLoginItemSettings(true, deriveStartMinimizedFromArgs(entry.args));
+    return;
+  }
+
+  // Electron registers no login item on Linux, so the old app left none. An
+  // autostart entry found there was made by hand and is not ours to change.
+  if (process.platform !== 'darwin') return;
+
+  // macOS ties a login item to its bundle, so the old one cannot be read or
+  // removed from here. The imported settings remember what the user chose.
+  if (legacyProfileImport.kind === 'imported') {
+    const saved = loadAutoLaunchSettings();
+    if (saved.openAtLogin) applyLoginItemSettings(true, saved.startMinimized);
   }
 }
 
@@ -368,7 +419,7 @@ function createWindow(): void {
       : {}),
     minWidth: 940,
     minHeight: 500,
-    title: 'Backspace',
+    title: APP_NAME,
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     ...(process.platform !== 'darwin' ? {
@@ -550,7 +601,7 @@ function createTray(): void {
   const icon = loadTrayIcon();
   tray = new Tray(icon);
 
-  tray.setToolTip('Backspace');
+  tray.setToolTip(APP_NAME);
   // Context menu is set by the recoveryStore subscriber in app.whenReady,
   // which keeps the menu in sync with update/recovery state.
 
@@ -615,7 +666,7 @@ let pendingScreenSelection: PendingScreenSelection | null = null;
 /** Loopback preference for system-picker captures (no preselection carries it there). */
 let lastSystemPickerShareAudio: boolean | null = null;
 
-// Linux: a system-audio capture built from PipeWire without Backspace's own
+// Linux: a system-audio capture built from PipeWire without PeerVox's own
 // streams (systemAudio.ts). The module is optional and Linux-only, so it is
 // loaded on first use; where it is unavailable the Chromium loopback stays.
 const systemAudio = createSystemAudioController({
@@ -861,7 +912,7 @@ function registerIpcHandlers(): void {
     if (event.sender !== mainWindow?.webContents) return 'app';
     return currentPickerMode();
   });
-  // Whether System Audio on this OS build carries Backspace's own playback
+  // Whether System Audio on this OS build carries PeerVox's own playback
   // (the call) to viewers; the stream settings say so before it is turned on.
   ipcMain.handle('get-system-audio-capability', (event, clientUsesSource: unknown) => {
     if (event.sender !== mainWindow?.webContents) return 'unknown';
@@ -911,7 +962,7 @@ function registerIpcHandlers(): void {
       // executableWillLaunchAtLogin to honour Task Manager's StartupApproved state.
       const osState = app.getLoginItemSettings({ path: process.execPath });
       const ownEntry = osState.launchItems?.find(
-        (item) => item.name === 'Backspace' || item.path?.toLowerCase() === process.execPath.toLowerCase(),
+        (item) => item.name === LOGIN_ITEM_NAME || item.path?.toLowerCase() === process.execPath.toLowerCase(),
       );
       // When the Run entry exists, its args are the source of truth for startMinimized.
       // When the entry is absent (autostart is off), there is no OS state to read, so we
@@ -950,7 +1001,7 @@ function registerIpcHandlers(): void {
     if (process.platform === 'win32') {
       const osState = app.getLoginItemSettings({ path: process.execPath });
       const ownEntry = osState.launchItems?.find(
-        (item) => item.name === 'Backspace' || item.path?.toLowerCase() === process.execPath.toLowerCase(),
+        (item) => item.name === LOGIN_ITEM_NAME || item.path?.toLowerCase() === process.execPath.toLowerCase(),
       );
       currentOpenAtLogin = osState.executableWillLaunchAtLogin ?? false;
       // See `get-auto-launch-settings`: when the entry is absent, fall back to disk
@@ -1071,7 +1122,7 @@ function notifyAboutUpdate(
 
   if (snapshot.status.phase === 'ready' && snapshot.capability === 'auto') {
     showNotification(
-      'Backspace update ready',
+      'PeerVox update ready',
       `Click to restart and install version ${version}.`,
       () => updater.quitAndInstall(),
     );
@@ -1079,7 +1130,7 @@ function notifyAboutUpdate(
   }
 
   showNotification(
-    `Backspace ${version} is available`,
+    `PeerVox ${version} is available`,
     'Click to open the download page.',
     () => { void shell.openExternal(RELEASES_URL); },
   );
@@ -1243,8 +1294,9 @@ function initAutoUpdater(): void {
 
 // ─── Deep Linking ───────────────────────────────────────────────────────────
 
-function handleDeepLink(url: string): void {
-  if (!url.startsWith('backspace://')) return;
+function handleDeepLink(value: string): void {
+  const url = normalizeDeepLink(value);
+  if (url === null) return;
 
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('deep-link', url);
@@ -1268,10 +1320,10 @@ if (process.platform === 'linux') {
   app.commandLine.appendSwitch('enable-features', 'PulseaudioLoopbackForScreenShare');
 }
 
-// Windows: AppUserModelId so toast notifications attribute correctly to Backspace
+// Windows: AppUserModelId so toast notifications attribute correctly to PeerVox
 // (without this, recovery / update notifications appear under "electron.exe").
 if (process.platform === 'win32') {
-  app.setAppUserModelId('com.backspace.desktop');
+  app.setAppUserModelId(APP_ID);
 }
 
 /**
@@ -1286,7 +1338,7 @@ export function requestQuit(): void {
 }
 
 // Set as default protocol handler
-app.setAsDefaultProtocolClient('backspace');
+for (const scheme of DEEP_LINK_SCHEMES) app.setAsDefaultProtocolClient(scheme);
 
 // macOS: open-url event
 app.on('open-url', (event, url) => {
@@ -1302,7 +1354,7 @@ if (!gotTheLock) {
 } else {
   app.on('second-instance', (_event, commandLine) => {
     // Find the deep link URL in the command line args
-    const deepLinkArg = commandLine.find((arg) => arg.startsWith('backspace://'));
+    const deepLinkArg = deepLinkFromArgs(commandLine);
     if (deepLinkArg) {
       handleDeepLink(deepLinkArg);
     }
@@ -1429,12 +1481,12 @@ if (!gotTheLock) {
 
         // Provide the selected source — Electron creates the MediaStream.
         // System audio loopback support varies:
-        //   - Windows: WASAPI loopback. Backspace's own
+        //   - Windows: WASAPI loopback. PeerVox's own
         //     playback is left out only on Windows 11, where Chromium honours
         //     the renderer's restrictOwnAudio (see systemAudioCapability.ts);
         //     on Windows 10 the whole mix, this call included, is captured.
         //   - macOS 13+: ScreenCaptureKit, or CoreAudio Tap from 14.2, which
-        //     also leaves Backspace out; requires NSAudioCaptureUsageDescription
+        //     also leaves PeerVox out; requires NSAudioCaptureUsageDescription
         //     in Info.plist (electron-builder injects it via mac.extendInfo).
         //   - Linux: PulseAudio loopback, gated behind the
         //     `PulseaudioLoopbackForScreenShare` feature flag we enable above.
@@ -1466,10 +1518,10 @@ if (!gotTheLock) {
 
     // AGPL-3.0 § 13: native About panel advertises the version + source repo.
     app.setAboutPanelOptions({
-      applicationName: 'Backspace',
+      applicationName: APP_NAME,
       applicationVersion: app.getVersion(),
-      copyright: `AGPL-3.0-only · Source: ${UPSTREAM_SOURCE_URL}`,
-      website: UPSTREAM_SOURCE_URL,
+      copyright: `Based on Backspace, © 2026 Jannis Braun\nAGPL-3.0-only · Source: ${REPOSITORY_URL}`,
+      website: REPOSITORY_URL,
     });
 
     // Tray + macOS app-menu actions. Defined once so the subscriber and the
@@ -1528,6 +1580,12 @@ if (!gotTheLock) {
 
     ipcMain.handle('get-current-activity', () => getCurrentActivity());
 
+    try {
+      migrateLegacyLoginItem();
+    } catch (err) {
+      console.error('[autoLaunch] legacy login item migration failed:', err);
+    }
+
     // Linux/AppImage path-refresh ONLY. On Windows and macOS the OS is the source
     // of truth for openAtLogin (Task 4) and we must not override user changes made
     // via Task Manager / System Settings by re-applying disk state here.
@@ -1537,12 +1595,7 @@ if (!gotTheLock) {
     // path. Re-apply only when $APPIMAGE differs from the recorded Exec= path.
     if (process.platform === 'linux' && process.env.APPIMAGE) {
       try {
-        const desktopFilePath = path.join(
-          os.homedir(),
-          '.config',
-          'autostart',
-          'backspace.desktop',
-        );
+        const desktopFilePath = linuxAutostartFile(LINUX_AUTOSTART_NAME);
         let recordedExecPath: string | null = null;
         try {
           const content = fs.readFileSync(desktopFilePath, 'utf-8');
@@ -1562,7 +1615,7 @@ if (!gotTheLock) {
     }
 
     // Check if the app was launched with a deep link (Windows/Linux)
-    const launchArg = process.argv.find((arg) => arg.startsWith('backspace://'));
+    const launchArg = deepLinkFromArgs(process.argv);
     if (launchArg) {
       pendingDeepLink = launchArg;
     }

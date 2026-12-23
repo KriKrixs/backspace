@@ -6,7 +6,7 @@ export function isElectronMac(): boolean {
   return isElectron() && window.backspace?.platform === 'darwin';
 }
 
-export function getElectronAPI(): BackspaceElectronAPI | null {
+export function getElectronAPI(): PeerVoxElectronAPI | null {
   return window.backspace ?? null;
 }
 

@@ -367,7 +367,7 @@ Mirrors the envelope already used by `playTestTone`.
 
 LiveKit JS 2.17 does **not** expose per-subscriber events on the publisher
 side: `LocalTrackSubscribed` only fires for the *first* subscriber and has no
-unsubscribe twin; there is no public `numSubscribers` API. Backspace uses a
+unsubscribe twin; there is no public `numSubscribers` API. PeerVox uses a
 small data-channel ping instead, mirroring the existing `deafen` pattern in
 `useLiveKit.ts`.
 
@@ -521,7 +521,7 @@ notifications on a phone and not on a shared computer.
 the gate allows the kind, the device setting is on with the permission
 granted, and the instance at `origin` (the one the alert came from) is **not**
 pushing to this browser. When it is, the push worker shows the same alert under
-a tag that keeps it to one notification, and stays silent while a Backspace
+a tag that keeps it to one notification, and stays silent while a PeerVox
 window has focus; the page shows nothing itself, so the user never gets two.
 
 **Friend requests** raise a notification for a request that arrives while the
@@ -577,4 +577,4 @@ of them is a future change that requires sourcing new audio:
   `disconnect.ogg` for forced disconnects)
 - Friend request received / accepted (a received request raises an OS
   notification, see "OS notifications", but has no cue)
-- Mention-everyone / @here (Backspace doesn't currently parse these)
+- Mention-everyone / @here (PeerVox doesn't currently parse these)

@@ -209,7 +209,7 @@ export const useUpdateStore = create<UpdateStoreState>((set, get) => ({
     }
     // Older host with no dedicated channel. The renderer's window.open is
     // intercepted by setWindowOpenHandler and routed to the default browser.
-    window.open('https://github.com/KriKrixs/backspace/releases/latest', '_blank', 'noopener');
+    window.open('https://github.com/PeerVox/PeerVox/releases/latest', '_blank', 'noopener');
   },
 
   checkNow: () => {
@@ -269,7 +269,7 @@ function startBridge(set: SetState): () => void {
  * host is the ordering bug: a failure arriving after a ready state now wins,
  * instead of hiding behind it.
  */
-function startLegacyBridge(set: SetState, api: BackspaceElectronAPI): () => void {
+function startLegacyBridge(set: SetState, api: PeerVoxElectronAPI): () => void {
   let disposed = false;
   set({ legacyBridge: true });
 
