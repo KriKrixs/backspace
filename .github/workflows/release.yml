@@ -1,14 +1,246 @@
-name: Release Desktop
+name: Release
+
+# A `v*` tag publishes everything a release is made of: the container image on
+# GHCR and the desktop installers on a draft GitHub release. Nothing is published
+# before the full CI has passed on the tagged commit.
+#
+# A prerelease tag (v1.13.0-rc.1) goes through the same jobs and never moves the
+# `latest` image tag.
 
 on:
   push:
     tags:
       - 'v*'
+  # Republish the container image alone, without cutting a release. The desktop
+  # jobs only run for a tag push.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Extra image tag to publish (optional, e.g. "edge")'
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
+  # A tag that does not match package.json would publish an image and installers
+  # under two different version numbers. The test suite already keeps every
+  # manifest of the workspace on the same version, so the root one is enough.
+  version:
+    name: Tag matches the version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # On the step and not on the job: a manual run has no tag to compare, and a
+      # skipped job would skip every job that needs it.
+      - name: Compare the tag with package.json
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          expected="v$(jq -r .version package.json)"
+          if [ "$TAG" != "$expected" ]; then
+            echo "::error::Tag $TAG does not match package.json ($expected). Nothing was published."
+            exit 1
+          fi
+
+  checks:
+    name: Checks
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  # Multi-architecture image (linux/amd64 + linux/arm64), so self-hosters on weak
+  # or ARM machines pull a prebuilt image instead of running the Vite build, which
+  # runs out of memory on small ARM hosts. install.sh and docker-compose.yml pull
+  # it by default.
+  #
+  # Each architecture is built on a runner of that architecture: emulating arm64
+  # took nine minutes per release. This job pushes each build without a tag, by
+  # digest only; `image-publish` tags them together once both have passed the scan.
+  image:
+    name: Container image (${{ matrix.arch }})
+    needs: checks
+    strategy:
+      # Let the other architecture finish, so one run reports both scans.
+      fail-fast: false
+      matrix:
+        include:
+          # `buildkit` is the default cache scope, the one ci.yml fills with the
+          # same amd64 layers.
+          - arch: amd64
+            runner: ubuntu-latest
+            cache: buildkit
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            cache: buildkit-arm64
+    runs-on: ${{ matrix.runner }}
+    # Scoped to this job. `packages: write` pushes the image to ghcr.io;
+    # `security-events: write` uploads the Trivy results to code scanning.
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+    # One output per architecture: each leg sets only its own.
+    outputs:
+      digest-amd64: ${{ steps.digest.outputs.amd64 }}
+      digest-arm64: ${{ steps.digest.outputs.arm64 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The runtime image bakes the git commit for the AGPL-3.0 § 13 source
+      # offer (config.commit → GET /api/instance/info). The .git dir is not in
+      # the build context (.dockerignore), so resolve the short SHA here and feed
+      # it to the build as a --build-arg, matching install.sh. GHCR requires a
+      # lowercase image name.
+      - name: Resolve build metadata
+        id: build_meta
+        run: |
+          echo "commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The tags here only feed the `version` label; image-publish applies the
+      # real ones.
+      - name: Derive image labels
+        id: docker_meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.build_meta.outputs.image }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=sha
+          labels: |
+            org.opencontainers.image.title=Backspace
+            org.opencontainers.image.description=Self-hosted Discord alternative — text, voice, video, and federation.
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      # Load the image into the runner's docker daemon so Trivy can scan it
+      # before anything is pushed. The push below reuses these layers.
+      - name: Build the image for scanning
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          load: true
+          push: false
+          tags: backspace:scan
+          labels: ${{ steps.docker_meta.outputs.labels }}
+          build-args: |
+            BACKSPACE_COMMIT=${{ steps.build_meta.outputs.commit }}
+          cache-from: type=gha,scope=${{ matrix.cache }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.cache }}
+
+      # Gate the publish on fixable high and critical findings.
+      - name: Trivy image scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: backspace:scan
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-image.sarif
+          severity: HIGH,CRITICAL
+          limit-severities-for-sarif: true
+          exit-code: '1'
+
+      - name: Upload Trivy image SARIF
+        if: always()
+        continue-on-error: true # SARIF upload is best-effort
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image-${{ matrix.arch }}
+
+      # Attaches an SBOM and SLSA provenance to the image.
+      - name: Push by digest
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          labels: ${{ steps.docker_meta.outputs.labels }}
+          build-args: |
+            BACKSPACE_COMMIT=${{ steps.build_meta.outputs.commit }}
+          outputs: type=image,name=${{ steps.build_meta.outputs.image }},push-by-digest=true,name-canonical=true,push=true
+          sbom: true
+          provenance: true
+          cache-from: type=gha,scope=${{ matrix.cache }}
+
+      - name: Record the digest
+        id: digest
+        env:
+          ARCH: ${{ matrix.arch }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: echo "$ARCH=$DIGEST" >> "$GITHUB_OUTPUT"
+
+  # Puts both architectures under the public tags. Nothing is visible to
+  # `docker pull` by tag before this job, so a release never ships one
+  # architecture without the other.
+  image-publish:
+    name: Publish the image
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write # tag the image on ghcr.io
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Derive image tags
+        id: docker_meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            # A prerelease tag (v1.13.0-rc.1) never moves `latest`: only a
+            # plain vX.Y.Z does. type=semver already skips {{major}}.{{minor}}
+            # for a prerelease.
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
+            type=sha
+            type=raw,value=${{ github.event.inputs.tag }},enable=${{ github.event.inputs.tag != '' }}
+
+      - name: Tag both architectures
+        env:
+          TAGS: ${{ steps.docker_meta.outputs.tags }}
+          AMD64: ${{ needs.image.outputs.digest-amd64 }}
+          ARM64: ${{ needs.image.outputs.digest-arm64 }}
+        run: |
+          if [ -z "$AMD64" ] || [ -z "$ARM64" ]; then
+            echo "::error::Missing digest (amd64: '$AMD64', arm64: '$ARM64'). Nothing was tagged."
+            exit 1
+          fi
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          args=()
+          while IFS= read -r tag; do
+            [ -n "$tag" ] && args+=(--tag "$tag")
+          done <<< "$TAGS"
+          docker buildx imagetools create "${args[@]}" "$image@$AMD64" "$image@$ARM64"
+          docker buildx imagetools inspect "$(head -n 1 <<< "$TAGS")"
+
   # Create the draft release once, before the build matrix fans out.
   #
   # electron-builder's GitHub publisher lists the repository's releases, looks
@@ -26,16 +258,14 @@ jobs:
   # a release it did not create — so the title set below is the one the release
   # keeps.
   create-release:
+    name: Draft release
+    needs: checks
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     # Scoped to this job: it is the only one that needs to create a release.
     permissions:
       contents: write
     steps:
-      - name: Harden the runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
-
       - name: Create the draft release for this tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -64,13 +294,8 @@ jobs:
         # produce, so it has to move with `artifactName` in
         # packages/desktop/electron-builder.yml.
         #
-        # The heading is the one flatpak/release-summary.mjs requires. The
-        # human step before publishing is to write the summary paragraph
-        # directly under it, and the "What's new" sections below that. That
-        # paragraph is the Flatpak "What's New" text: publishing the release
-        # starts flatpak-release-metadata.yml, which copies it into the
-        # AppStream release entry, and fails if the heading is followed by the
-        # `## Downloads` heading instead of a paragraph.
+        # The human step before publishing is to write a summary paragraph
+        # directly under the heading, and the "What's new" sections below it.
         run: |
           set -euo pipefail
 
@@ -118,7 +343,8 @@ jobs:
             --title "Backspace $version" \
             --notes-file "$notes"
 
-  build:
+  desktop:
+    name: Desktop (${{ matrix.name }})
     # Every matrix job publishes into the draft that `create-release` has
     # already made. Without this dependency they race to create it themselves.
     needs: create-release
@@ -132,36 +358,34 @@ jobs:
       matrix:
         include:
           # macOS — universal build (arm64 + x64) on Apple Silicon runner.
-          # Fork-only: the maintainer's own Mac, registered as a self-hosted
+          # The maintainer's own Mac, registered as a self-hosted
           # runner labelled `backspace-mac`, because the hosted macOS queue
           # could hold a release for an hour. Only this workflow (tag pushes,
           # which need write access) uses that label: no pull request workflow
           # may, or a contributor's code would run on that machine.
-          - os: [self-hosted, macOS, ARM64, backspace-mac]
+          - name: macOS
+            os: [self-hosted, macOS, ARM64, backspace-mac]
             args: --mac --arm64 --x64
           # Windows — x64 + arm64 on x64 runner.
           # Pinned to windows-2022 (VS 2022 / v17): the windows-latest image
           # ships VS "18", which the node-gyp bundled with electron-rebuild
           # cannot detect ("unknown version undefined") when compiling
           # uiohook-napi in postinstall.
-          - os: windows-2022
+          - name: Windows
+            os: windows-2022
             args: --win --x64 --arm64
           # Linux — x64 on x64 runner
-          - os: ubuntu-latest
+          - name: Linux x64
+            os: ubuntu-latest
             args: --linux --x64
           # Linux — arm64 on arm64 runner
-          - os: ubuntu-24.04-arm
+          - name: Linux arm64
+            os: ubuntu-24.04-arm
             args: --linux --arm64
 
     runs-on: ${{ matrix.os }}
 
     steps:
-      - name: Harden the runner
-        if: runner.os == 'Linux'
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -192,25 +416,10 @@ jobs:
           sudo apt-get install -y ruby ruby-dev build-essential
           sudo gem install --no-document fpm
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 10.34.3
-
-      - name: Setup Node.js
-        # Matches .nvmrc, the CI matrix's upper leg and the node24 SDK the
-        # Flatpak build already packages this same app with. The desktop build
-        # toolchain has a Node 22 floor of its own -- @electron/fuses 2 declares
-        # `engines: >=22.12.0` -- so this job cannot drop back to 20 without
-        # violating it. This is the BUILD Node only; the shipped app runs on
-        # Electron's own bundled Node, which this does not touch.
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      # The Node this installs only runs the build. The shipped app runs on
+      # Electron's own bundled Node.
+      - name: Set up the workspace
+        uses: ./.github/actions/setup
 
       - name: Build shared package
         run: pnpm --filter @backspace/shared build

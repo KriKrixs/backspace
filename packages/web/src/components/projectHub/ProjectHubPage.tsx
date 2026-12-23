@@ -26,16 +26,6 @@ function SupportIcon() {
   );
 }
 
-function InsightsIcon() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M18 20V10" />
-      <path d="M12 20V4" />
-      <path d="M6 20v-6" />
-    </svg>
-  );
-}
-
 function HostIcon() {
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -110,7 +100,7 @@ function useArrivalSnapshot(live: { state: HubUpdateState; version: string | nul
 
 /**
  * The Backspace page: what the project is, what changed, and where to go for
- * the community, funding, numbers, reports, self-hosting and the desktop app,
+ * the community, funding, reports, self-hosting and the desktop app,
  * then which instance the user is on.
  *
  * Used by the desktop route `/backspace` and by the mobile screen, which
@@ -175,10 +165,6 @@ export function ProjectHubPage(props: { links?: ProjectLinks; showTopBar?: boole
                 <HubLinkAction href={funding}>{t('support.action')}</HubLinkAction>
               </HubCard>
             )}
-
-            <HubCard accent="sky" icon={<InsightsIcon />} title={t('insights.title')} body={t('insights.body')}>
-              <HubLinkAction href={links.insights}>{t('insights.action')}</HubLinkAction>
-            </HubCard>
 
             <ReportCard version={live.version} />
 

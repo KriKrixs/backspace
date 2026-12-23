@@ -1,9 +1,15 @@
-Backspace
-Copyright (c) 2026 Jannis Braun
+Backspace, modified version
+Copyright (c) 2026 Jannis Braun and Backspace contributors (original work)
+Copyright (c) 2026 Kylian Barusseau, HardCPP and contributors (changes since 2026-12-16)
+Based on Backspace v1.12.0, https://github.com/TheZwiss/backspace
 
-Backspace is free and open source software under the GNU Affero General Public
-License v3.0 (AGPL-3.0-only); see the LICENSE file. A separate commercial license
-is also available; see LICENSE-COMMERCIAL.md.
+This is a modified version of Backspace, changed since 2026-12-16. It is not
+published, reviewed or supported by the original author. The changes are
+recorded in the git history and the release notes:
+https://github.com/KriKrixs/backspace
+
+This program is free and open source software under the GNU Affero General Public
+License v3.0 (AGPL-3.0-only); see the LICENSE file.
 
 It bundles, depends on, or redistributes the third-party components listed
 below. Each remains under its own license.
@@ -43,9 +49,8 @@ Icons and brand assets
 
 The Backspace name, logo, and app icons (assets/brand/,
 packages/web/public/icons/, packages/desktop build resources) are original
-works and trademarks of the project. Neither the AGPL nor the commercial license
-grants any right to use these trademarks; trademark use is governed separately by
-applicable law.
+works and trademarks of Jannis Braun. The AGPL grants no right to use these
+trademarks; trademark use is governed separately by applicable law.
 
 In-application UI icons are hand-authored inline SVGs and are covered by the
 project license.

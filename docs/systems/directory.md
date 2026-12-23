@@ -8,6 +8,13 @@ connect-then-join flow. Nothing is listed until both people act, and the hub
 never holds anything an instance does not serve on a public endpoint of its
 own.
 
+**Off by default.** This project runs no hub, so `DIRECTORY_ENDPOINT` is empty
+unless an operator sets it, and an instance without it neither lists nor browses
+anything. The hub itself was written by the original author and its code is not
+in this repository: see `scripts/directory-hub` in
+<https://github.com/TheZwiss/backspace>. Section 7 keeps the contract an instance
+expects from it.
+
 Source files:
 - `packages/server/src/directory/state.ts` - the five `instance_settings` columns, `markDirectoryDirty`, `readDirectoryBrowseEnabled`, the in-memory document version
 - `packages/server/src/directory/document.ts` - `buildDirectoryDocument`, the pure builder, and `absoluteAssetUrl`
@@ -19,8 +26,6 @@ Source files:
 - `packages/server/drizzle/0015_real_tomas.sql` - the five columns; `0016_whole_loki.sql` - `directory_browse_enabled`
 - `packages/shared/src/types.ts` - `DirectoryPingError`, `DirectoryDocument`, `DirectoryDocumentSpace`, `DirectoryEntry`, `DirectoryFeed`
 - `packages/shared/src/errors.ts` - the four `directory_*` error codes
-- `scripts/directory-hub/` - the Cloudflare Worker at `explore.backspacechat.com` (`src/index.ts` routes, `src/validate.ts`, `src/store.ts`, `src/hash.ts`, `migrations/0001_directory.sql`)
-- `.github/workflows/directory-hub.yml` - the hub's test job and its dispatch-only deploy
 - `packages/web/src/stores/directoryStore.ts` - the feed, the page dedupe by `(origin, id)`, `connectAndJoin` and `loginAndJoin` (the origin dedupe runs at render in `OuterSpaceSection`)
 - `packages/web/src/utils/directory.ts` - `innerOrigins`, `dedupeAgainstConnected`, `isDirectoryEntry`
 - `packages/web/src/stores/instanceStore.ts` - `connectToInstance`, the shared connect path
@@ -30,7 +35,6 @@ Source files:
 - `packages/web/src/components/modals/ConnectAndJoinModal.tsx`, `RemotePasswordStep.tsx` - the connect-from-card dialog and the password step it shares with the Connections panel
 - `packages/web/src/components/modals/instanceSettingsPanels/GeneralPanel.tsx` - the admin space-discovery ladder and the directory status line
 - `packages/web/src/components/modals/SpaceSettings.tsx` - the per-space switch in `DiscoveryPanel`, and the admin's way out of its opt-in reason
-- Design spec: `docs/superpowers/specs/2026-09-21-space-directory-design.md`
 
 ---
 
@@ -54,12 +58,10 @@ What the directory is for:
 - Delisting takes effect at once, not on the next daily cycle.
 - Local spaces are never ranked against, or pushed down by, the outside
   world: Inner Space stays on top, Outer Space sits below it.
-- Free to run, and replaceable: the hub is one environment variable and its
-  code is in this repository.
+- Replaceable: the hub is one environment variable.
 
 What it is not: it does not list instances (an instance is not a community),
-it does not change telemetry (section 14), and it moderates nothing beyond a
-blocklist the hub operator applies by hand (section 8).
+and it moderates nothing: that is up to whoever runs the hub.
 
 Two names on one axis, so the scope is understood before the first click:
 **Inner Space** is spaces on the home instance and connected instances, the
@@ -74,7 +76,7 @@ the user is not connected to.
 space owner flips "List in the global Backspace directory"  (or admin ladder rung, delete, visibility)
         |
         v  markDirectoryDirty(): bumps the document version, drops the endpoint cache, change ping 3 s later
-instance server pinger  --POST { origin }-->  explore.backspacechat.com  (Worker + D1)
+instance server pinger  --POST { origin }-->  DIRECTORY_ENDPOINT  (the hub)
         ^                                              |
         |                                              v  GET {origin}/api/directory/spaces (verify by fetch)
         +----------------------------------------------+  replace that origin's rows on 200, keep them on failure
@@ -246,7 +248,7 @@ not part of the discovery invariant and nothing clears it. `GET /api/settings/st
 whether the instance allows listing. The public `GET /api/instance/info`
 carries `directoryEnabled` as well, next to `directoryAvailable` (whether
 `DIRECTORY_ENDPOINT` is non-empty); the Explore page reads the latter there
-(section 9).
+(section 8).
 
 ---
 
@@ -331,10 +333,9 @@ document.
 ## 5. The pinger
 
 `directory/pinger.ts`, started and stopped from `packages/server/src/index.ts`
-next to the telemetry reporter. Unlike the reporter it does not sit under
-`DISABLE_FEDERATION_WORKERS`: the two-instance federation harness disables
+It does not sit under `DISABLE_FEDERATION_WORKERS`: the two-instance federation harness disables
 the workers and still needs the pinger, pointed at a local stub. Its own
-guard is an empty `DIRECTORY_ENDPOINT` (section 11), which logs one line and
+guard is an empty `DIRECTORY_ENDPOINT` (section 10), which logs one line and
 starts nothing. The harness sets that empty value on every child explicitly
 (a developer's own `DIRECTORY_ENDPOINT` would otherwise reach every spawned
 instance through the inherited environment); `test/directory-e2e.test.ts`
@@ -352,8 +353,7 @@ listing, delisting, the toggle and the fetch-failure status line end to end.
   makes "switch off while the hub happens to be unreachable" resolve on its
   own instead of leaving the instance in the feed for three days.
 - **Daily.** While `directory_enabled = 1`, at a slot minute derived from the
-  instance's federation `instanceId` the way the telemetry reporter derives
-  its own (`slotMinute`: `sha256(id)` read as a 32-bit integer modulo 1440).
+  instance's federation `instanceId` (`slotMinute` in `directory/schedule.ts`: `sha256(id)` read as a 32-bit integer modulo 1440).
   Due when the UTC minute of day has reached the slot, `directory_last_ping_at`
   is earlier than today's slot instant, no failure has been recorded today,
   and no backoff or `Retry-After` is running. An event ping earlier in the day
@@ -468,61 +468,8 @@ the Outer Space section renders as its unreachable state.
 
 ## 7. The hub
 
-`scripts/directory-hub/`, a Cloudflare Worker with a D1 database, served at
-`explore.backspacechat.com` as a custom domain. It is a workspace package
-copied from the telemetry receiver, with the same harness, the same
-no-runtime-dependencies test, and a deploy workflow of the same shape. It is
-not copied into the Docker image. It is a separate Worker with a separate
-database because the telemetry receiver documents that it never stores a
-domain and never fetches, and both are the point here.
-
-`wrangler.toml` pins `compatibility_date` to the newest date the workerd
-bundled with the installed `@cloudflare/vitest-pool-workers` supports, as the
-receiver does. It declares the D1 binding `DB` (database
-`backspace-directory`), a per-address rate-limit binding `RATE_LIMITER` of
-2 requests per 10 seconds, the plain var `RETIRED = "0"`, and a daily cron
-(`23 3 * * *`). An optional `HUB_HOST` var names the hub's own hostname; unset,
-the ping handler takes the host of the request it is answering.
-
-The outbound fetch is a parameter of `createWorker(outbound)`. Production
-wraps the global `fetch`; the tests pass a spy and assert on the request the
-hub would have sent, which is how "never fetch anything but
-`{origin}/api/directory/spaces`" is pinned without a network.
-
-### Tables
-
-`migrations/0001_directory.sql`:
-
-```sql
-CREATE TABLE origins (
-  origin TEXT PRIMARY KEY,                  -- canonical: new URL(x).origin, lowercase host
-  instance_name TEXT NOT NULL,
-  federated_registration_open INTEGER NOT NULL,
-  version TEXT,
-  document_hash TEXT NOT NULL,              -- SHA-256 of the validated, canonicalised document
-  first_seen_at INTEGER NOT NULL,
-  last_ok_at INTEGER NOT NULL
-);
-CREATE TABLE fetch_attempts (
-  origin TEXT PRIMARY KEY,                  -- every origin ever pinged, valid or not
-  last_fetch_at INTEGER NOT NULL
-);
-CREATE TABLE spaces (
-  origin TEXT NOT NULL REFERENCES origins(origin) ON DELETE CASCADE,
-  id TEXT NOT NULL,
-  row_hash TEXT NOT NULL,                   -- SHA-256 of this space's fields
-  name TEXT NOT NULL, description TEXT, icon TEXT, banner TEXT, avatar_color TEXT,
-  visibility TEXT NOT NULL, member_count INTEGER NOT NULL, created_at INTEGER NOT NULL,
-  PRIMARY KEY (origin, id)
-);
-CREATE TABLE blocks (
-  origin TEXT NOT NULL,
-  space_id TEXT NOT NULL DEFAULT '*',       -- '*' blocks the whole origin; NULL would not be unique in SQLite
-  reason TEXT NOT NULL, created_at INTEGER NOT NULL,
-  PRIMARY KEY (origin, space_id)
-);
-CREATE INDEX spaces_members ON spaces(member_count DESC, created_at DESC);
-```
+Whatever `DIRECTORY_ENDPOINT` points at has to behave as follows. This describes
+the original author's hub, a Cloudflare Worker with a D1 database.
 
 ### Routes
 
@@ -569,7 +516,7 @@ limiter key; it is never stored and never leaves that function.
    `DOMAIN` has upper-case letters still validates); `instance.name` a string
    of at most 100 characters; `instance.federatedRegistrationOpen` a boolean;
    `instance.version` absent, null, or at most 32 characters of
-   `[0-9A-Za-z.+-]`, the telemetry receiver's pattern; at most 200 spaces,
+   `[0-9A-Za-z.+-]`, at most 200 spaces,
    each with a non-empty `id`, a `name` of 1 to 100 characters, a
    `description` null or at most 200 characters, `visibility` `public` or
    `request`, `memberCount` a non-negative integer no larger than 10^9,
@@ -620,67 +567,9 @@ Each entry is `{ origin, instanceName, federatedRegistrationOpen, id, name,
 description, icon, banner, avatarColor, visibility, memberCount, createdAt }`,
 the `DirectoryEntry` shape in `packages/shared`.
 
-### Housekeeping
-
-The daily cron deletes `origins` rows whose `last_ok_at`, and
-`fetch_attempts` rows whose `last_fetch_at`, are older than 30 days, measured
-from the trigger's own scheduled time so a run the platform started late
-deletes exactly what it was scheduled to delete. The `spaces` rows of a
-dropped origin go with it through the cascade, and the count the run logs
-("rows removed") includes them. The 3 day feed cutoff is the one users see;
-30 days is housekeeping.
-
-### Free plan, stated plainly
-
-Workers Free is 100,000 requests per day per account, cron invocations
-included, and that budget is shared with the telemetry receiver; a second
-Worker separates data, not quota. D1 Free is 5 million rows read and 100,000
-rows written per day. The design fits with room: pings are a handful per
-instance per day, writes are diff-sized, reads are cached for a minute at the
-edge and for a minute again on every instance. The one thing the Worker
-cannot do for itself is refuse a flood before being invoked, so a Cloudflare
-WAF rate-limiting rule (available on the free plan) goes in front of both
-hostnames at rollout (section 12); a WAF block is not a Worker request and
-does not spend the quota.
-
 ---
 
-## 8. Blocklist
-
-A public directory makes the hub operator the moderator of what is on it.
-The blocklist is the tool: by origin or by space, applied on the next feed
-read (within a minute at the edge plus a minute on each instance), no UI in
-this release. It is managed with `wrangler d1 execute` from
-`scripts/directory-hub`, with `--remote`, since without it wrangler runs the
-statement against a local development copy. `created_at` is epoch
-milliseconds; `$(date +%s000)` fills it in from the shell.
-
-To block everything an origin serves:
-
-```
-wrangler d1 execute backspace-directory --remote --command "INSERT INTO blocks (origin, space_id, reason, created_at) VALUES ('https://bad.example', '*', 'reason', $(date +%s000))"
-```
-
-To block one space on an origin, with that space's id in place of `'*'`:
-
-```
-wrangler d1 execute backspace-directory --remote --command "INSERT INTO blocks (origin, space_id, reason, created_at) VALUES ('https://bad.example', '123456789012345678', 'reason', $(date +%s000))"
-```
-
-The origin is the canonical form the hub stores: `https`, lowercase host, no
-trailing slash. Removing a block is a `DELETE FROM blocks WHERE origin = ...`
-through the same command. A block hides rows from the feed; it does not stop
-the origin's pings or fetches, so an origin that stops being a problem is
-back the moment the block row is gone.
-
-A report path (a contact address on a public page) is part of the deferred
-public page (section 14), not this release. Moderation is a real recurring
-cost and the reason the hub is one environment variable away from being
-someone else's.
-
----
-
-## 9. Explore page and the connect-then-join flow
+## 8. Explore page and the connect-then-join flow
 
 One page, one search box, two sections in fixed order, strictly disjoint.
 
@@ -904,7 +793,7 @@ rule as the null document below.
 `GET /api/settings/instance`, which is admin-only, and a member surface must
 not carry an admin-only read. What every signed-in user may read is the
 setting's *effect*: `directoryAvailable` on the public `GET /api/instance/info`
-is the endpoint and the switch together (section 9). With
+is the endpoint and the switch together (section 8). With
 `directoryConfigured` true, an unavailable directory can only be the switch,
 so the pair is the fact, and that pair is what these two rows are derived
 from. The feed proxy's `404 directory_disabled` is the other signal the client
@@ -1083,7 +972,7 @@ whatever that session holds as inner.
 
 ---
 
-## 10. Settings UI
+## 9. Settings UI
 
 **Admin, General panel** (`GeneralPanel.tsx`), one radio group named "Space
 discovery" with the line "How far spaces on this instance can be found." It
@@ -1148,7 +1037,7 @@ own only radios:
   strangers create accounts here is a separate security decision. The note
   appears as soon as the rung is picked in the draft, before any save, since
   that is the moment the admin is deciding.
-- A status line of the same shape as the telemetry panel's, fed by
+- A status line, fed by
   `directoryLastPingAt` and `directoryLastError` from `GET
   /api/settings/instance`: "Never reported" or "Last reported <date>", and
   under it "Last attempt failed (<reason>)" when there is an error. A `fetch`
@@ -1291,88 +1180,26 @@ and described in every `errors.json`. See [localization.md](localization.md).
 
 ---
 
-## 11. Environment variables
+## 10. Environment variables
 
 | Variable | Read by | Meaning |
 |---|---|---|
-| `DIRECTORY_ENDPOINT` | the server | hub base URL, default `https://explore.backspacechat.com` when the variable is unset. Trailing slashes are dropped. **An empty value disables the feature**: the pinger does not start and the proxy answers `404 directory_disabled`, for forks and air-gapped installs. Point it at a local `wrangler dev` to test end to end |
+| `DIRECTORY_ENDPOINT` | the server | hub base URL. Trailing slashes are dropped. **Unset or empty, the default, leaves the feature off**: the pinger does not start and the proxy answers `404 directory_disabled` |
 
 This is the operator-level switch and it takes both axes down together. The
 admin-level switches are in the database: the discovery ladder for listing,
 `directory_browse_enabled` for browsing (section 3). An operator who wants
 only browsing off leaves the endpoint alone and lets the admin turn the switch
-off in the panel; one who wants the instance to contact no hub at all sets the
-variable empty, which needs a restart and cannot be undone from the UI.
+off in the panel; one who wants the instance to contact no hub at all leaves the
+variable unset.
 
-`config.directory.endpoint` is read directly from `process.env` rather than
-through the `envOptional` helper, which folds an empty value into unset and
-would hand an operator who set `''` the project hub. Nothing else about the
+Nothing else about the
 directory is configured by environment: the opt-in state lives in the
 database.
 
 ---
 
-## 12. Deploying the hub
-
-`.github/workflows/directory-hub.yml` has two jobs. `test` runs the typecheck
-and the Workers test suite on every push to `main` and every pull request that
-touches `scripts/directory-hub/**` or the workflow file, and holds no
-secrets. `deploy` runs only when Jannis dispatches the workflow by hand from
-`main`, never on a fork. It applies the migration files under
-`scripts/directory-hub/migrations` to the live database and only then
-publishes the Worker, so the schema is never behind the code that reads it,
-and it provisions nothing of its own. A merge never deploys the hub.
-
-**Rollout checklist.** Set up once, by hand, in this order; the deploy job
-creates none of it. The hub ships before the server release that pings it,
-so the first opted-in instance has somewhere to land, and the feed starts
-empty and stays honest.
-
-1. `wrangler d1 create backspace-directory` from `scripts/directory-hub`. It
-   prints a `database_id`, which replaces `REPLACE-AT-ROLLOUT` in
-   `wrangler.toml`. That value is not a secret and is committed.
-2. `explore.backspacechat.com` attached to the Worker as a custom domain. The
-   zone is already on the same Cloudflare account. The binding is declared in
-   `wrangler.toml` under `routes`, and it is attached by the first deploy,
-   which is run by hand from a workstation because a deploy that takes over a
-   hostname may prompt for confirmation. Every deploy after that is the
-   workflow.
-3. The WAF rate-limiting rule, in the Cloudflare dashboard under
-   Security -> Security rules -> Create rule -> Rate limiting rule, in front
-   of both `hello.backspacechat.com` and `explore.backspacechat.com`, matched
-   by an `http.host` expression naming the two. The rule sits
-   before the Worker is invoked, so a flood is refused without spending the
-   free-plan request budget; the Worker's own limiter (2 per 10 seconds per
-   address on the hub) is the second line. The rule's threshold is a
-   dashboard setting, not versioned with the code, and should be generous
-   enough that a fleet of instances each reading the feed once a minute per
-   query and pinging a few times a day never trips it.
-4. The GitHub environment `directory-hub`, holding `CLOUDFLARE_API_TOKEN`
-   and `CLOUDFLARE_ACCOUNT_ID`. Both live on the environment rather than at
-   repository level, so no other job can read them. The token needs three
-   permissions and no others: account `Workers Scripts: Edit` to upload the
-   script, account `D1: Edit` for the migration step, and zone
-   `Workers Routes: Edit` for the `routes` entry in `wrangler.toml`, which is
-   a custom domain and therefore reconciled against the zone rather than the
-   account. Account Resources includes the account; Zone Resources includes
-   `backspacechat.com`. A token holding only the two account permissions gets
-   as far as uploading the Worker and then fails the deploy with
-   `/zones/<id>/workers/routes` "No access to the specified resource". The
-   script is live at that point and the previously attached custom domain
-   still serves it, so the symptom is a red run rather than an outage.
-5. Dispatch `directory-hub.yml` from `main`. That is every deploy after the
-   hand-run first one in step 2.
-
-**Retiring the service.** `RETIRED` is a plain `[vars]` entry in
-`wrangler.toml`, not a secret. Setting it to `"1"` and deploying makes every
-ping answer `410`, which instances read as "clear the dirty flag and stop
-pinging until the next start" rather than as a failure to retry. Instances
-keep their settings; each one tries once more per boot, so a hub that comes
-back is found again without anyone touching a toggle.
-
----
-
-## 13. Known limits
+## 11. Known limits
 
 - **The D1 `batch()` statement cap is unverified in production.** A document
   of 200 spaces that changes entirely writes up to 401 statements in one
@@ -1425,23 +1252,7 @@ back is found again without anyone touching a toggle.
 
 ---
 
-## 14. Telemetry, and what separation buys
-
-The directory and telemetry are separate opt-ins with separate columns,
-separate toggles, separate copy, separate Workers and separate databases. The
-telemetry receiver keeps every promise it makes today, including that it
-never learns a domain and never fetches. What separation does not remove:
-both Workers run in the maintainer's Cloudflare account, whose request logs
-[telemetry.md](telemetry.md) already discloses, and whoever holds both
-datasets could, for a small instance, match a telemetry row's country,
-version and rounded space count to a directory origin. Separate databases
-remove the join key, not the possibility. An instance that lists spaces has
-chosen to publish its address; one that only reports telemetry has not, and
-nothing here changes that.
-
----
-
-## 15. Deferred
+## 12. Deferred
 
 - **Language per space.** The ru/de/zh tracks will want to filter by it. It is
   one column, one field in the document, one `schema: 2` on both sides, and a
@@ -1450,11 +1261,8 @@ nothing here changes that.
   instance's Explore page could also read it from its federation peers with no
   hub at all. The hub then only covers the cold start of an instance with no
   peers.
-- **A public page at `explore.backspacechat.com`.** The feed is public JSON
-  from day one; a static page over it, with a contact address for reports, is
-  a landing-page task.
 
-All three sit on top of the same instance endpoint and the same document,
+Both sit on top of the same instance endpoint and the same document,
 which is why that endpoint has a schema number and a strict validator from
 the first release. Adding a field to the document is not a breaking change
 and does not bump `schema`; changing the meaning of an existing field does.

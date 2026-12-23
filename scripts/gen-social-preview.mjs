@@ -3,17 +3,15 @@
  * Backspace social preview generator
  *
  * Renders scripts/social-preview.html with headless Chrome at exactly
- * 1280x640, device scale 1, and writes the result to both
- * assets/social-preview.png (GitHub's repo card) and
- * site/social-preview.png (the website's og:image) — byte-identical
- * copies of the same render.
+ * 1280x640, device scale 1, and writes the result to
+ * assets/social-preview.png (GitHub's repo card).
  *
  * The template embeds everything it needs so Chrome has no file:// fetch
  * to make: the mark is read live from assets/brand/mark-icon.svg, the
  * dimensional app-icon family's bare gradient glyph (white to
  * `#7c6cf6`), transparent, matching the app icon rather than the flat
- * `mark.svg` used on UI surfaces, and inlined as SVG markup, and both
- * webfonts (site/assets/*) are inlined as base64 data: URIs. Chrome over
+ * `mark.svg` used on UI surfaces, and inlined as SVG markup, and the
+ * web client's DM Sans is inlined as a base64 data: URI. Chrome over
  * file:// does not resolve external @font-face sources, so anything
  * short of full inlining renders with fallback fonts and no gradient.
  *
@@ -42,13 +40,9 @@ const ROOT = join(__dirname, '..');
 
 const TEMPLATE = join(ROOT, 'scripts/social-preview.html');
 const MARK_SVG = join(ROOT, 'assets/brand/mark-icon.svg');
-const FABIO_FONT = join(ROOT, 'site/assets/fabio-xm-variable.ttf');
-const DM_SANS_FONT = join(ROOT, 'site/assets/dm-sans.woff2');
+const DM_SANS_FONT = join(ROOT, 'packages/web/public/fonts/DMSans-Variable.woff2');
 
-const OUT_PATHS = [
-  join(ROOT, 'assets/social-preview.png'),
-  join(ROOT, 'site/social-preview.png'),
-];
+const OUT_PATH = join(ROOT, 'assets/social-preview.png');
 
 const WIDTH = 1280;
 const HEIGHT = 640;
@@ -88,17 +82,14 @@ async function main() {
 
   requireFile(TEMPLATE, 'template');
   requireFile(MARK_SVG, 'mark SVG');
-  requireFile(FABIO_FONT, 'Fabio XM font');
   requireFile(DM_SANS_FONT, 'DM Sans font');
 
   const template = readFileSync(TEMPLATE, 'utf8');
   const markSvg = readFileSync(MARK_SVG, 'utf8').trim();
-  const fabioDataUri = dataUri(FABIO_FONT, 'font/ttf');
   const dmSansDataUri = dataUri(DM_SANS_FONT, 'font/woff2');
 
   const html = template
     .replaceAll('{{MARK_SVG}}', markSvg)
-    .replaceAll('{{FABIO_XM_DATA_URI}}', fabioDataUri)
     .replaceAll('{{DM_SANS_DATA_URI}}', dmSansDataUri);
 
   const tmpDir = mkdtempSync(join(tmpdir(), 'backspace-social-preview-'));
@@ -148,26 +139,21 @@ async function main() {
     // page paints opaque edge to edge; flatten onto the ground's own
     // bottom colour (belt-and-suspenders — there should be nothing
     // transparent to flatten) and strip the channel so the output stays
-    // 3-channel RGB, matching the committed files today.
+    // 3-channel RGB, matching the committed file today.
     const flattened = await sharp(tmpPng)
       .flatten({ background: FLATTEN_BG })
       .removeAlpha()
       .png({ compressionLevel: 9, palette: false })
       .toBuffer();
 
-    for (const outPath of OUT_PATHS) {
-      writeFileSync(outPath, flattened);
-    }
+    writeFileSync(OUT_PATH, flattened);
 
     const outMeta = await sharp(flattened).metadata();
     console.log(
       `gen-social-preview: wrote ${outMeta.width}x${outMeta.height} ` +
         `${outMeta.channels}ch${outMeta.hasAlpha ? '+a' : ''} ` +
-        `(${(flattened.length / 1024).toFixed(1)} KB) to:`,
+        `(${(flattened.length / 1024).toFixed(1)} KB) to ${relative(ROOT, OUT_PATH)}`,
     );
-    for (const outPath of OUT_PATHS) {
-      console.log(`  ${relative(ROOT, outPath)}`);
-    }
   } finally {
     rmSync(tmpDir, { recursive: true, force: true });
   }

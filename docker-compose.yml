@@ -11,10 +11,10 @@ services:
   # ── Backspace application server ──────────────────────────
   backspace:
     # Prebuilt multi-arch image on GHCR (published by .github/workflows/
-    # docker-publish.yml). `docker compose pull` / install.sh's default path
+    # release.yml). `docker compose pull` / install.sh's default path
     # fetches this so weak/ARM hosts skip the heavy local build. Both `image:`
     # and `build:` are declared: if the image isn't present locally and can't be
-    # pulled, `docker compose up --build` (install.sh's fallback, and deploy.sh)
+    # pulled, `docker compose up --build` (install.sh's fallback)
     # builds from source instead and tags the result under this same ref.
     # Override the tag with BACKSPACE_IMAGE_TAG in .env (defaults to `latest`).
     image: ${BACKSPACE_IMAGE:-ghcr.io/krikrixs/backspace}:${BACKSPACE_IMAGE_TAG:-latest}
@@ -22,7 +22,7 @@ services:
       context: .
       args:
         # AGPL-3.0 § 13: bake the running build's git commit into the image so
-        # /api/instance/info advertises the exact version. deploy.sh exports
+        # /api/instance/info advertises the exact version. install.sh exports
         # BACKSPACE_COMMIT before `docker compose build`; empty when unset.
         BACKSPACE_COMMIT: ${BACKSPACE_COMMIT:-}
     container_name: backspace

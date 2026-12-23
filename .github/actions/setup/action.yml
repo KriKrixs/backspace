@@ -1,0 +1,28 @@
+name: Set up the workspace
+description: Install pnpm (version from package.json), Node.js (version from .nvmrc) and the locked dependencies.
+
+# The one place that decides which toolchain CI uses. Neither version is
+# written here: pnpm/action-setup reads `packageManager` from package.json and
+# setup-node reads .nvmrc, so a bump of either file moves every job at once.
+#
+# Check the repository out before calling this action.
+
+runs:
+  using: composite
+  steps:
+    - name: Setup pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+    - name: Setup Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+
+    # The desktop postinstall tries to rebuild the native uiohook-napi module.
+    # Without the X11 dev headers it warns and carries on. Only the desktop
+    # packaging jobs in release.yml need the binary, and they install the
+    # headers first.
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile

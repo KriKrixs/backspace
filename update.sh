@@ -347,7 +347,7 @@ case "$INSTALL_CHANNEL" in
       build_commit="$(git rev-parse --short HEAD)"
     fi
     # AGPL-3.0 § 13: bake the commit so /api/instance/info advertises the exact
-    # build, the same way deploy.sh and install.sh do.
+    # build, the same way install.sh does.
     if ! $COMPOSE build --build-arg BACKSPACE_COMMIT="$build_commit" "$SERVICE"; then
       error "The build failed. Nothing was restarted, so your instance is untouched."
       exit 1

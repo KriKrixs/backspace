@@ -1,10 +1,8 @@
 # OSV-Scanner ratchet. Consumed by .github/workflows/security.yml.
 #
 # The dependency scan blocks on any vulnerability that is NOT listed here, so a
-# newly introduced one fails the build. Each entry below needs a major upgrade
-# with its own compatibility work. These findings are
-# deferred, not dismissed. The argument for each lives in
-# docs/systems/security-scanning.md, section "What is left open, and why".
+# newly introduced one fails the run. An entry defers a finding that needs its own
+# upgrade work; it does not dismiss it. See docs/systems/security-scanning.md.
 #
 # ignoreUntil is deliberate. A waiver with no expiry is how a backlog becomes
 # permanent. When these dates pass the findings come back and block, which

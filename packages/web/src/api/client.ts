@@ -89,8 +89,6 @@ import type {
   AttachProofResponse,
   ReattachRequest,
   ReattachResponse,
-  TelemetryPayload,
-  TelemetryStatus,
 } from '@backspace/shared';
 import { MESSAGE_PAGING_AFTER, MESSAGE_PAGING_HEADER } from '@backspace/shared';
 
@@ -487,11 +485,6 @@ export class BackspaceApiClient {
     resetUserPassword: (userId: string) => Promise<AdminResetPasswordResponse>;
     deleteUser: (userId: string) => Promise<{ success: boolean }>;
     updateStatus: (refresh?: boolean) => Promise<InstanceUpdateStatus>;
-    telemetry: {
-      get: () => Promise<TelemetryStatus>;
-      set: (enabled: boolean) => Promise<TelemetryStatus>;
-      preview: () => Promise<TelemetryPayload>;
-    };
   };
 
   stickers: {
@@ -1077,11 +1070,6 @@ export class BackspaceApiClient {
           'GET',
           `/admin/instance/update-status${refresh ? '?refresh=true' : ''}`,
         ),
-      telemetry: {
-        get: () => request<TelemetryStatus>('GET', '/admin/telemetry'),
-        set: (enabled) => request<TelemetryStatus>('PUT', '/admin/telemetry', { enabled }),
-        preview: () => request<TelemetryPayload>('GET', '/admin/telemetry/preview'),
-      },
     };
   }
 }

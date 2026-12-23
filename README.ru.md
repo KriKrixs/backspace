@@ -9,9 +9,7 @@
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-3da639.svg)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/node-24_LTS-339933.svg)](https://nodejs.org/)
-[![Release](https://img.shields.io/github/v/release/TheZwiss/backspace?color=16a34a&label=release)](https://github.com/TheZwiss/backspace/releases)
-[![CodeQL](https://github.com/TheZwiss/backspace/actions/workflows/codeql.yml/badge.svg)](https://github.com/TheZwiss/backspace/actions/workflows/codeql.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/TheZwiss/backspace/badge)](https://scorecard.dev/viewer/?uri=github.com/TheZwiss/backspace)
+[![Release](https://img.shields.io/github/v/release/KriKrixs/backspace?color=16a34a&label=release)](https://github.com/KriKrixs/backspace/releases)
 [![Security policy](https://img.shields.io/badge/security-policy-blue.svg)](SECURITY.md)
 
 [English](README.md) · **Русский**
@@ -19,6 +17,11 @@
 </div>
 
 ---
+
+> **Это изменённая версия Backspace.** Она основана на
+> [Backspace v1.12.0](https://github.com/TheZwiss/backspace) (автор — Jannis Braun)
+> и меняется с 16.12.2026 силами Kylian Barusseau, HardCPP и других участников.
+> Автор оригинала её не публикует, не проверяет и не поддерживает.
 
 > Полная и всегда актуальная документация — в [английском README](README.md).
 > Этот перевод охватывает то, что нужно, чтобы разобраться в проекте и поднять
@@ -31,8 +34,7 @@ Backspace — аналог Discord с открытым исходным кодо
 того **федерация между серверами** позволяет независимым серверам Backspace
 общаться друг с другом, и каждый остаётся под управлением своего владельца.
 
-Это **свободное программное обеспечение** под **GNU AGPL-3.0** с двойным
-лицензированием: если AGPL вам не подходит, доступна коммерческая лицензия.
+Это **свободное программное обеспечение** под **GNU AGPL-3.0**.
 Подробности — в разделе [License](README.md#license) английского README.
 
 ## Чем Backspace отличается
@@ -125,7 +127,7 @@ Backspace делает все три вещи одновременно:
 ### 1. Запустите установщик
 
 ```bash
-git clone https://github.com/TheZwiss/backspace.git
+git clone https://github.com/KriKrixs/backspace.git
 cd backspace
 ./install.sh
 ```
@@ -205,7 +207,6 @@ Issue и обсуждения можно вести на русском язык
 
 ## Лицензия
 
-Backspace распространяется под **GNU AGPL-3.0** с возможностью коммерческого
-двойного лицензирования. Каждая выпущенная версия остаётся доступной под AGPL.
+Backspace распространяется под **GNU AGPL-3.0**.
 Условия — в файле [LICENSE](LICENSE) и разделе
 [License](README.md#license) английского README.

@@ -7,8 +7,7 @@ Please **do not** open a public issue for security vulnerabilities.
 Report privately via a **GitHub security advisory** on this repository
 (Security → **Report a vulnerability**).
 
-For non-security questions, use **GitHub Issues** (bugs) or **GitHub Discussions**
-(questions).
+For anything else, open a **GitHub issue**.
 
 We will acknowledge your report, work with you on a fix, and coordinate
 disclosure. Please include reproduction steps, affected version/commit, and your
@@ -17,39 +16,30 @@ is involved).
 
 ## Security testing and assurance
 
-Backspace runs continuous automated security testing. None of it replaces a
-report from a human researcher, which is why the section above exists.
+Automated scans run on this repository. None of them replaces a report from a
+human researcher, which is why the section above exists.
 
 - **Static analysis.** CodeQL analyses the TypeScript on every pull request,
-  every push to `main`, and weekly.
+  every push to `main` and `dev`, and weekly.
 - **Dependencies.** OSV-Scanner checks the lockfile against the OSV database on
-  the same schedule. GitHub Dependabot raises update pull requests weekly and
-  advisory alerts continuously.
-- **Secrets.** gitleaks scans the full git history, not just the diff.
-- **Configuration and containers.** Trivy checks infrastructure configuration
-  and dependency licenses on every change, and scans the published container
-  image on every publish.
-- **Running instance.** An OWASP ZAP baseline scan runs against a freshly built
-  ephemeral instance on every push to `main` and weekly. It is unauthenticated
-  and reaches the web shell and its static assets, so it is a regression guard
-  rather than an assessment of the application.
-- **Repository posture.** OpenSSF Scorecard evaluates the repository itself and
-  publishes the result publicly.
+  the same schedule.
+- **Container image.** Trivy scans the image before every publish and stops it
+  on a fixable high or critical finding.
 - **Supply chain.** Every GitHub Action is pinned to a full commit SHA, jobs run
-  with per-job permissions on hardened runners, and published images carry a
-  software bill of materials and build provenance.
+  with per-job permissions, and published images carry a software bill of
+  materials and build provenance.
 
-Findings are triaged, not accumulated. Every dismissal carries a written reason.
-The full policy, the workflow inventory, and the register of dismissed findings
+Every dismissed finding carries a written reason. The policy and the register
 are in
 [`docs/systems/security-scanning.md`](docs/systems/security-scanning.md).
 
-Automated scanning has known gaps, and they are worth stating plainly. The
-dynamic scan does not authenticate, and because the web shell contains no links
-for a crawler to follow it reaches the shell and its static assets rather than
-the API. It does not exercise spaces, channels, uploads, federation, or voice.
-There is no fuzzing. Reports covering those areas are especially welcome.
+Automated scanning has known gaps: nothing scans a running instance, and there
+is no fuzzing. Reports covering spaces, channels, uploads, federation, or voice
+are especially welcome.
 
 ## Supported versions
 
-Backspace 1.x receives security fixes. Always run the latest release.
+The latest release receives security fixes. This repository is a modified version
+of Backspace; if a problem also affects the
+[original project](https://github.com/TheZwiss/backspace), please report it there
+too.

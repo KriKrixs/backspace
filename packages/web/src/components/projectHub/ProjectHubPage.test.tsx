@@ -89,7 +89,6 @@ const CARD_ORDER = [
   "What's new",
   'Join the Backspace community',
   'Support the project',
-  'Insights',
   'Report a bug or request a feature',
   'Host your own instance',
   'Get the desktop app',
@@ -304,7 +303,6 @@ describe('ProjectHubPage: cards', () => {
     expect(fetchMyRequests).not.toHaveBeenCalled();
     expect(cardNames()).toEqual([
       "What's new",
-      'Insights',
       'Report a bug or request a feature',
       'Host your own instance',
       'Get the desktop app',
@@ -320,16 +318,12 @@ describe('ProjectHubPage: cards', () => {
     expect(within(community).getByRole('button', { name: 'Join' })).toBeEnabled();
   });
 
-  it('links Insights and the install guide', async () => {
+  it('links the install guide', async () => {
     vi.spyOn(api.instance, 'info').mockResolvedValue(info());
 
     renderPage();
 
     await waitFor(() => expect(card("What's new")).toHaveTextContent('1.5.1'));
-    expect(within(card('Insights')).getByRole('link', { name: /Open insights/ })).toHaveAttribute(
-      'href',
-      PROJECT_LINKS.insights,
-    );
     expect(within(card('Host your own instance')).getByRole('link', { name: /Read the install guide/ })).toHaveAttribute(
       'href',
       PROJECT_LINKS.installGuide,
@@ -481,7 +475,7 @@ describe('ProjectHubPage: frame', () => {
     await screen.findByRole('article', { name: 'Support the project' });
 
     const links = Array.from(container.querySelectorAll('a'));
-    expect(links.length).toBeGreaterThanOrEqual(11);
+    expect(links.length).toBeGreaterThanOrEqual(10);
     for (const link of links) {
       expect(link).toHaveAttribute('target', '_blank');
       const rel = (link.getAttribute('rel') ?? '').split(/\s+/);

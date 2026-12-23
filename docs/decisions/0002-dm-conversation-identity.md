@@ -243,8 +243,9 @@ decide identity.
   4. Otherwise `unknown`.
 - **Removal:** rules 1 to 3, the derivation code and the optional fields of
   `PeerDmChannel` are removed in the first minor release that is at least two
-  minor releases after the first release containing #344, and only once opt-in
-  telemetry has shown no instance on 1.6.1 or older for 30 days. After removal,
+  minor releases after the first release containing #344. The original text also
+  asked for opt-in telemetry to show no instance on 1.6.1 or older; telemetry
+  was removed in December 2026, so that has to be judged by asking peers. After removal,
   such a peer's reloaded copies show as their own rows until its next `ready`.
 - **Older web clients on an upgraded peer** dedup by `federatedId` as before;
   the new keys on native pairs match nothing.

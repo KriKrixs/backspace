@@ -1,67 +1,44 @@
 name: CI
 
-# Runs the workspace's lint, typecheck, production build, and full test suite on
-# every pull request and on pushes to main. Purpose: catch compile errors and test
-# regressions before merge instead of relying on each contributor running tests
-# locally. Once this check is green on a PR, enable branch protection on `main`
-# ("Require status checks to pass" → select "Build & test") to make it blocking.
+# Lint, types, production build, tests and container image, one job each so they
+# run at the same time and a failure names its own area. "Build & test" at the
+# bottom sums them up: it is the only check branch protection needs to require.
+#
+# release.yml calls this workflow before it publishes anything.
 
 on:
   pull_request:
   push:
-    # Fork: `dev` is the RC branch where features land and RC bumps are pushed
+    # `dev` is the RC branch where features land and RC bumps are pushed
     # directly; `main` only receives releases promoted from `dev`.
     branches: [main, dev]
+  workflow_call:
 
 permissions:
   contents: read
 
-# A newer commit on the same branch/PR supersedes in-flight runs — cancel the
-# stale one so a rapid push sequence doesn't queue redundant CI.
+# A newer commit on the same branch or PR cancels the run it supersedes.
 concurrency:
-  group: ci-${{ github.ref }}
+  # The workflow name keeps a release run apart from a branch run on the same ref.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build-and-test:
-    name: Build & test (Node ${{ matrix.node-version }})
+  static:
+    name: Lint, types & build
     runs-on: ubuntu-latest
-
-    strategy:
-      fail-fast: false
-      matrix:
-        # 22 is the support floor (`engines.node` in package.json), 24 is what
-        # `.nvmrc` selects and what the Docker image runs.
-        node-version: [22, 24]
-
     steps:
-      - name: Harden the runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 10.34.3
-      - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ matrix.node-version }}
-          cache: pnpm
+      - name: Set up the workspace
+        uses: ./.github/actions/setup
 
-      # The desktop postinstall tries to rebuild the native uiohook-napi module.
-      # It fails gracefully (|| warn) without X11 dev headers, and nothing in CI
-      # needs the native binary — the desktop tests and TS compile are pure JS —
-      # so we intentionally skip installing those headers to keep CI fast.
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
 
-      # Compiles shared → server → web (each runs tsc; web also runs the Vite
-      # production build). This is the typecheck + build gate for those three.
+      # Compiles shared, server and web (each runs tsc; web also runs the
+      # localization check and the Vite production build).
       - name: Build shared, server & web
         run: pnpm build
 
@@ -72,75 +49,70 @@ jobs:
       - name: Check precache sizes
         run: node scripts/check-precache-size.mjs
 
-      # Desktop is not part of `pnpm build` (that produces an Electron installer,
-      # which release.yml owns). Type-check its source here so desktop TS errors
-      # surface on PRs rather than only at release-tag time.
-      - name: Typecheck desktop
-        run: pnpm --filter @backspace/desktop build:ts
-
-      # `pnpm build` runs the server's `tsc`, whose tsconfig includes only
-      # `src/**/*` — so nothing in packages/server/test is ever type-checked by
-      # the steps above. This covers the federation e2e suites and the shared
-      # test helpers they boot instances with. See packages/server/tsconfig.e2e.json
-      # for why the older test/ files are not in its include yet.
+      # The server's tsconfig includes only `src/**/*`, so the build above never
+      # type-checks packages/server/test. This covers the federation e2e suites
+      # and the helpers they boot instances with. See
+      # packages/server/tsconfig.e2e.json for why the older test/ files are not
+      # in its include yet.
       - name: Typecheck server e2e suites
         run: pnpm --filter @backspace/server typecheck:e2e
 
-      # Runs every package's `test` script (server, web, desktop) via vitest.
-      #
-      # This includes the two-instance federation e2e suites
-      # (packages/server/test/federation-e2e-*.test.ts), which spawn real server
-      # processes on ephemeral ports, peer them over the real HMAC handshake and
-      # relay real events between them. They are deliberately part of THIS job
-      # rather than a job of their own: branch protection requires the
-      # "Build & test" context (produced by the aggregate gate below), so a
-      # separate job would run on PRs without being able to block a merge — no
-      # use for a suite whose whole purpose is gating security fixes. They need
-      # no Docker, Caddy or LiveKit, and add roughly a minute of wall clock.
-      - name: Test
-        run: pnpm -r test
-
-  # ESLint over every workspace package. Its own job rather than a step in the
-  # matrix above: the rule set is not type-aware and reads no compiled output,
-  # so the result cannot differ between Node 22 and Node 24, and a step would
-  # run it twice and add its runtime to the critical path of both legs. Here it
-  # runs in parallel with them and gates through the aggregate job below. The
-  # install is the same one the matrix does, on its own runner; nothing is
-  # built, because linting needs sources only.
-  lint:
-    name: Lint
+  test-web:
+    name: Web tests
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 10.34.3
+      - name: Set up the workspace
+        uses: ./.github/actions/setup
 
-      # ESLint 10 declares `node: ^20.19 || ^22.13 || >=24`, which excludes
-      # this repository's 22.12 floor. Nothing enforces that range: the eslint
-      # bin has no version check, pnpm prints no warning without
-      # engine-strict, and `pnpm lint` on 22.12.0 exits 0 today. The pin is so
-      # CI runs on a version the package says it supports, not because the run
-      # would otherwise fail.
-      - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
+      - name: Build shared
+        run: pnpm build:shared
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Test
+        run: pnpm --filter @backspace/web test
 
-      - name: Lint
-        run: pnpm lint
+  # Includes the two-instance federation e2e suites
+  # (packages/server/test/federation-e2e-*.test.ts), which spawn real server
+  # processes on ephemeral ports, peer them over the real HMAC handshake and
+  # relay real events between them. They need no Docker, Caddy or LiveKit.
+  test-server:
+    name: Server tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the workspace
+        uses: ./.github/actions/setup
+
+      - name: Build shared
+        run: pnpm build:shared
+
+      - name: Test
+        run: pnpm --filter @backspace/server test
+
+  # Packaging the Electron app belongs to release.yml. Compiling it here is what
+  # surfaces a desktop type error on the pull request instead of at tag time.
+  desktop:
+    name: Desktop types & tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the workspace
+        uses: ./.github/actions/setup
+
+      - name: Build shared
+        run: pnpm build:shared
+
+      - name: Typecheck
+        run: pnpm --filter @backspace/desktop build:ts
+
+      - name: Test
+        run: pnpm --filter @backspace/desktop test
 
   # The container image has its own build graph: the Dockerfile copies files
   # into the builder stage one path at a time, so a build script that starts
@@ -149,15 +121,10 @@ jobs:
   # localization check under scripts/, and nothing built the Dockerfile until
   # the tag did. Building the amd64 image here (never pushed) closes that gap
   # on every PR. The buildx cache makes an unchanged image a few seconds.
-  build-image:
-    name: Build container image
+  image:
+    name: Container image
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -181,8 +148,8 @@ jobs:
           secret=$(openssl rand -hex 32)
           container=$(docker run --detach --network none \
             --env "JWT_SECRET=$secret" \
-            --env DIRECTORY_ENDPOINT= --env BACKUP_DISABLED=true \
-            --env TELEMETRY=false --env TRUSTED_PROXY_HOPS=0 backspace:ci)
+            --env BACKUP_DISABLED=true \
+            --env TRUSTED_PROXY_HOPS=0 backspace:ci)
           trap 'docker rm --force "$container" >/dev/null' EXIT
           for _ in {1..30}; do
             if docker exec "$container" node --input-type=module -e '
@@ -205,30 +172,18 @@ jobs:
           docker logs "$container"
           exit 1
 
-  # Aggregate gate reporting a single, matrix-independent "Build & test" status.
-  # Branch protection on main requires the "Build & test" context, but the matrix
-  # job above reports per-version contexts ("Build & test (Node 22/24)"). This job
-  # keeps the stable required context alive and fails unless every matrix leg
-  # succeeded (if: always() so a matrix failure still reports a definitive result
-  # instead of leaving the required check pending forever).
-  build-and-test-required:
+  # The one check branch protection requires. It runs whatever happened above
+  # (if: always()), so a failed or cancelled job reports a red result instead of
+  # leaving the required check pending forever.
+  required:
     name: Build & test
     if: always()
-    needs: [build-and-test, build-image, lint]
+    needs: [static, test-web, test-server, desktop, image]
     runs-on: ubuntu-latest
     steps:
-      - name: Verify matrix result
+      - name: Verify every job succeeded
+        env:
+          RESULTS: ${{ toJSON(needs) }}
         run: |
-          if [ "${{ needs.build-and-test.result }}" != "success" ]; then
-            echo "Matrix build-and-test did not succeed: ${{ needs.build-and-test.result }}"
-            exit 1
-          fi
-          if [ "${{ needs.build-image.result }}" != "success" ]; then
-            echo "Container image build did not succeed: ${{ needs.build-image.result }}"
-            exit 1
-          fi
-          if [ "${{ needs.lint.result }}" != "success" ]; then
-            echo "Lint did not succeed: ${{ needs.lint.result }}"
-            exit 1
-          fi
-          echo "All matrix legs passed, lint is clean and the image builds."
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success")' > /dev/null

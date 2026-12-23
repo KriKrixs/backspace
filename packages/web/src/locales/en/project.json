@@ -29,11 +29,6 @@
     "body": "Helps pay for the developer licenses that get the Backspace apps into the app stores, and for the other costs of running the project.",
     "action": "Support on Ko-fi"
   },
-  "insights": {
-    "title": "Insights",
-    "body": "Public numbers on downloads, instances and activity.",
-    "action": "Open insights"
-  },
   "report": {
     "title": "Report a bug or request a feature",
     "body": "Your version and browser are filled in for you.",

@@ -3,12 +3,12 @@
  * derive URLs from them.
  *
  * Only the web client reads these, so they live here and not in `shared`,
- * which holds contracts between packages. Links always point upstream: the
- * Backspace page is about the project. The instance's own source offer (a
+ * which holds contracts between packages. They point at the project this build
+ * comes from: the Backspace page is about the project. The instance's own source offer (a
  * fork's `BACKSPACE_SOURCE_URL`) comes from `GET /api/instance/info`, never
  * from here.
  *
- * `community` ships as null. A null `funding` or `community` hides its card,
+ * Both optional targets ship as null. A null `funding` or `community` hides its card,
  * so no card ever renders a dead link; filling one in is a one-line change
  * here.
  * `projectLinks.test.ts` runs `projectLinksProblems` over the real constant,
@@ -24,14 +24,13 @@ export interface CommunityTarget {
 
 export interface ProjectLinks {
   repository: string;
-  insights: string;
   /** README heading "Installation". */
   installGuide: string;
   releases: string;
   license: string;
   security: string;
   contributors: string;
-  /** Ko-fi page; null hides the Support card. */
+  /** Donation page; null hides the Support card. */
   funding: string | null;
   /** The community space; null until the instance exists. */
   community: CommunityTarget | null;
@@ -41,13 +40,12 @@ const REPOSITORY = 'https://github.com/KriKrixs/backspace';
 
 export const PROJECT_LINKS: ProjectLinks = {
   repository: REPOSITORY,
-  insights: 'https://backspacechat.com/insights/',
   installGuide: `${REPOSITORY}#installation`,
   releases: `${REPOSITORY}/releases`,
   license: `${REPOSITORY}/blob/main/LICENSE`,
   security: `${REPOSITORY}/blob/main/SECURITY.md`,
   contributors: `${REPOSITORY}/graphs/contributors`,
-  funding: 'https://ko-fi.com/backspacechat',
+  funding: null,
   community: null,
 };
 
@@ -56,7 +54,7 @@ const RELEASE_VERSION = /^\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?$/;
 
 /**
  * The release page for `version`, or the release list when the version has no
- * upstream tag: a fork's label, a `-dev` suffix, an empty string or unknown.
+ * release tag: a fork's label, a `-dev` suffix, an empty string or unknown.
  */
 export function releaseNotesUrl(version: string | null): string {
   if (version !== null && RELEASE_VERSION.test(version)) {
@@ -66,7 +64,7 @@ export function releaseNotesUrl(version: string | null): string {
 }
 
 /**
- * A new bug report on the upstream issue form, prefilled.
+ * A new bug report on the project's issue form, prefilled.
  *
  * `version` and `environment` are the ids of two `input` fields in
  * `.github/ISSUE_TEMPLATE/bug_report.yml`; GitHub issue forms prefill `input`
@@ -80,7 +78,7 @@ export function bugReportUrl(fields: { version: string | null; environment: stri
   return `${PROJECT_LINKS.repository}/issues/new?${params.toString()}`;
 }
 
-/** A new feature request on the upstream issue form. */
+/** A new feature request on the project's issue form. */
 export function featureRequestUrl(): string {
   return `${PROJECT_LINKS.repository}/issues/new?template=feature_request.yml`;
 }
@@ -106,7 +104,6 @@ export function projectLinksProblems(links: ProjectLinks): string[] {
   const problems: string[] = [];
   const urls: Array<[keyof ProjectLinks, string | null]> = [
     ['repository', links.repository],
-    ['insights', links.insights],
     ['installGuide', links.installGuide],
     ['releases', links.releases],
     ['license', links.license],

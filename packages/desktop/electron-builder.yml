@@ -1,5 +1,6 @@
 appId: com.backspace.desktop
 productName: Backspace
+copyright: Copyright © 2026 Jannis Braun, Kylian Barusseau, HardCPP and contributors
 # Every release asset names its platform, so the GitHub asset list (which is
 # sorted by name and nothing else) groups by platform and reads on its own:
 # Backspace-1.4.0-win-x64.exe, -mac-arm64.dmg, -linux-x86_64.AppImage. The
@@ -77,6 +78,9 @@ linux:
     - AppImage
     - deb
   category: Network
+  # Who packages the .deb. Without this key electron-builder writes the package
+  # author, who does not build or support this version.
+  maintainer: KriKrixs <KriKrixs@users.noreply.github.com>
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true

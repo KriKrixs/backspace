@@ -4,6 +4,10 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "author": "Jannis Braun",
+  "contributors": [
+    "Kylian Barusseau (https://github.com/KriKrixs)",
+    "HardCPP (https://github.com/HardCPP)"
+  ],
   "type": "module",
   "scripts": {
     "dev": "cross-env NODE_ENV=development PORT=3005 tsx watch src/index.ts",

@@ -9,9 +9,9 @@
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-3da639.svg)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/node-24_LTS-339933.svg)](https://nodejs.org/)
-[![Release](https://img.shields.io/github/v/release/TheZwiss/backspace?color=16a34a&label=release)](https://github.com/TheZwiss/backspace/releases)
-[![CodeQL](https://github.com/TheZwiss/backspace/actions/workflows/codeql.yml/badge.svg)](https://github.com/TheZwiss/backspace/actions/workflows/codeql.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/TheZwiss/backspace/badge)](https://scorecard.dev/viewer/?uri=github.com/TheZwiss/backspace)
+[![Release](https://img.shields.io/github/v/release/KriKrixs/backspace?color=16a34a&label=release)](https://github.com/KriKrixs/backspace/releases)
+[![CI](https://github.com/KriKrixs/backspace/actions/workflows/ci.yml/badge.svg)](https://github.com/KriKrixs/backspace/actions/workflows/ci.yml)
+[![Security scans](https://github.com/KriKrixs/backspace/actions/workflows/security.yml/badge.svg)](https://github.com/KriKrixs/backspace/actions/workflows/security.yml)
 [![Security policy](https://img.shields.io/badge/security-policy-blue.svg)](SECURITY.md)
 
 **English** · [Русский](README.ru.md)
@@ -20,14 +20,19 @@
 
 ---
 
+> **This is a modified version of Backspace.** It is based on
+> [Backspace v1.12.0](https://github.com/TheZwiss/backspace) by Jannis Braun and
+> has been changed since 2026-12-16 by Kylian Barusseau, HardCPP and
+> contributors. It is developed independently: the original author does not
+> publish, review or support it. See [License](#license).
+
 Backspace is a self-hosted, open-source Discord alternative: a Discord-style chat
 platform you run on your own hardware. Spaces, channels, roles, voice and video,
 screen sharing, direct messages, friends, file sharing, and message search. On top
 of that, **server-to-server federation** lets independent Backspace instances talk
 to each other while each stays under its own control.
 
-It is **free and open source** under the **GNU AGPL-3.0**, and dual-licensed: a
-commercial license is available if the AGPL doesn't fit your use. See
+It is **free and open source** under the **GNU AGPL-3.0**. See
 [License](#license) for the details.
 
 > **Project status** <a name="project-status"></a>
@@ -194,7 +199,7 @@ source automatically if the image can't be pulled.
 ### 1. Run the installer
 
 ```bash
-git clone https://github.com/TheZwiss/backspace.git
+git clone https://github.com/KriKrixs/backspace.git
 cd backspace
 ./install.sh
 ```
@@ -255,7 +260,7 @@ by hand, you can skip it and drive Docker Compose directly, but then DNS,
 responsibility:
 
 ```bash
-git clone https://github.com/TheZwiss/backspace.git
+git clone https://github.com/KriKrixs/backspace.git
 cd backspace
 
 cp .env.example .env
@@ -513,11 +518,9 @@ bridge.
 
 ## Development
 
-Requirements: **Node.js 22.12 or newer** and **pnpm 10**. The `.nvmrc` file
-selects Node 24, which is the active LTS and the version the Docker image runs.
-CI runs the suite on both Node 22 and Node 24. Node 20 reached end of life in
-April 2026 and is no longer supported: the native SQLite driver needs Node 22.
-Newer majors generally work but are not part of the test matrix.
+Requirements: **Node.js 24 (LTS) or newer** and **pnpm 10**. The `.nvmrc` file
+selects Node 24, which is the version CI, the Docker image and the desktop
+builds use. Newer majors generally work but are not tested.
 
 ```bash
 pnpm install
@@ -525,7 +528,7 @@ cp .env.example .env          # set JWT_SECRET (openssl rand -hex 32)
 pnpm dev                       # API server on :3005, Vite dev server on :5173
 ```
 
-On Windows PowerShell, confirm Node 22 or newer and use the native copy command:
+On Windows PowerShell, confirm Node 24 or newer and use the native copy command:
 
 ```powershell
 node --version
@@ -582,11 +585,10 @@ The most important:
 | `S3_UPLOAD_QUEUE_BYTES` | no | `0` | Shared local disk budget for background S3 uploads. Set to `2147483648` for 2 GiB. Queued attachments rely on the server disk until S3 confirms receipt. Sending a message waits for confirmation. |
 | `S3_PART_SIZE_MIB` | no | `32` | S3 part size in MiB for files of at least 64 MiB. Accepts 5–128. |
 | `S3_UPLOAD_CONCURRENCY` | no | `4` | Parallel S3 part requests per file, from 1 to 8. |
-| `BACKSPACE_IMAGE` / `BACKSPACE_IMAGE_TAG` | no | `ghcr.io/thezwiss/backspace` / `latest` | Prebuilt image to pull; pin a tag or point at your fork's registry |
+| `BACKSPACE_IMAGE` / `BACKSPACE_IMAGE_TAG` | no | `ghcr.io/krikrixs/backspace` / `latest` | Prebuilt image to pull; pin a tag or point at your fork's registry |
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | no | none | Enable voice/video |
 | `COMPOSE_PROFILES`   | no       | none        | Set to `voice` to start the bundled LiveKit service |
 | `FEDERATION_ALLOW_PRIVATE_PEERS` | no | `false` | Set `true` only on a LAN-only deployment, so instances on private addresses can still peer when a user adds a handle. Admin-driven peering with a private peer works either way. |
-| `TELEMETRY`          | no       | none        | `on` or `off`: answer the opt-in usage hello at install time instead of in the app. See [Privacy](#privacy). |
 
 ## Voice & Video
 
@@ -624,7 +626,7 @@ notifications, global keybinds, and activity detection.
 ### Download
 
 Grab the installer for your platform from the
-[**latest release**](https://github.com/TheZwiss/backspace/releases/latest):
+[**latest release**](https://github.com/KriKrixs/backspace/releases/latest):
 
 | Platform | File | Notes |
 |----------|------|-------|
@@ -636,9 +638,6 @@ Every release also carries `.blockmap` and `latest*.yml` files. The auto-updater
 
 On first launch the app asks for your instance URL. Enter the address of the
 Backspace server you use (e.g. `https://chat.example.com`).
-
-Linux users can also build and install the Flatpak manifest locally. See
-[`flatpak/README.md`](flatpak/README.md) for the commands and sandbox details.
 
 ### Building from source
 
@@ -679,7 +678,7 @@ packages/
 
 | Layer        | Technology |
 |--------------|------------|
-| Server       | Node.js 22+, Fastify 5, TypeScript (strict) |
+| Server       | Node.js 24+, Fastify 5, TypeScript (strict) |
 | Database     | SQLite (better-sqlite3) + Drizzle ORM |
 | Auth         | JWT + bcrypt |
 | Frontend     | React 18, Vite 8, Tailwind CSS 3, Zustand 5 |
@@ -717,8 +716,8 @@ Yes. The installer pulls a prebuilt multi-architecture image (amd64 and arm64), 
 low-power and ARM boxes skip the heavy local build.
 
 **Is it really open source?**
-Yes, under the GNU AGPL-3.0. A separate commercial license is available for cases
-the AGPL does not fit. Every released version stays available under the AGPL.
+Yes, under the GNU AGPL-3.0, and nothing else: there is no commercial edition and
+no contributor license agreement.
 
 **Does it work on mobile?**
 Yes, as an installable PWA with a dedicated touch layout. Native iOS and Android
@@ -732,26 +731,18 @@ independently owned. Requests between servers are HMAC-authenticated.
 ## Contributing
 
 Contributions are welcome. Please read [`CONTRIBUTING.md`](CONTRIBUTING.md)
-first. Backspace is a single-owner project, so all contributors sign a
-[Contributor License Agreement](CLA.md), a one-time comment on your pull
-request, handled automatically by a bot. **You keep the copyright to your
-contribution** and grant the maintainer (Jannis Braun) an exclusive license to
-it, which is what lets Backspace be offered under both the AGPL and a commercial
-license. You also receive a perpetual license to reuse the specific code you
-wrote in your own other projects.
+first. There is no contributor license agreement: **you keep the copyright to
+your contribution**, and it is licensed under the same AGPL-3.0 as the rest of
+the project.
 
 ## Privacy
 
-Backspace tracks nobody. There is no analytics, no crash reporting, and nothing
-phones home on its own. The one exception is opt-in: an admin can let their
-instance send me a once-a-day hello with rounded counts (people, messages, the
-version, whether voice and federation are on) and the country the request came
-from. No names, no message content, no addresses of any kind. It stays off until
-an admin says yes, in Instance settings or with `TELEMETRY=on` at install time,
-and can be turned off again at any time. Everything that comes back is published
-as open data on the [insights page](https://backspacechat.com/insights/).
-What is sent, how it is stored and for how long is documented in
-[`docs/systems/telemetry.md`](docs/systems/telemetry.md).
+Backspace tracks nobody. There is no analytics, no crash reporting, and no usage
+report. An instance contacts other servers only to do what its admin or its
+users ask for: federated peers, link previews, GIF search, push notifications,
+off-site storage, a space directory if the admin configured one, and the check
+for a newer release. The desktop app also downloads its updates and its list of
+known games from GitHub.
 
 ## Security
 
@@ -762,31 +753,19 @@ disclosure.
 
 ### Security and supply chain
 
-Every change is scanned automatically before and after it lands. Results are
-published to this repository's Security tab.
+Results are published to this repository's Security tab.
 
 | What | Tool | When |
 |------|------|------|
-| Static analysis of the TypeScript | CodeQL | every pull request, every push to `main`, weekly |
-| Known vulnerabilities in dependencies | OSV-Scanner | every pull request, every push to `main`, weekly |
-| Secrets, across the full git history | gitleaks | every pull request, every push to `main`, weekly |
-| Infrastructure and container config | Trivy | every pull request, every push to `main`, weekly |
-| Dependency licenses | Trivy | every pull request, every push to `main`, weekly |
-| The published container image | Trivy | on every image publish |
-| Repository security posture | OpenSSF Scorecard | every push to `main`, weekly |
-| A running instance | OWASP ZAP baseline | every push to `main`, weekly |
-| Dependency and base image updates | Dependabot | weekly |
+| Static analysis of the TypeScript | CodeQL | every pull request, every push to `main` and `dev`, weekly |
+| Known vulnerabilities in dependencies | OSV-Scanner | every pull request, every push to `main` and `dev`, weekly |
+| The container image | Trivy | before every image publish; a fixable high or critical finding stops it |
 
-Supporting practice: every GitHub Action is pinned to a full commit SHA rather
-than a tag, every job runs on a hardened runner with egress auditing, and
+Every GitHub Action is pinned to a full commit SHA rather than a tag, and
 workflow permissions are granted per job instead of repository-wide. Published
-images carry a software bill of materials and build provenance.
-
-Findings are triaged rather than accumulated. Anything dismissed carries a
-written reason, recorded in
-[`docs/systems/security-scanning.md`](docs/systems/security-scanning.md), which
-also documents the scan policy, the known gaps, and the deployment-time settings
-a self-hoster should check.
+images carry a software bill of materials and build provenance. The scan policy
+and the register of dismissed findings are in
+[`docs/systems/security-scanning.md`](docs/systems/security-scanning.md).
 
 ## License
 
@@ -803,29 +782,23 @@ In plain terms:
   at what you actually run.
 - Note: preserve the copyright and license notices.
 
-**Commercial license.** If the AGPL doesn't fit (embedding Backspace in a
-closed-source product, offering it as a managed service without publishing your
-modifications, or an organization that can't use AGPL software), a separate
-commercial license is available on request. See
-[`LICENSE-COMMERCIAL.md`](LICENSE-COMMERCIAL.md).
+Copyright © 2026 Jannis Braun and Backspace contributors (original work).
+Copyright © 2026 Kylian Barusseau, HardCPP and contributors (changes since
+2026-12-16).
 
-> **Our open-source commitment.** Every released version of Backspace is, and
-> will remain, available under the AGPL-3.0. The Contributor License Agreement
-> exists to enable a commercial license and optional enterprise add-ons, **not**
-> to take the open-source edition private. If this project is ever abandoned, or
-> the open-source edition is relicensed under non-free terms, the community stays
-> free to fork the last AGPL release.
-
-Copyright © 2026 Jannis Braun. Contributions are made under the
-[Contributor License Agreement](CLA.md): you keep your copyright and grant the
-maintainer an exclusive license, which is what lets Backspace be offered under
-both the AGPL and a commercial license.
+This is a modified version of [Backspace](https://github.com/TheZwiss/backspace),
+based on v1.12.0 and changed since 2026-12-16. The changes are recorded
+in the git history and in the
+[release notes](https://github.com/KriKrixs/backspace/releases).
 
 "Backspace", the Backspace logo, and app icons are trademarks of Jannis Braun and
-are not licensed under either the AGPL or the commercial license. Bundled
-third-party components retain their own licenses; see [`NOTICE`](NOTICE).
+are not licensed under the AGPL. Bundled third-party components retain their own
+licenses; see [`NOTICE`](NOTICE).
 
 ## Acknowledgements
+
+Backspace was created by [Jannis Braun](https://github.com/TheZwiss), who wrote
+the project this version is built on.
 
 Built on the shoulders of [Fastify](https://fastify.dev/),
 [Drizzle ORM](https://orm.drizzle.team/), [React](https://react.dev/),

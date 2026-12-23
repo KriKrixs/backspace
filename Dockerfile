@@ -69,8 +69,7 @@ COPY packages/web/ packages/web/
 
 # The web build starts with the localization consistency check, which lives
 # in scripts/ and reads its allowlist and pending list from there. Only the
-# check is copied: scripts/metrics is a workspace package the image does not
-# build, and its lockfile entries are already filtered out by the install above.
+# check is copied: the other scripts are repo tooling the image does not use.
 COPY scripts/check-i18n.mjs scripts/i18n-allowlist.json scripts/i18n-pending.txt scripts/
 COPY scripts/i18n/ scripts/i18n/
 
@@ -102,7 +101,7 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 # `apt-get upgrade` first: the base is pinned by digest, and Debian publishes
 # security fixes (glibc, PAM, util-linux, zlib...) long before the official
 # node image is rebuilt with them. Without it the image ships, and the Trivy
-# gate in docker-publish.yml refuses, packages whose fixes already exist. It
+# gate in release.yml refuses, packages whose fixes already exist. It
 # only takes updates of the Debian release the pin is on.
 RUN apt-get update && \
     apt-get upgrade -y --no-install-recommends && \
@@ -151,7 +150,7 @@ ENV UPLOAD_DIR=/app/data/uploads
 
 # AGPL-3.0 § 13 source offer: bake the running build's git commit into the image
 # so GET /api/instance/info can advertise the exact version. Passed via
-# --build-arg BACKSPACE_COMMIT=$(git rev-parse --short HEAD) (see deploy.sh /
+# --build-arg BACKSPACE_COMMIT=$(git rev-parse --short HEAD) (see install.sh /
 # docker-compose.yml). Empty when git is unavailable → server treats as null.
 ARG BACKSPACE_COMMIT=""
 ENV BACKSPACE_COMMIT=$BACKSPACE_COMMIT

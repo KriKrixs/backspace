@@ -466,7 +466,7 @@ Three directory facts, reported separately because folding any two of them leave
 
 `instanceId` (`InstanceInfoResponse.instanceId`, `string`) is this instance's persistent **epoch** — the incarnation UUID minted once by `ensureDefaults` and stable across restarts (see `database.md → Instance Settings`). It is served here (unauthenticated, credential-free) purely as a **detection** signal: `probePeerReachable` reads it to observe that a peer behind a known origin has been factory-reset (a changed epoch). It is **never** written to a peer's trusted baseline from this channel — only the authenticated `/federation/epoch`, relay envelope, and handshake do that. See `federation.md` "Instance Epoch".
 
-`sourceCodeUrl` (`string`) and `commit` (`string | null`) implement the **AGPL-3.0 § 13 network-use source offer**: every network user (and federated peer) can obtain the Corresponding Source of the exact version this instance is running. `sourceCodeUrl` comes from `config.sourceCodeUrl` (env `BACKSPACE_SOURCE_URL`, default `https://github.com/TheZwiss/backspace`) — operators who modify Backspace MUST set it to their fork's source. `commit` comes from `config.commit` (env `BACKSPACE_COMMIT`, injected at Docker build via `deploy.sh --build-arg`; `null` in local dev). The web client surfaces `sourceCodeUrl`/`version` via the `SourceCodeLink` component on settings sidebars and the pre-auth login/register pages; the desktop app exposes it via the tray + app menus ("Source code (AGPL)") and the native About panel.
+`sourceCodeUrl` (`string`) and `commit` (`string | null`) implement the **AGPL-3.0 § 13 network-use source offer**: every network user (and federated peer) can obtain the Corresponding Source of the exact version this instance is running. `sourceCodeUrl` comes from `config.sourceCodeUrl` (env `BACKSPACE_SOURCE_URL`, default `https://github.com/KriKrixs/backspace`) — operators who modify Backspace MUST set it to their fork's source. `commit` comes from `config.commit` (env `BACKSPACE_COMMIT`, injected at Docker build via `--build-arg`; `null` in local dev). The web client surfaces `sourceCodeUrl`/`version` via the `SourceCodeLink` component on settings sidebars and the pre-auth login/register pages; the desktop app exposes it via the tray + app menus ("Source code (AGPL)") and the native About panel.
 
 ## Settings (`routes/settings.ts`)
 ```
@@ -546,40 +546,6 @@ explicit re-check but cannot bypass `BACKSPACE_UPDATE_CHECK=false`, which makes
 the endpoint return `checkEnabled: false, reason: 'disabled'` without opening a
 socket. Every network failure is soft: `state: 'unknown'` with a `reason`, never a
 5xx, so the panel always reports the running version.
-
-## Admin: Telemetry (`routes/adminTelemetry.ts`) - admin required
-```
-GET    /admin/telemetry              → TelemetryStatus
-PUT    /admin/telemetry              { enabled: boolean } → TelemetryStatus
-GET    /admin/telemetry/preview      → TelemetryPayload
-```
-
-The opt-in daily usage report. `TelemetryStatus` is `{ enabled: boolean | null,
-id: string | null, lastDay: string | null, lastError: { day, status } | null,
-askDue: boolean }`, where `enabled: null` means the instance was never asked and
-`askDue` says whether the admin should see the ask now (always while never
-answered, never after a yes, and after a no again from the next minor release
-on; telemetry.md §7). All three routes are home-origin only.
-
-`PUT` requires `enabled` to be a boolean and returns 400 `validation_failed` for
-anything else (`"yes"`, `1`, a missing field). It is the only HTTP writer of the
-five `instance_settings` telemetry columns (the reporter records what it sent
-and `install.sh` can set the switch, both through the same `telemetry/state.ts`
-rules); the general settings PATCH never touches them. Enabling mints a `telemetry_id` if the instance never had one; disabling keeps
-the id, so a later re-enable reports under the same id, and stamps
-`telemetry_declined_version` with the running server version. Neither branch touches
-`telemetry_last_day`, which the reporter owns, so a toggle never costs a ping
-and never repeats one; both clear the pending error. Enabling an instance that is already on changes
-nothing. The id is never rotated.
-
-`GET /preview` returns the exact payload a ping would carry right now, built by
-the same function the reporter uses. While reporting is off `instance` is the
-literal string `preview`: an instance that was never on has no id and none is
-minted to render a preview, and one that was on keeps its id but does not show
-it next to "Off". The route writes nothing in either state.
-
-See [telemetry.md](telemetry.md) for the field semantics, the rounding rule and
-what is never sent.
 
 ## Admin: Invite Management (`routes/invites.ts`) — admin required
 

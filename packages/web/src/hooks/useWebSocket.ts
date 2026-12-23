@@ -30,7 +30,6 @@ import { useDiscoverStore } from '../stores/discoverStore';
 import { useFederationStore } from '../stores/federationStore';
 import { notePendingOriginReady } from '../stores/pendingMessageRehydrate';
 import { useNotificationSettingsStore } from '../stores/notificationSettingsStore';
-import { detectClientKind } from '../platform/clientKind';
 import { ConnectionState as LiveKitConnectionState } from 'livekit-client';
 
 // ─── Rejected peer origins (for unreachable member indicators) ───────────────
@@ -1546,7 +1545,7 @@ function connectToOrigin(origin: string, token: string): void {
 
   ws.onopen = () => {
     conn.reconnectAttempts = 0;
-    ws.send(JSON.stringify({ type: 'auth', token: conn.token, client: detectClientKind() }));
+    ws.send(JSON.stringify({ type: 'auth', token: conn.token }));
     startHeartbeat(conn);
   };
 

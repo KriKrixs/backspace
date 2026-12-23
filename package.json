@@ -5,6 +5,10 @@
   "description": "Open, self-hosted communication platform \u2014 text, voice, video, and federation",
   "license": "AGPL-3.0-only",
   "author": "Jannis Braun",
+  "contributors": [
+    "Kylian Barusseau (https://github.com/KriKrixs)",
+    "HardCPP (https://github.com/HardCPP)"
+  ],
   "homepage": "https://github.com/KriKrixs/backspace",
   "repository": {
     "type": "git",
@@ -86,7 +90,7 @@
   },
   "packageManager": "pnpm@10.34.3",
   "engines": {
-    "node": ">=22.12.0",
+    "node": ">=24.0.0",
     "pnpm": ">=10.0.0"
   }
 }

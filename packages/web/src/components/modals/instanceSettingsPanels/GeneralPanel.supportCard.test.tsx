@@ -18,6 +18,17 @@ vi.mock('../../../hooks/useHomeInstanceInfo', () => ({
   invalidateHomeInstanceInfo,
   useHomeInstanceInfo: () => null,
 }));
+// The switch is offered only while the project has a funding link, which ships
+// as null. Filled in here so the switch itself stays covered; the test
+// of the shipped state empties it.
+const { links } = vi.hoisted(() => ({ links: { funding: 'https://ko-fi.com/example' as string | null } }));
+vi.mock('../../../utils/projectLinks', async () => {
+  const actual = await vi.importActual<typeof import('../../../utils/projectLinks')>('../../../utils/projectLinks');
+  return {
+    ...actual,
+    PROJECT_LINKS: { ...actual.PROJECT_LINKS, get funding() { return links.funding; } },
+  };
+});
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { InstanceAdminSettings, InstanceInfoResponse } from '@backspace/shared';
@@ -74,6 +85,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  links.funding = 'https://ko-fi.com/example';
   vi.restoreAllMocks();
 });
 
@@ -158,6 +170,16 @@ describe('GeneralPanel Support card switch', () => {
       directoryBrowseEnabled: false,
       supportCardEnabled: false,
     });
+  });
+});
+
+describe('GeneralPanel without a funding link', () => {
+  it('offers no Support card switch and no empty section', () => {
+    links.funding = null;
+    seed({});
+    renderPanel();
+    expect(screen.queryByRole('switch', { name: SUPPORT })).not.toBeInTheDocument();
+    expect(screen.queryByText('Backspace page')).not.toBeInTheDocument();
   });
 });
 

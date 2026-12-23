@@ -56,9 +56,7 @@ needs the breakpoint should call it rather than compare `innerWidth` itself.
 It also keeps `window.innerWidth < 600` mobile regardless of scale: at 50%, a
 390px phone has 780 layout pixels but must not switch into the desktop shell.
 (`PictureInPicture` uses `layoutPixels(innerWidth) < 768` for its own obstacle
-geometry, not for choosing the app shell; `platform/clientKind.ts`
-deliberately keeps raw `innerWidth`, since telemetry classifies the physical
-device rather than the scaled layout.)
+geometry, not for choosing the app shell.)
 
 CSS media queries do not see root zoom, so `md:` and friends would disagree with
 `isMobile` at any scale other than 100%. Instead, `initializeInterfaceScale()`

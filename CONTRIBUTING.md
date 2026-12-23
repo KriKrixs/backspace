@@ -1,7 +1,7 @@
 # Contributing to Backspace
 
 Thanks for considering a contribution! Backspace is free and open source software
-(GNU AGPL-3.0, with a commercial dual-license option), and contributions of all
+(GNU AGPL-3.0), and contributions of all
 sizes are welcome: bug reports, fixes, features, documentation, and design.
 
 ## Before you start
@@ -37,9 +37,9 @@ off a path the project may need later. For those, a short conversation before
 the code is the difference between a change that merges and one that gets
 reworked after it is finished. The point of this section is to protect your
 time, not to add a hurdle: the discussion is the same either way, and it is
-much cheaper before the implementation exists. Backspace has one maintainer
-and the last call is his, but the discussion is not his alone: proposals are
-open threads, and other contributors' arguments shape the decision.
+much cheaper before the implementation exists. A maintainer makes the last
+call, but the discussion is not theirs alone: proposals are open threads, and
+other contributors' arguments shape the decision.
 
 A change is architectural, and needs a design proposal, if it does any of:
 
@@ -103,9 +103,7 @@ that has read the spec will do that on its own.
 doing the exploration: read the affected subsystems, lay out the options, and
 argue them against each other until one wins on its merits, not on being the
 first that worked. Write the plan down. For architectural changes, that plan
-is the design proposal above, and it is discussed before implementation. A
-planning workflow such as the superpowers plugin makes this the default rather
-than a discipline.
+is the design proposal above, and it is discussed before implementation.
 
 **Execute the plan with tests leading.** Write the test, make it pass, move
 on. Review the work against the plan and the spec as you go rather than at the
@@ -116,8 +114,7 @@ platforms it touches. A build that compiles is not a build that runs.
 
 **Have an agent review the pull request before you open it.** Adversarially:
 what is wrong, what is untested, where two solutions to one problem sit side
-by side. Every pull request here gets that review on arrival, and it usually
-finds something; doing it first turns a round trip of days into minutes. Fix
+by side. Doing it first turns a round trip of days into minutes. Fix
 what it finds; do not paste the report into the pull request. Then read the
 diff yourself. You own it.
 
@@ -128,34 +125,12 @@ you know how to get it out of them, and the burden of knowing that is on you,
 not on the reviewer. If a task is worth a pull request, it is worth the
 strongest model you have.
 
-## Contributor License Agreement (required)
+## Copyright and license of contributions
 
-Before your first contribution can be merged, you must sign the project's
-[Contributor License Agreement](CLA.md).
-
-Backspace is a single-owner project. Under the CLA **you keep the copyright to
-your contribution** and grant the maintainer (Jannis Braun) an exclusive,
-sublicensable license to it, which is what lets the project be offered under both
-the AGPL and a commercial license. In return, you receive a perpetual license to
-reuse the specific code you authored in your own other projects (see CLA §5). You
-also confirm that you have the right to contribute the code in the first place.
-
-Signing is automatic and takes one comment:
-
-1. Open your pull request.
-2. The CLA bot will comment with a link to the agreement and ask you to sign.
-3. Reply on the pull request with exactly:
-
-   > I have read the CLA Document and I hereby sign the CLA
-
-4. The bot records your signature against your GitHub username. You only sign
-   once, and it covers all of your future contributions.
-
-A second bot comment appears on pull requests from forks: a short table of
-what the PR touches (workflows, install scripts, build files, dependency
-sources) so the maintainer can approve CI runs from anywhere. It looks at file
-paths and dependency sources only, never at the quality of the change, and
-needs nothing from you.
+There is no contributor license agreement. You keep the copyright to your
+contribution, and by opening a pull request you license it under the
+[GNU AGPL-3.0](LICENSE), the same license as the rest of the project. You also
+confirm that you have the right to contribute the code in the first place.
 
 ## Development setup
 
@@ -196,15 +171,15 @@ it.
   dependencies must be **permissive** (MIT/ISC/Apache-2.0/BSD), or weak-copyleft
   (LGPL/MPL) only when dynamically linked at arm's length. Never add **strong
   copyleft** (GPL/AGPL) or non-permissive licenses (SSPL, BUSL/BSL,
-  non-commercial): strong copyleft cannot ship in the commercial edition, and the
-  others are incompatible with `AGPL-3.0-only`.
+  non-commercial) without asking first: most of them are incompatible with
+  `AGPL-3.0-only`.
 - **Complete implementations only.** No placeholder code, no `TODO` stubs, no
   partial components. Handle the error and edge cases.
 
 ## Packaging, platform, and UI changes need evidence
 
 A build that compiles is not a build that runs. If a change affects how the app
-is packaged, installed, sandboxed, or launched (Electron builds, Flatpak, Docker,
+is packaged, installed, sandboxed, or launched (Electron builds, Docker,
 installers, the desktop shell), run the result and show it: a screenshot, a short
 recording, or a terminal session, and say which OS and desktop environment. UI
 work is the same, with a screenshot of the changed surface.
@@ -245,5 +220,4 @@ public issue. See [`SECURITY.md`](SECURITY.md).
 ## License
 
 By contributing, you agree that your contributions are licensed under the
-[GNU AGPL-3.0](LICENSE) and are subject to the [CLA](CLA.md), an exclusive-license
-grant that also enables the project's commercial dual-license.
+[GNU AGPL-3.0](LICENSE).

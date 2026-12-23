@@ -6,11 +6,10 @@ Source files:
 - `Dockerfile` -- multi-stage build (builder → runtime)
 - `docker-compose.yml` -- base stack: `backspace` + `caddy` (+ optional `livekit`) services, healthcheck
 - `docker-compose.proxy.yml` -- proxy/tunnel overlay: publishes the app on `127.0.0.1:APP_PORT` and drops Caddy
-- `.github/workflows/docker-publish.yml` -- multi-arch (amd64+arm64) GHCR image publish
-- `.github/workflows/ci.yml` (`build-image` job) -- builds the amd64 image on every PR and push to main without pushing it, so a Dockerfile that no longer matches the build scripts fails before a tag does (1.1.0 shipped without an image for that reason)
+- `.github/workflows/release.yml` (`image` and `image-publish` jobs) -- multi-arch (amd64+arm64) GHCR image publish
+- `.github/workflows/ci.yml` (`image` job) -- builds the amd64 image on every PR and push to main or dev without pushing it, so a Dockerfile that no longer matches the build scripts fails before a tag does (1.1.0 shipped without an image for that reason)
 - `Caddyfile` -- reverse proxy / auto-HTTPS config (All-in-One mode only)
 - `install.sh` -- interactive first-time setup, mode-aware (allinone / proxy / tunnel)
-- `deploy.sh` -- rsync + rebuild to Heidi's two boxes
 - `update.sh` -- operator update: snapshot, fetch, restart, verify, roll back
 - `backup.sh` / `restore.sh` -- manual snapshot + restore tooling (host side)
 - `packages/server/src/config.ts` -- `config.backup.*` env parsing
@@ -29,17 +28,17 @@ Source files:
 
 ## 1. Pipeline Overview
 
-Backspace ships as a single application container. In the default **All-in-One** deployment it is fronted by the bundled Caddy (automatic HTTPS); behind an operator's own reverse proxy or a tunnel, Caddy is dropped and the container is published on a host loopback port instead (see [Deployment modes](#deployment-modes) below). The application image is a **prebuilt multi-architecture image published to GHCR** — `docker compose pull` (install.sh's default path) fetches `ghcr.io/thezwiss/backspace` for `linux/amd64` or `linux/arm64`, so weak/ARM hosts skip the heavy local build; a from-source build is the fallback when the image can't be pulled.
+Backspace ships as a single application container. In the default **All-in-One** deployment it is fronted by the bundled Caddy (automatic HTTPS); behind an operator's own reverse proxy or a tunnel, Caddy is dropped and the container is published on a host loopback port instead (see [Deployment modes](#deployment-modes) below). The application image is a **prebuilt multi-architecture image published to GHCR** — `docker compose pull` (install.sh's default path) fetches `ghcr.io/krikrixs/backspace` for `linux/amd64` or `linux/arm64`, so weak/ARM hosts skip the heavy local build; a from-source build is the fallback when the image can't be pulled.
 
 ### Prebuilt image (GHCR)
 
-`.github/workflows/docker-publish.yml` builds and pushes the application image to `ghcr.io/thezwiss/backspace` on every `v*` tag (and on manual `workflow_dispatch`). It is deliberately **separate from** the desktop-installer workflow (`release.yml`): the two share the `v*` tag trigger but build entirely different artifacts and must not be entangled.
+`.github/workflows/release.yml` builds and pushes the application image to `ghcr.io/krikrixs/backspace` on every `v*` tag, once the whole of `ci.yml` has passed on that commit. A manual `workflow_dispatch` of the same workflow republishes the image alone, without the desktop installers.
 
-- **Multi-arch.** `docker/setup-qemu-action` + `buildx` build `linux/amd64,linux/arm64` in one push, so a Raspberry Pi pulls a native image instead of cross-building (the Vite build OOMs small ARM boxes).
-- **Tags.** `docker/metadata-action` derives `{version}`, `{major}.{minor}`, `latest` (on `v*` tags), and `sha-<short>`. A `workflow_dispatch` with an extra `tag` input publishes that tag too (e.g. `latest` without cutting a release).
-- **AGPL § 13 commit stamping is preserved.** The workflow resolves `git rev-parse --short HEAD` and passes it as `--build-arg BACKSPACE_COMMIT=…`, exactly like `install.sh`/`deploy.sh`, plus OCI labels (`source`, `licenses=AGPL-3.0-only`, `revision`). The pulled image therefore advertises its exact source version via `GET /api/instance/info`.
+- **Multi-arch.** The `image` job builds each architecture on a runner of that architecture (no emulation), scans it, and pushes it by digest, without a tag. `image-publish` then puts both under the public tags with `docker buildx imagetools create`, only if both passed. So a Raspberry Pi pulls a prebuilt image instead of building it (the Vite build OOMs small ARM boxes).
+- **Tags.** `docker/metadata-action` derives `{version}`, `{major}.{minor}`, `latest` (on plain `vX.Y.Z` tags, never on a prerelease), and `sha-<short>`. A `workflow_dispatch` with an extra `tag` input publishes that tag too (e.g. `latest` without cutting a release).
+- **AGPL § 13 commit stamping is preserved.** The workflow resolves `git rev-parse --short HEAD` and passes it as `--build-arg BACKSPACE_COMMIT=…`, exactly like `install.sh`, plus OCI labels (`source`, `licenses=AGPL-3.0-only`, `revision`). The pulled image therefore advertises its exact source version via `GET /api/instance/info`.
 - **Auth.** The push authenticates with the built-in `GITHUB_TOKEN` (`permissions: packages: write`). The GHCR package must be set **public** once for unauthenticated `docker pull` to work.
-- **Compose wiring.** `docker-compose.yml` declares **both** `image: ${BACKSPACE_IMAGE:-ghcr.io/thezwiss/backspace}:${BACKSPACE_IMAGE_TAG:-latest}` **and** `build: .`. `pull`/`up` uses the image; `up --build` (deploy.sh, or install.sh's fallback) builds from source and tags the result under the same ref. Operators pin a version or point at a fork's registry via `BACKSPACE_IMAGE` / `BACKSPACE_IMAGE_TAG`.
+- **Compose wiring.** `docker-compose.yml` declares **both** `image: ${BACKSPACE_IMAGE:-ghcr.io/krikrixs/backspace}:${BACKSPACE_IMAGE_TAG:-latest}` **and** `build: .`. `pull`/`up` uses the image; `up --build` (install.sh's fallback) builds from source and tags the result under the same ref. Operators pin a version or point at a fork's registry via `BACKSPACE_IMAGE` / `BACKSPACE_IMAGE_TAG`.
 
 ### Deployment modes
 
@@ -114,20 +113,19 @@ proxy settings.
 
 **Why the `deps` stage exists.** It keeps the dependency install in one place, so the runtime stage copies a finished `node_modules` and runs no install of its own.
 
-**Why the base is Node 24.** Node 20 reached end of life on 2026-04-30, and `docker-compose.yml` defaults self-hosters to the moving `latest` tag, so whatever the image runs is what lands on their machines. Node 24 is the active LTS and is one of the two legs of the CI matrix in `.github/workflows/ci.yml`, so the image runs a version the repo tests. Node 26 has a longer support runway but stays a Current line until 2026-10-28; moving to it belongs after that date, together with a CI leg for it.
+**Why the base is Node 24.** Node 20 reached end of life on 2026-04-30, and `docker-compose.yml` defaults self-hosters to the moving `latest` tag, so whatever the image runs is what lands on their machines. Node 24 is the active LTS and the version `.nvmrc` selects, which is the only one CI tests. Node 26 has a longer support runway but stays a Current line until 2026-10-28; moving to it belongs after that date, together with `.nvmrc`.
 
 **Why the image carries no C toolchain.** `better-sqlite3` 13.x is an N-API addon (`NAPI_VERSION=10`, which is why it declares `engines.node: >=22`) and publishes its prebuilt binaries inside the npm package itself: `prebuilds/linux-x64.node`, `linux-arm64.node`, the musl pair, darwin and win32. The binary is not tied to one Node ABI, so a Node major bump within the supported range needs no new asset, and the install downloads nothing beyond the package. That is why the `deps` stage installs neither `python3`, `make` nor `g++`, and it is also why the root `package.json` lists `better-sqlite3` under `pnpm.ignoredBuiltDependencies` rather than `onlyBuiltDependencies`: the package still carries a `binding.gyp`, and pnpm runs `node-gyp rebuild` on sight of one regardless of the package's `gypfile: false`, which on an image with no Python fails the build. Ignoring the build script is the correct call because there is nothing to build. Before changing the base again, confirm the `better-sqlite3` release still ships `prebuilds/linux-x64.node` and `prebuilds/linux-arm64.node` (`npm pack better-sqlite3@<version>` and list the tarball) and that its `engines.node` still admits the new major. If a future version drops a prebuild, the build fails at import time inside the container rather than falling back to a compile, and the toolchain has to come back together with the `onlyBuiltDependencies` entry.
 
-Node 20 is no longer a supported runtime: `engines.node` is `>=22.12.0`, which is the floor every dependency in the tree declares (`better-sqlite3` 13 needs 22, `wrangler` and `miniflare` need 22, `@electron/rebuild` and `@electron/fuses` need 22.12), and CI tests 22 and 24.
+`engines.node` is `>=24.0.0`, matching the version CI tests. Node 22 was dropped in December 2026, ahead of its end of life in April 2027.
 
 **All three `FROM` lines are pinned by digest.** The digest is the one for the multi-arch index, not for a single platform's manifest, so the same pin resolves on `linux/amd64` and `linux/arm64`. The human-readable tag stays in the reference (`node:24-slim@sha256:...`) and the exact Node version is recorded in the comment above each stage. Renewing the pin means resolving the index digest again, `docker buildx imagetools inspect node:24-slim --format '{{.Manifest.Digest}}'`, and confirming the new image's Node major is still inside `better-sqlite3`'s `engines.node` range.
 
 The server is run through `tsx` (no separate transpile step); TypeScript is executed directly at runtime.
 
-**AGPL § 13 commit injection.** The runtime stage declares `ARG BACKSPACE_COMMIT` + `ENV BACKSPACE_COMMIT=$BACKSPACE_COMMIT` so the running build's git commit is baked into the image and read by `config.commit` (exposed via `GET /api/instance/info`). `docker-compose.yml` also declares it under `build.args: { BACKSPACE_COMMIT: ${BACKSPACE_COMMIT:-} }` (so a bare `docker compose build` picks it up from the environment). Both first-party build paths capture `git rev-parse --short HEAD` and feed it to the build:
+**AGPL § 13 commit injection.** The runtime stage declares `ARG BACKSPACE_COMMIT` + `ENV BACKSPACE_COMMIT=$BACKSPACE_COMMIT` so the running build's git commit is baked into the image and read by `config.commit` (exposed via `GET /api/instance/info`). `docker-compose.yml` also declares it under `build.args: { BACKSPACE_COMMIT: ${BACKSPACE_COMMIT:-} }` (so a bare `docker compose build` picks it up from the environment). The installer and the release workflow capture `git rev-parse --short HEAD` and feed it to the build:
 
 - **`install.sh`** (the public first-time path) reads the commit from the checkout the operator cloned and passes it explicitly as `docker compose build --build-arg BACKSPACE_COMMIT=<sha>`. `--build-arg` is used instead of an exported env var because it survives the sudo/non-sudo `$COMPOSE` split (an exported var would be stripped by `sudo`). A tarball install (no `.git`) yields an empty arg → `null`.
-- **`deploy.sh`** captures the commit locally (the remote has no `.git` after rsync) and exports it inline before the remote `docker compose up -d --build`.
 
 Empty/unset → `config.commit` is `null` (local dev, tarball install, or git unavailable). The source URL itself is `config.sourceCodeUrl` (env `BACKSPACE_SOURCE_URL`, default upstream) — operators running a modified build MUST set it to their fork.
 
@@ -152,9 +150,8 @@ compiler at any stage.
 That keeps the runtime attack surface small. `ffmpeg` remains (a real runtime
 dependency).
 
-The published image carries an SBOM and SLSA provenance attestation, and the
-amd64 image is scanned by Trivy before publish (report-only). Note: only the
-amd64 image is scanned; the arm64 image is published unscanned.
+The published image carries an SBOM and SLSA provenance attestation. Trivy scans
+both architectures before publish, and a fixable high or critical finding stops it.
 
 **Minimum Docker version:** the attestation-bearing multi-arch image requires a
 reasonably modern Docker to `pull` cleanly (Docker Engine 24+ recommended).
@@ -213,30 +210,11 @@ Caddy provisions and renews TLS certificates automatically for `DOMAIN`; the per
 - It polls `curl -fsS --resolve DOMAIN:443:127.0.0.1 https://DOMAIN/api/health` for ~30 s. Using `--resolve` connects to the **local** Caddy while presenting the real SNI/Host and performing full certificate verification, so a pass proves a valid public cert is installed *and* the app answers over TLS. This is deliberately **hairpin-safe**: many self-hosted boxes cannot reach their own public address (router NAT hairpin), so a plain external self-request would false-negative even when the site is fine for everyone else.
 - **Live** → the summary shows `HTTPS: Live`. **Not live yet** → `HTTPS: Not live yet` plus guidance (point DNS here, open/forward ports 80/443, watch `docker compose logs -f caddy`); Caddy keeps retrying and HTTPS comes up automatically once both are in place.
 
-**Telemetry environment.** Two variables, neither required. Full detail in [telemetry.md](telemetry.md).
-
-| Var | Default | Meaning |
-|-----|---------|---------|
-| `TELEMETRY` | _(unset)_ | Read by `install.sh` only, for unattended installs. `on` or `off` runs the same transition the admin route runs (`setTelemetryEnabled` in `packages/server/src/telemetry/state.ts`), written into the running container after the health check the same way the instance name is; `on` for an instance that is already on keeps its id and its last reported day. Any other value prints an error and changes nothing. Unset, the installer writes nothing and the admin panel asks after the first login. The running server never reads it. |
-| `TELEMETRY_ENDPOINT` | `https://hello.backspacechat.com` | Receiver base URL for the daily ping, read by the server and by the metrics collector. Point it at a local `wrangler dev` to test end to end. |
-
 **Space directory environment.** One variable, not required. Full detail in [directory.md](directory.md).
 
 | Var | Default | Meaning |
 |-----|---------|---------|
-| `DIRECTORY_ENDPOINT` | `https://explore.backspacechat.com` | Hub base URL for the opt-in space directory, read by the server only. Unset means the project hub. **Set to an empty string to disable the feature**: the pinger does not start and the Explore page's Outer Space section is absent (the proxy answers `404 directory_disabled`), for forks and air-gapped installs. Point it at a local `wrangler dev` to test end to end. Listing itself is a database setting an admin switches on in Instance settings; nothing in the environment lists anything. |
-
-### Redeploy: `deploy.sh [pi|vm|all]`
-
-`./deploy.sh` is Heidi's redeploy helper for the two live instances — `nova.ddns.net` (Raspberry Pi) and `orbit.ddns.net` (VM). It does **not** build locally; it `rsync`s the working tree to the target (excluding `node_modules`, `.env`, `data/`, build output, and a list of local-only paths) and then runs `docker compose up -d --build` on the remote so the image is rebuilt in place. Targets:
-
-| Arg | Target |
-|-----|--------|
-| `pi` / `--local` / `--remote` | Raspberry Pi (auto-detects LAN vs. public DNS, or forced) |
-| `vm` / `beta` / `orbit` | Beta VM |
-| `all` / `both` (default) | Both, in parallel |
-
-The `data/` directory is excluded from the rsync, so application data on each box is never overwritten by a deploy.
+| `DIRECTORY_ENDPOINT` | _(unset)_ | Hub base URL for the opt-in space directory, read by the server only. Unset, the default, leaves the feature off: the pinger does not start and the Explore page's Outer Space section is absent (the proxy answers `404 directory_disabled`). This project runs no hub. Listing itself is a database setting an admin switches on in Instance settings; nothing in the environment lists anything. |
 
 ### Update a running instance: `update.sh`
 
@@ -254,7 +232,7 @@ Sequence:
 1. **Preflight.** Docker reachable (falls back to `sudo` the way `install.sh` does), Compose v2 present, `.env` and `docker-compose.yml` present, and the compose project actually defines a `backspace` service. `COMPOSE_FILE` lives in `.env`, so proxy and tunnel installs resolve both files with no `-f` flags.
 2. **Record the rollback point.** `docker inspect` for the running container's image ID. Refuses to proceed if it cannot determine one.
 3. **Resolve the target reference.** `docker compose config --images backspace`, which is **not** necessarily the reference the running container was created from. An operator who repins `BACKSPACE_IMAGE_TAG` changes the former without touching the latter, and rolling back against the running container's reference would restore the old image under a name compose no longer looks at, bringing the failed version straight back up.
-4. **Refresh the checkout, tolerantly.** No `.git` (an rsync-deployed host) says so and carries on. A dirty tree or a diverged branch refuses to pull, says why, and carries on. Local edits are never clobbered, and the image update still applies.
+4. **Refresh the checkout, tolerantly.** No `.git` (a tarball install) says so and carries on. A dirty tree or a diverged branch refuses to pull, says why, and carries on. Local edits are never clobbered, and the image update still applies.
 5. **Back up.** Calls `./backup.sh`. **The one step whose failure is fatal**, because everything after it is only safe to attempt because it happened.
 6. **Fetch.** `docker compose pull backspace`, or `docker compose build backspace` on a from-source install, chosen from `BACKSPACE_INSTALL_CHANNEL` and falling back to inferring it from the image reference.
 7. **Skip a no-op.** If the fetched image ID equals the recorded one and Caddy needs no bridge migration, report and exit 0 without restarting. Restarting a chat server for nothing disconnects everyone in a voice call.
@@ -510,13 +488,12 @@ The third-party images are **pinned to explicit tags** in `docker-compose.yml`, 
 
 Pinning makes deploys reproducible — a rebuild pulls the exact same proxy/SFU version every time, so an upstream release can't silently change behavior under you.
 
-The `backspace` image itself defaults to `ghcr.io/thezwiss/backspace:latest` (`BACKSPACE_IMAGE` / `BACKSPACE_IMAGE_TAG`). `latest` is chosen for a frictionless first install, but it is a **moving** tag: operators who want reproducible upgrades should pin `BACKSPACE_IMAGE_TAG` to a released version (e.g. `1.0.0`) in `.env` and bump it deliberately. On the source-build paths (`deploy.sh`, `install.sh`'s fallback) the image is built from the `Dockerfile`, which pins the `node:24-slim` base by digest.
+The `backspace` image itself defaults to `ghcr.io/krikrixs/backspace:latest` (`BACKSPACE_IMAGE` / `BACKSPACE_IMAGE_TAG`). `latest` is chosen for a frictionless first install, but it is a **moving** tag: operators who want reproducible upgrades should pin `BACKSPACE_IMAGE_TAG` to a released version (e.g. `1.0.0`) in `.env` and bump it deliberately. On the source-build path (`install.sh`'s fallback) the image is built from the `Dockerfile`, which pins the `node:24-slim` base by digest.
 
 **Upgrade procedure:** bump the tag in `docker-compose.yml` → test the new version (locally or on one box) → redeploy. Concretely:
 
 1. Edit the image tag in `docker-compose.yml` (e.g. `caddy:2.11.1-alpine` → `caddy:2.12.0-alpine`).
-2. Deploy to **one** box first (`./deploy.sh vm`) and verify `/api/health` is healthy and (for LiveKit) that voice still connects.
-3. Once verified, roll it to the other box (`./deploy.sh pi`, or `./deploy.sh all` going forward).
+2. Try it on one instance first and verify `/api/health` is healthy and (for LiveKit) that voice still connects.
 
 Never pin to a floating tag like `latest` or a bare major — it defeats reproducibility and turns every rebuild into an uncontrolled upgrade.
 
@@ -526,11 +503,9 @@ Never pin to a floating tag like `latest` or a bare major — it defeats reprodu
 
 These are accepted constraints of the current deploy model, documented so operators aren't surprised:
 
-- **`deploy.sh` still builds on each target host.** The public `install.sh` path now defaults to the prebuilt GHCR image (multi-arch, so a Pi pulls a native image), but `deploy.sh` — Heidi's rsync-then-`up -d --build` helper for `nova`/`orbit` — deliberately builds from the rsynced working tree on the box (it caps the build cache and prunes old images to compensate). A native-module or toolchain regression can still surface on ARM but not x86, or vice-versa, on that path; the CI multi-arch build catches most such regressions before release.
 - **A deploy causes brief downtime + WebSocket reconnect.** `docker compose up -d --build` rebuilds and recreates the `backspace` container; while it restarts, the server is briefly unavailable and every connected client's WebSocket drops and must reconnect. There is no rolling/zero-downtime deploy. Clients reconnect automatically, but in-flight requests during the swap can fail.
 - **Open clients switch to a new web build within about a minute of the deploy, by reloading.** A client in a voice channel or DM call (including one still ringing) keeps running the old build until the call ends, then reloads onto the new one. While any tab in a browser has a call, the other tabs of that browser wait with it. The web and desktop clients behave the same way.
 - **Federation does not carry a port in `DOMAIN`.** The identity helpers (`extractDomain`, the `homeInstance` validation on registration, the hostname comparisons in the federation routes) work on the bare hostname, so two instances that differ only by port would collide and a ported instance cannot register replicated users on a peer. Single-instance use on a custom port is supported; federating such an instance needs the identity audit that `normalizeOriginForCompare` already notes as tracked.
-- **`deploy.sh all` can mask one host failing.** The `all` target runs both deploys in parallel (`deploy … & deploy … & wait`). The visible "Deployment complete." is printed regardless of whether one host's build failed mid-stream; the failure scrolls by in the interleaved output. After an `all` deploy, **confirm `/api/health` on both boxes** rather than trusting the final line. For a high-stakes change, deploy to one box at a time.
 
 ---
 
@@ -541,8 +516,6 @@ These are accepted constraints of the current deploy model, documented so operat
 | First-time install | `./install.sh` (or `DOMAIN=chat.example.com DEPLOY_MODE=proxy ./install.sh`) |
 | Update (prebuilt image — default) | `git pull && docker compose pull && docker compose up -d` |
 | Update (from source / fork) | `git pull && docker compose up -d --build` |
-| Redeploy both boxes | `./deploy.sh all` |
-| Redeploy one box | `./deploy.sh pi` / `./deploy.sh vm` |
 | Bring stack up manually | `docker compose up -d` (proxy/tunnel: `.env`'s `COMPOSE_FILE` auto-adds the overlay) |
 | Check health | `curl -fsS https://<domain>/api/health` |
 | Take a manual snapshot | `./backup.sh` |

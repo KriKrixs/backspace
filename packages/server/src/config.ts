@@ -101,7 +101,7 @@ if (!/^https?:\/\//i.test(sourceCodeUrl)) {
 }
 
 // Short git SHA/tag of the running build, injected at Docker build time via the
-// BACKSPACE_COMMIT build arg (see Dockerfile / deploy.sh). Null in local dev
+// BACKSPACE_COMMIT build arg (see Dockerfile / install.sh). Null in local dev
 // (no build step) — the § 13 offer still works via version + sourceCodeUrl.
 const commit = envOptional('BACKSPACE_COMMIT') ?? null;
 
@@ -243,22 +243,14 @@ export const config = {
      */
     installChannel: envOptional('BACKSPACE_INSTALL_CHANNEL'),
   },
-  telemetry: {
-    /** Receiver base URL for the opt-in daily ping. Tests and a future move override it. */
-    endpoint: envOptional('TELEMETRY_ENDPOINT') ?? 'https://hello.backspacechat.com',
-  },
   directory: {
     /**
-     * Hub base URL for the opt-in space directory. Unset means the project
-     * hub. Set to an empty string to disable the pinger and the proxy
-     * entirely (forks, air-gapped installs). Trailing slashes are dropped.
-     *
-     * Written out rather than through envOptional, which folds an empty
-     * value into unset and would hand an operator who set '' the hub.
+     * Hub base URL for the opt-in space directory. Unset or empty means no
+     * hub: the pinger never runs and the feed proxy answers that the
+     * directory is off, so an instance contacts no third party unless its
+     * operator names one. Trailing slashes are dropped.
      */
-    endpoint: process.env.DIRECTORY_ENDPOINT === undefined
-      ? 'https://explore.backspacechat.com'
-      : process.env.DIRECTORY_ENDPOINT.trim().replace(/\/+$/, ''),
+    endpoint: (envOptional('DIRECTORY_ENDPOINT') ?? '').trim().replace(/\/+$/, ''),
   },
   backup: {
     dir: envOptional('BACKUP_DIR') ?? resolve(dirname(env('DB_PATH', resolve(__dirname, '../../../data/backspace.db'))), 'backups'),

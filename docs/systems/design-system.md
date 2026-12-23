@@ -169,8 +169,8 @@ those platforms apply their own icon framing. See `macIconPng` in
 
 Regenerate icons with `pnpm gen-icons`; regenerate the social preview with
 `pnpm gen-social-preview`. Icon generation reads only from `assets/brand/`.
-The social preview also reads `scripts/social-preview.html` and the two
-webfonts in `site/assets/` (`fabio-xm-variable.ttf`, `dm-sans.woff2`)
+The social preview also reads `scripts/social-preview.html` and the web
+client's DM Sans (`packages/web/public/fonts/DMSans-Variable.woff2`)
 alongside the mark; its output is stable per Chrome build and font
 rasteriser, not per lockfile, so a Chrome or font upgrade can shift it
 even with no dependency change. See `scripts/gen-icons.README.md` and
