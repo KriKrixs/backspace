@@ -897,6 +897,8 @@ The prompted flow stays because the desktop app loads whatever web client its in
 
 On Linux with PipeWire the main process builds the system-audio capture itself so that Backspace is not in it (`systemAudio.ts`, `startSystemAudio()` / `stopSystemAudio()`; mechanism in `voice.md`, "Linux system-audio source"). `get-system-audio-capability` returns `excluded` while that source is available, but only to a web client that passes `true` (`getSystemAudioCapability(true)`, sent by a client that has the `startSystemAudio` / `stopSystemAudio` bridge and opens the source itself). A web client from before the source passes nothing, keeps Chromium's loopback, and gets the OS answer (`included` on Linux); main does not load the module for it. A new web client on a desktop build without the argument gets the OS answer as well, which is right because that build has no source. `@vencord/venmic` is an `optionalDependency` of this package (Linux only; its prebuilt `.node` files are covered by `asarUnpack: **/*.node`; its build tool `cmake-js` is removed by a `pnpm.overrides` entry, see `security-scanning.md`).
 
+For **Selected apps**, `startSystemAudio(scope)` gives venmic a playback allowlist as well as the Backspace exclusion list. The second start re-links the source. `parseSystemAudioScope` in `systemAudio.ts` reads each entry's nested `match` and accepts only `application.process.binary`, `application.name` and `node.name`. An empty or malformed app selection cannot start an unrestricted link. A successful response for selected apps includes `scope: 'apps'`, so the web client can verify that the desktop build accepted the selection. `listSystemAudioApps()` (IPC `system-audio-list-apps`) returns the apps playing sound right now, or null where the source cannot be built. Each app carries an `icon` data URL when one resolves (`appIcons.ts`): the node's `application.icon-name` first, else the `Icon=` of the `.desktop` entry whose `Exec=` names the binary, then the first file in the active icon theme (falling back to `hicolor`). Unresolved icons are omitted and the picker falls back to the text row.
+
 No sources (0 results) typically means Screen Recording permission not granted on macOS.
 
 For full screen share configuration (resolution, bitrate, codec), see `voice.md`.
@@ -1014,8 +1016,9 @@ Detection: `typeof window.backspace !== 'undefined'` (see `platform.ts:isElectro
 | `onScreenShareSources(cb)` | listen | M->R | |
 | `selectScreenSource(id, audio?)` | fire | R->M | |
 | `getSystemAudioCapability(usesAppSource?)` | invoke | R->M | Optional (older builds lack it, and builds before the Linux source ignore the argument). `usesAppSource` is `true` from a web client that opens the Linux system-audio source itself. Returns `Promise<'excluded' \| 'included' \| 'unavailable' \| 'unknown'>`; see "System audio and Backspace's own playback" |
-| `startSystemAudio()` | invoke | R->M | Optional. Linux: routes every other app's playback into a virtual source. Returns `Promise<{ ok: true, label } \| { ok: false, reason }>`; the renderer opens the device named `label` as a microphone |
+| `startSystemAudio(scope?)` | invoke | R->M | Optional. Linux: routes every other app's playback into a virtual source. `scope` is `{ kind: 'all' }` or `{ kind: 'apps', apps }` (the audio-source choice); a second start re-links with the new scope. Returns `Promise<{ ok: true, label } \| { ok: false, reason }>`; the renderer opens the device named `label` as a microphone |
 | `stopSystemAudio()` | invoke | R->M | Optional. Unlinks the virtual source; idempotent |
+| `listSystemAudioApps()` | invoke | R->M | Optional. Linux: the apps playing sound right now, for the audio-source picker; null where the source cannot be built |
 | `getInstanceUrl()` | invoke | R->M | Returns `Promise<string \| null>` |
 | `setInstanceUrl(url)` | invoke | R->M | Returns `Promise<void>` |
 | `clearInstanceUrl()` | invoke | R->M | Returns `Promise<void>` |

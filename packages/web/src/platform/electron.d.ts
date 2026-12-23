@@ -44,6 +44,25 @@ interface ElectronScreenSource {
 }
 
 /**
+ * What a system-audio capture carries, as the desktop app's main process
+ * understands it (packages/desktop/src/systemAudio.ts). `'all'` is every app
+ * except Backspace; `'apps'` is only the listed apps, each matched by its
+ * PipeWire identity properties.
+ */
+type SystemAudioScope =
+  | { kind: 'all' }
+  | { kind: 'apps'; apps: SystemAudioApp[] };
+
+interface SystemAudioApp {
+  /** The match that selects this app's playback nodes. */
+  match: Record<string, string>;
+  /** Display name. */
+  name: string;
+  /** Data URL of the app's icon, when the desktop app resolved one. */
+  icon?: string;
+}
+
+/**
  * Where the desktop updater currently is.
  *
  * Declared without `export` on purpose: this file is a global ambient
@@ -139,7 +158,7 @@ interface BackspaceElectronAPI {
    * of listing sources, which would prompt on every open. 'app' elsewhere.
    */
   getScreenSharePickerMode?: () => Promise<'app' | 'system'>;
-  /** System-picker captures carry no preselection; this tells main whether to add loopback audio. */
+  /** Tells main whether to add loopback audio to the next system-picker capture. */
   setScreenShareAudioPreference?: (shareAudio: boolean) => void;
   /**
    * Optional: older desktop builds lack it, and the stream settings
@@ -149,13 +168,21 @@ interface BackspaceElectronAPI {
   /**
    * Linux: route every other app's playback into a virtual source that the
    * renderer opens as a microphone (`label` names the device). Optional: only
-   * desktop builds that ship it have it.
+   * desktop builds that ship it have it. The scope is the audio source the
+   * user picked: `'all'` (every app except Backspace) or `'apps'` with the
+   * matches of the apps to carry. A second start re-links with the new scope.
    */
-  startSystemAudio?: () => Promise<
-    | { ok: true; label: string }
+  startSystemAudio?: (scope?: SystemAudioScope) => Promise<
+    | { ok: true; label: string; scope?: 'apps' }
     | { ok: false; reason: 'unsupported-platform' | 'sandboxed' | 'module-missing' | 'no-pipewire' | 'link-failed' }
   >;
   stopSystemAudio?: () => Promise<void>;
+  /**
+   * Linux: the apps playing sound right now, for the audio-source picker.
+   * Null where the virtual source cannot be built. Optional: only desktop
+   * builds that ship it have it.
+   */
+  listSystemAudioApps?: () => Promise<SystemAudioApp[] | null>;
 
   // Instance URL management
   getInstanceUrl: () => Promise<string | null>;

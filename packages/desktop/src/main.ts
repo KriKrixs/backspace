@@ -27,8 +27,14 @@ import {
   getPickerPath,
 } from './instanceUrl';
 import { getUpdateCapability, isSandboxed } from './updateCapability';
+import { resolveAppIcon } from './appIcons';
 import { ownAudioInSystemAudio } from './systemAudioCapability';
-import { createSystemAudioController, withSystemAudioSource, type PatchBayModule } from './systemAudio';
+import {
+  createSystemAudioController,
+  parseSystemAudioScope,
+  withSystemAudioSource,
+  type PatchBayModule,
+} from './systemAudio';
 import { loadDismissedVersion, setDismissedVersion } from './updateDismissal';
 import { purgeUpdaterCache } from './updaterCache';
 import {
@@ -614,7 +620,6 @@ interface SerializedScreenSource {
 let pendingScreenSelection: PendingScreenSelection | null = null;
 /** Loopback preference for system-picker captures (no preselection carries it there). */
 let lastSystemPickerShareAudio: boolean | null = null;
-
 // Linux: a system-audio capture built from PipeWire without Backspace's own
 // streams (systemAudio.ts). The module is optional and Linux-only, so it is
 // loaded on first use; where it is unavailable the Chromium loopback stays.
@@ -626,10 +631,22 @@ const systemAudio = createSystemAudioController({
   getPids: () => app.getAppMetrics().map((metric) => metric.pid),
   executablePath: process.execPath,
   isSandboxed,
+  // One deps object for the app's lifetime: resolveAppIcon caches per deps
+  // object, and the picker refreshes every few seconds.
+  resolveIcon: (() => {
+    const deps = {
+      dataHome: process.env.XDG_DATA_HOME,
+      dataDirs: process.env.XDG_DATA_DIRS?.split(':').filter(Boolean),
+      home: process.env.HOME,
+      iconTheme: process.env.XDG_ICON_THEME,
+    };
+    return (binary: string | undefined, iconName: string | undefined) => resolveAppIcon(binary, iconName, deps);
+  })(),
   log: (message, ...args) => console.warn('[Main:SystemAudio]', message, ...args),
 });
 /** Last enumeration, so a preselected id resolves to its DesktopCapturerSource without a second scan. */
 let lastScreenSources: Electron.DesktopCapturerSource[] = [];
+
 /** Last list handed to the renderer, and when: what a throttled or unfocused caller gets back. */
 let lastServedScreenSources: SerializedScreenSource[] = [];
 let lastScreenEnumerationAt: number | null = null;
@@ -873,14 +890,23 @@ function registerIpcHandlers(): void {
   });
   // The virtual source that carries every other app's playback (Linux). The
   // renderer opens it like a microphone and calls stop when the share, or its
-  // audio, ends.
-  ipcMain.handle('system-audio-start', (event) => {
+  // audio, ends. The scope says whether it carries everything except
+  // Backspace or only the apps the user picked; a second start re-links with
+  // the scope as it is now, so a scope change mid-share needs no re-capture.
+  ipcMain.handle('system-audio-start', (event, scope: unknown) => {
     if (event.sender !== mainWindow?.webContents) return { ok: false, reason: 'unsupported-platform' };
-    return systemAudio.start();
+    return systemAudio.start(parseSystemAudioScope(scope));
   });
   ipcMain.handle('system-audio-stop', (event) => {
     if (event.sender !== mainWindow?.webContents) return;
     systemAudio.stop();
+  });
+  // Apps playing sound right now, for the audio-source picker. Null where the
+  // source cannot be built (not Linux, no PipeWire, sandboxed): the picker
+  // then offers only the whole-system loopback.
+  ipcMain.handle('system-audio-list-apps', (event) => {
+    if (event.sender !== mainWindow?.webContents) return null;
+    return systemAudio.listApps();
   });
   // handle, not on: the renderer awaits this before calling getDisplayMedia(),
   // so the selection is guaranteed to be armed when the display-media handler
@@ -1363,7 +1389,7 @@ if (!gotTheLock) {
     //   2. Prompted (older web clients, or nothing preselected): push the
     //      sources to the renderer and wait for screen-share-selected.
     // Audio loopback controlled by user's shareAudio toggle.
-    session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+    session.defaultSession.setDisplayMediaRequestHandler(async ({ audioRequested }, callback) => {
       console.log('[Main:ScreenShare] Handler invoked');
       try {
         const pending = takePendingScreenSelection();
@@ -1376,8 +1402,9 @@ if (!gotTheLock) {
             callback();
             return;
           }
-          console.log('[Main:ScreenShare] Using preselected source:', pending.sourceId, 'audio:', pending.shareAudio);
-          callback({ video: selected, ...(pending.shareAudio ? { audio: 'loopback' } : {}) });
+          const loopback = audioRequested && pending.shareAudio;
+          console.log('[Main:ScreenShare] Using preselected source:', pending.sourceId, 'loopback:', loopback);
+          callback({ video: selected, ...(loopback ? { audio: 'loopback' } : {}) });
           return;
         }
 
@@ -1398,8 +1425,8 @@ if (!gotTheLock) {
           // Default off: this branch answers without consulting the renderer, so
           // a web client too old to send a preference must not have its audio
           // captured against the setting it thinks is in force.
-          const shareAudio = lastSystemPickerShareAudio ?? false;
-          console.log('[Main:ScreenShare] System picker returned one source:', sources[0]!.id, 'audio:', shareAudio);
+          const shareAudio = audioRequested && (lastSystemPickerShareAudio ?? false);
+          console.log('[Main:ScreenShare] System picker returned one source:', sources[0]!.id, 'loopback:', shareAudio);
           callback({ video: sources[0]!, ...(shareAudio ? { audio: 'loopback' } : {}) });
           return;
         }
@@ -1412,7 +1439,8 @@ if (!gotTheLock) {
             resolve({ sourceId: id, shareAudio: wantAudio ?? true });
           });
         });
-        console.log('[Main:ScreenShare] User selected:', sourceId, 'audio:', shareAudio);
+        const loopback = audioRequested && shareAudio;
+        console.log('[Main:ScreenShare] User selected:', sourceId, 'loopback:', loopback);
 
         if (!sourceId) {
           // @ts-ignore — deny the request without crashing
@@ -1440,7 +1468,7 @@ if (!gotTheLock) {
         //     `PulseaudioLoopbackForScreenShare` feature flag we enable above.
         //     Fails on PipeWire-only systems without pulse compat — the
         //     renderer catches that and toasts the user.
-        callback({ video: selected, ...(shareAudio ? { audio: 'loopback' } : {}) });
+        callback({ video: selected, ...(loopback ? { audio: 'loopback' } : {}) });
       } catch (err) {
         console.error('[Main:ScreenShare] Handler error:', err);
         // @ts-ignore — deny the request without crashing

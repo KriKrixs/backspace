@@ -49,7 +49,7 @@ import { useChatStore } from '../../stores/chatStore';
 import { useUIStore } from '../../stores/uiStore';
 import { useVoiceStore } from '../../stores/voiceStore';
 import { AudioManager } from '../../audio/AudioManager';
-import { isAppSystemAudioSource, userDevicesSignature } from '../../utils/systemAudioSource';
+import { isAppSystemAudioSource, userDevicesSignature } from '../../utils/systemAudioSourcePure';
 import { reacquireLiveStream } from '../../utils/deviceChangeRecovery';
 
 export function AppLayout() {
@@ -60,14 +60,14 @@ export function AppLayout() {
   // would be out of sight; the fullscreen voice call mounts its own instead.
   const fullscreenElement = useFullscreenElement();
   
-  // Global interaction handler to resume AudioContext
+  // Retry playback on input after an autoplay block or browser interruption.
   useEffect(() => {
     const resume = () => {
-      AudioManager.getInstance().resumeContext().then(() => {
-        window.removeEventListener('click', resume);
-        window.removeEventListener('keydown', resume);
-        window.removeEventListener('touchstart', resume);
-      });
+      const audio = AudioManager.getInstance();
+      const stream = audio.getStreamContext();
+      if (audio.getContext()?.state !== 'running' || (stream && stream.state !== 'running')) {
+        void audio.resumeContext();
+      }
     };
     window.addEventListener('click', resume);
     window.addEventListener('keydown', resume);
