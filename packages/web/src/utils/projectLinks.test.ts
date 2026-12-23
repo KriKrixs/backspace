@@ -8,7 +8,7 @@ import {
   type ProjectLinks,
 } from './projectLinks';
 
-const REPO = 'https://github.com/KriKrixs/backspace';
+const REPO = 'https://github.com/PeerVox/PeerVox';
 
 /** A well-formed set with both optional targets filled, for the validator's sample cases. */
 function filled(over: Partial<ProjectLinks> = {}): ProjectLinks {
@@ -24,13 +24,12 @@ describe('PROJECT_LINKS', () => {
   it('holds the upstream repository and the paths derived from it', () => {
     expect(PROJECT_LINKS).toEqual({
       repository: REPO,
-      insights: 'https://backspacechat.com/insights/',
       installGuide: `${REPO}#installation`,
       releases: `${REPO}/releases`,
       license: `${REPO}/blob/main/LICENSE`,
       security: `${REPO}/blob/main/SECURITY.md`,
       contributors: `${REPO}/graphs/contributors`,
-      funding: 'https://ko-fi.com/backspacechat',
+      funding: null,
       community: null,
     });
   });
@@ -60,8 +59,8 @@ describe('projectLinksProblems', () => {
   });
 
   it('names a required link that is not https', () => {
-    expect(projectLinksProblems(filled({ insights: 'http://backspacechat.com/insights/' }))).toEqual([
-      expect.stringContaining('insights'),
+    expect(projectLinksProblems(filled({ license: 'http://example.org/license' }))).toEqual([
+      expect.stringContaining('license'),
     ]);
   });
 

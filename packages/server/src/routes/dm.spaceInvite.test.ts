@@ -191,7 +191,7 @@ describe('POST /api/dm/space-invite', () => {
       icon: null,
       avatarColor: null,
       memberCount: 1,
-      instanceName: 'Backspace',
+      instanceName: 'PeerVox',
     });
     const res = await app.inject({
       method: 'POST',
@@ -245,7 +245,7 @@ describe('POST /api/dm/space-invite', () => {
     }).run();
     (getLocalInviteSnapshot as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce({
       spaceId: 'S-REQ', spaceName: 'Req', description: null, icon: null,
-      avatarColor: null, memberCount: 1, instanceName: 'Backspace',
+      avatarColor: null, memberCount: 1, instanceName: 'PeerVox',
     });
     const res = await app.inject({
       method: 'POST',
@@ -271,7 +271,7 @@ describe('POST /api/dm/space-invite', () => {
       icon: null,
       avatarColor: 'mint',
       memberCount: 12,
-      instanceName: 'Backspace',
+      instanceName: 'PeerVox',
     });
     const res = await app.inject({
       method: 'POST',
@@ -310,7 +310,7 @@ describe('POST /api/dm/space-invite', () => {
     expect(parsed.snapshot.memberCount).toBe(12);
     expect(parsed.snapshot.avatarColor).toBe('mint');
     expect(parsed.snapshot.description).toBe('desc');
-    expect(parsed.snapshot.instanceName).toBe('Backspace');
+    expect(parsed.snapshot.instanceName).toBe('PeerVox');
 
     // Canonicalization: empty origin (local) must be stored as the absolute home
     // origin so relayed messages carry the correct value to remote recipients.
@@ -326,7 +326,7 @@ describe('POST /api/dm/space-invite', () => {
       icon: null,
       avatarColor: null,
       memberCount: 1,
-      instanceName: 'Backspace',
+      instanceName: 'PeerVox',
     });
 
     const r1 = await app.inject({
@@ -381,7 +381,7 @@ describe('POST /api/dm/space-invite', () => {
       icon: null,
       avatarColor: null,
       memberCount: 1,
-      instanceName: 'Backspace',
+      instanceName: 'PeerVox',
     });
 
     const res = await app.inject({
@@ -409,7 +409,7 @@ describe('POST /api/dm/space-invite', () => {
       icon: null,
       avatarColor: null,
       memberCount: 1,
-      instanceName: 'Backspace',
+      instanceName: 'PeerVox',
     });
 
     const res = await app.inject({
@@ -494,7 +494,7 @@ describe('POST /api/dm/space-invite', () => {
       icon: null,
       avatarColor: null,
       memberCount: 3,
-      instanceName: 'Backspace',
+      instanceName: 'PeerVox',
     };
 
     function seedActivePeer(origin: string): void {

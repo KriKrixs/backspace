@@ -28,7 +28,6 @@ import { ExplorePage } from '../chat/ExplorePage';
 import {
   GeneralPanel,
   UpdatesPanel,
-  TelemetryPanel,
   RegistrationPanel,
   FederationPanel,
   StreamingPanel,
@@ -57,11 +56,11 @@ function MobileFederationPanelWrapper() {
 }
 
 /**
- * The Backspace page as a pushed screen: the screen header in place of the
+ * The PeerVox page as a pushed screen: the screen header in place of the
  * page's own top bar. `links` defaults to the real constant, as on the page;
  * the design workbench passes filled-in values.
  */
-export function MobileBackspaceScreen({ links }: { links?: ProjectLinks }) {
+export function MobileProjectHubScreen({ links }: { links?: ProjectLinks }) {
   const { t } = useTranslation('project');
   return (
     <div className="flex flex-col h-full bg-surface-base">
@@ -124,17 +123,11 @@ export const mobileScreenMap: Readonly<Record<string, (params?: Record<string, s
       <div className="flex-1 overflow-y-auto p-4"><SettingsPanelSuspense><UsersPanel /></SettingsPanelSuspense></div>
     </div>
   ),
-  'settings-instance-telemetry': () => (
-    <div className="flex flex-col h-full bg-surface-base">
-      <MobileScreenHeader title={i18n.t('settings:instance.tabs.telemetry')} rightActions={<TransferIndicator />} />
-      <div className="flex-1 overflow-y-auto p-4"><SettingsPanelSuspense><TelemetryPanel /></SettingsPanelSuspense></div>
-    </div>
-  ),
   'members': (params) => <MobileMembersScreen params={params} />,
   'group-dm-info': (params) => <MobileGroupDmInfo params={params} />,
   'voice-full': () => <MobileVoiceFullScreen />,
   'explore': () => <ExplorePage mobile />,
-  'backspace': () => <MobileBackspaceScreen />,
+  'peervox': () => <MobileProjectHubScreen />,
 };
 
 export function MobileShell() {

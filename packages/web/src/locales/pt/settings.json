@@ -317,16 +317,15 @@
       "streaming": "Transmissão",
       "storage": "Armazenamento",
       "users": "Usuários",
-      "updates": "Atualizações",
-      "telemetry": "Oi"
+      "updates": "Atualizações"
     }
   },
   "keybinds": {
     "portal": {
-      "description": "No Wayland, a área de trabalho gerencia todos os atalhos do Backspace. Atribua, altere ou remova teclas nas configurações de atalhos de teclado do sistema, em Backspace. Atalhos locais do navegador/X11 não são usados aqui.",
+      "description": "No Wayland, a área de trabalho gerencia todos os atalhos do PeerVox. Atribua, altere ou remova teclas nas configurações de atalhos de teclado do sistema, em PeerVox. Atalhos locais do navegador/X11 não são usados aqui.",
       "idle": "Preparando o primeiro registro de todas as ações disponíveis.",
       "pending": "Conectando ao portal da área de trabalho. Se aparecer uma caixa de diálogo do sistema, escolha os atalhos das ações que você quer usar.",
-      "ready": "O Backspace está registrado. Abra as configurações de atalhos de teclado do sistema para alterar ou remover atribuições. A lista abaixo é somente leitura e é atualizada quando você volta ao Backspace.",
+      "ready": "O PeerVox está registrado. Abra as configurações de atalhos de teclado do sistema para alterar ou remover atribuições. A lista abaixo é somente leitura e é atualizada quando você volta ao PeerVox.",
       "unavailable": "O portal está indisponível, a permissão foi negada ou a sessão terminou. É necessário um backend do portal de Atalhos Globais. Os atalhos locais ficam desativados no Wayland.",
       "retry": "Registrar ou reconectar atalhos",
       "assigned": "Atalho do sistema: {{shortcut}}",
@@ -368,7 +367,7 @@
     },
     "accessibility": {
       "title": "Permissão de acessibilidade necessária",
-      "description": "O Backspace precisa da permissão de Acessibilidade para que os atalhos globais funcionem fora do app.",
+      "description": "O PeerVox precisa da permissão de Acessibilidade para que os atalhos globais funcionem fora do app.",
       "grant": "Conceder permissão"
     },
     "hookError": {
@@ -385,7 +384,7 @@
     "autoLaunch": {
       "openAtLogin": {
         "label": "Iniciar com o sistema",
-        "description": "Abrir o Backspace automaticamente quando você fizer login"
+        "description": "Abrir o PeerVox automaticamente quando você fizer login"
       },
       "startMinimized": {
         "label": "Iniciar minimizado",
@@ -393,7 +392,7 @@
       }
     },
     "updates": {
-      "appName": "Backspace Desktop",
+      "appName": "PeerVox Desktop",
       "versionLabel": "Versão {{version}}",
       "checking": "Verificando atualizações…",
       "checkingShort": "Verificando…",
@@ -412,7 +411,7 @@
       "download": "Baixar",
       "restart": "Reiniciar",
       "manualNote": "Esta versão não consegue instalar atualizações sozinha, então as novas versões são baixadas do GitHub e substituem o app manualmente. Consulte as notas de versão para ver os passos da sua plataforma.",
-      "externalNote": "O Flatpak aplica as atualizações de forma atômica, fora do app. Use seu gerenciador de software ou o comando <code>flatpak update</code> para atualizar o Backspace."
+      "externalNote": "O Flatpak aplica as atualizações de forma atômica, fora do app. Use seu gerenciador de software ou o comando <code>flatpak update</code> para atualizar o PeerVox."
     },
     "instance": {
       "current": "Instância conectada no momento",
@@ -470,20 +469,20 @@
     "device": {
       "sectionTitle": "Neste dispositivo",
       "label": "Mostrar notificações",
-      "descriptionBrowser": "Mensagens diretas, menções, solicitações de amizade e chamadas, quando o Backspace não é a janela que você está olhando.",
+      "descriptionBrowser": "Mensagens diretas, menções, solicitações de amizade e chamadas, quando o PeerVox não é a janela que você está olhando.",
       "descriptionDesktop": "Mensagens diretas, menções, solicitações de amizade e chamadas, enquanto o aplicativo estiver aberto, mesmo minimizado ou na bandeja."
     },
     "status": {
       "unsupported": "Este navegador não consegue mostrar notificações.",
       "blocked": "As notificações estão bloqueadas para este site. Permita-as nas configurações do site no seu navegador e depois ative aqui.",
-      "pushActive": "Você também as recebe quando o Backspace está fechado.",
+      "pushActive": "Você também as recebe quando o PeerVox está fechado.",
       "pushStarting": "Conectando ao serviço de push do seu navegador…",
-      "pushUnavailable": "Este navegador só as mostra enquanto o Backspace está aberto.",
-      "appleHomeScreen": "No iPhone e no iPad, adicione primeiro o Backspace à Tela de Início e ative por lá."
+      "pushUnavailable": "Este navegador só as mostra enquanto o PeerVox está aberto.",
+      "appleHomeScreen": "No iPhone e no iPad, adicione primeiro o PeerVox à Tela de Início e ative por lá."
     },
     "test": {
       "button": "Enviar uma notificação de teste",
-      "title": "Backspace",
+      "title": "PeerVox",
       "body": "As notificações funcionam neste dispositivo.",
       "sent": "Notificação de teste enviada. Se nada aparecer, verifique se o seu sistema permite notificações deste navegador.",
       "failed": "Este navegador recusou mostrar a notificação. Verifique a permissão de notificações dele para este site."

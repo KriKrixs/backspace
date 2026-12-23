@@ -99,7 +99,7 @@ function applyMigrations(db: Database.Database): void {
 function seedInstanceSettings(): void {
   testDb.insert(schema.instanceSettings).values({
     id: 1,
-    instanceName: 'Local Backspace',
+    instanceName: 'Local PeerVox',
     instanceId: 'test-epoch-local',
     autoAcceptPeering: 0,
     registrationOpen: 1,
@@ -188,7 +188,7 @@ describe('POST /api/federation/approval-requests/:id/approve — outbound direct
     });
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(
-      remotePeerStub({ accept: () => jsonResponse({ accepted: true, instanceName: 'Remote Backspace' }) }),
+      remotePeerStub({ accept: () => jsonResponse({ accepted: true, instanceName: 'Remote PeerVox' }) }),
     );
 
     const response = await app.inject({
@@ -204,7 +204,7 @@ describe('POST /api/federation/approval-requests/:id/approve — outbound direct
     const peer = testDb.select().from(schema.federationPeers)
       .where(eq(schema.federationPeers.origin, 'https://remote.example')).get();
     expect(peer?.status).toBe('active');
-    expect(peer?.instanceName).toBe('Remote Backspace');
+    expect(peer?.instanceName).toBe('Remote PeerVox');
     expect(peer?.approvalToken).toBeNull();
 
     // Handler delegates fanout: onPeerActivated MUST be called with the new peer's id.

@@ -78,7 +78,7 @@ function applyMigrations(db: Database.Database): void {
 function seedInstanceSettings(): void {
   testDb.insert(schema.instanceSettings).values({
     id: 1,
-    instanceName: 'Local Backspace',
+    instanceName: 'Local PeerVox',
     instanceId: 'test-epoch-local',
     autoAcceptPeering: 1,
     registrationOpen: 1,
@@ -343,7 +343,7 @@ describe('performHandshake — a remote that has revoked us is a settled answer'
   });
 });
 
-describe('performHandshake — only the two known Backspace refusals are settled', () => {
+describe('performHandshake — only the two known PeerVox refusals are settled', () => {
   beforeEach(async () => {
     sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');

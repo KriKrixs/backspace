@@ -66,7 +66,7 @@ describe('interface scale', () => {
     expect(position.left).toBe(108);
   });
   it.each(INTERFACE_SCALES)('shares the unscaled native titlebar inset at %i%%', scale => {
-    window.backspace = {} as BackspaceElectronAPI;
+    window.backspace = {} as PeerVoxElectronAPI;
     useInterfaceScaleStore.getState().setScale(scale);
     startInterfaceScale();
     expect(document.documentElement.style.getPropertyValue('--titlebar-inset')).toBe('calc(33px / var(--interface-scale))');

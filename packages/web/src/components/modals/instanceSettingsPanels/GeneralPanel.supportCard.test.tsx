@@ -18,6 +18,17 @@ vi.mock('../../../hooks/useHomeInstanceInfo', () => ({
   invalidateHomeInstanceInfo,
   useHomeInstanceInfo: () => null,
 }));
+// The switch is offered only while the project has a funding link, which ships
+// as null. Filled in here so the switch itself stays covered; the test
+// of the shipped state empties it.
+const { links } = vi.hoisted(() => ({ links: { funding: 'https://ko-fi.com/example' as string | null } }));
+vi.mock('../../../utils/projectLinks', async () => {
+  const actual = await vi.importActual<typeof import('../../../utils/projectLinks')>('../../../utils/projectLinks');
+  return {
+    ...actual,
+    PROJECT_LINKS: { ...actual.PROJECT_LINKS, get funding() { return links.funding; } },
+  };
+});
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { InstanceAdminSettings, InstanceInfoResponse } from '@backspace/shared';
@@ -27,7 +38,7 @@ import { api } from '../../../api/client';
 import { useSettingsStore } from '../../../stores/settingsStore';
 
 const SUPPORT = 'Show the Support card';
-const SUPPORT_DESCRIPTION = "Shows a card on the Backspace page that links to the project's Ko-fi page. Turning it off hides only that card.";
+const SUPPORT_DESCRIPTION = "Shows a card on the PeerVox page that links to the project's Ko-fi page. Turning it off hides only that card.";
 
 const base: InstanceAdminSettings = {
   instanceName: 'Workbench',
@@ -74,6 +85,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  links.funding = 'https://ko-fi.com/example';
   vi.restoreAllMocks();
 });
 
@@ -85,10 +97,10 @@ describe('GeneralPanel Support card switch', () => {
     expect(screen.getByText(SUPPORT_DESCRIPTION)).toBeInTheDocument();
   });
 
-  it('sits in its own "Backspace page" section, not under GIF search', () => {
+  it('sits in its own "PeerVox page" section, not under GIF search', () => {
     seed({});
     renderPanel();
-    const section = screen.getByText('Backspace page').parentElement as HTMLElement;
+    const section = screen.getByText('PeerVox page').parentElement as HTMLElement;
     expect(within(section).getByRole('switch', { name: SUPPORT })).toBeInTheDocument();
     const gifSection = screen.getByText('GIF Search').parentElement as HTMLElement;
     expect(within(gifSection).queryByRole('switch', { name: SUPPORT })).not.toBeInTheDocument();
@@ -161,7 +173,17 @@ describe('GeneralPanel Support card switch', () => {
   });
 });
 
-describe('GeneralPanel save and the Backspace page', () => {
+describe('GeneralPanel without a funding link', () => {
+  it('offers no Support card switch and no empty section', () => {
+    links.funding = null;
+    seed({});
+    renderPanel();
+    expect(screen.queryByRole('switch', { name: SUPPORT })).not.toBeInTheDocument();
+    expect(screen.queryByText('PeerVox page')).not.toBeInTheDocument();
+  });
+});
+
+describe('GeneralPanel save and the PeerVox page', () => {
   it('tells the shared instance info reader to reread after a successful save', async () => {
     const update = seed({ supportCardEnabled: true });
     renderPanel();

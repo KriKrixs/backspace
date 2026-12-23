@@ -34,7 +34,7 @@ const mocks = vi.hoisted(() => {
     registrationOpen: true,
     federatedRegistrationOpen: true,
     instanceId: 'instance-1',
-    sourceCodeUrl: 'https://github.com/TheZwiss/backspace',
+    sourceCodeUrl: 'https://github.com/PeerVox/PeerVox',
     commit: 'abc1234',
   };
 

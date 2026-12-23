@@ -20,9 +20,9 @@ afterEach(() => {
 });
 
 describe('config.directory.endpoint', () => {
-  it('defaults to the project hub when DIRECTORY_ENDPOINT is unset', async () => {
+  it('names no hub when DIRECTORY_ENDPOINT is unset, so nothing is contacted', async () => {
     const config = await loadConfig();
-    expect(config.directory.endpoint).toBe('https://explore.backspacechat.com');
+    expect(config.directory.endpoint).toBe('');
   });
 
   it('an empty DIRECTORY_ENDPOINT stays empty, which means disabled', async () => {

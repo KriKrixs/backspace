@@ -1,10 +1,10 @@
 {
   "nav": {
-    "label": "Backspace",
-    "updatedDot": "O Backspace foi atualizado"
+    "label": "PeerVox",
+    "updatedDot": "O PeerVox foi atualizado"
   },
   "header": {
-    "title": "Backspace",
+    "title": "PeerVox",
     "tagline": "Chat de código aberto que você mesmo pode hospedar."
   },
   "whatsNew": {
@@ -15,8 +15,8 @@
     "action": "Ler as notas de versão"
   },
   "community": {
-    "title": "Entre na comunidade do Backspace",
-    "body": "Converse com as pessoas que desenvolvem o Backspace, tire dúvidas e compartilhe feedback.",
+    "title": "Entre na comunidade do PeerVox",
+    "body": "Converse com as pessoas que desenvolvem o PeerVox, tire dúvidas e compartilhe feedback.",
     "join": "Entrar",
     "open": "Abrir",
     "pending": "Solicitação enviada",
@@ -26,13 +26,8 @@
   },
   "support": {
     "title": "Apoie o projeto",
-    "body": "Ajuda a pagar as licenças de desenvolvedor que levam os apps do Backspace para as lojas de aplicativos, além dos outros custos de manter o projeto.",
+    "body": "Ajuda a pagar as licenças de desenvolvedor que levam os apps do PeerVox para as lojas de aplicativos, além dos outros custos de manter o projeto.",
     "action": "Apoiar no Ko-fi"
-  },
-  "insights": {
-    "title": "Insights",
-    "body": "Números públicos sobre downloads, instâncias e atividade.",
-    "action": "Abrir insights"
   },
   "report": {
     "title": "Reportar um bug ou sugerir um recurso",
@@ -42,7 +37,7 @@
   },
   "host": {
     "title": "Hospede sua própria instância",
-    "body": "Rode o Backspace no seu próprio servidor e convide quem você quiser.",
+    "body": "Rode o PeerVox no seu próprio servidor e convide quem você quiser.",
     "action": "Ler o guia de instalação"
   },
   "desktop": {
@@ -57,6 +52,7 @@
     "license": "Licença (AGPL-3.0)",
     "security": "Reportar um problema de segurança",
     "contributors": "Colaboradores",
-    "source": "Código-fonte no GitHub"
+    "source": "Código-fonte no GitHub",
+    "basedOn": "Baseado no Backspace, criado por Jannis Braun."
   }
 }

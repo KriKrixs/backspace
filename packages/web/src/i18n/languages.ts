@@ -1,5 +1,5 @@
 /**
- * The languages Backspace ships, and how a browser or stored preference is
+ * The languages PeerVox ships, and how a browser or stored preference is
  * mapped onto them. Adding a language is one entry here plus its catalogs
  * under `src/locales/<code>/`; see docs/systems/localization.md.
  */

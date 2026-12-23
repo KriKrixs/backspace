@@ -11,7 +11,7 @@
 //
 //   The result is not merely unsigned, it is *invalid*:
 //     "code has no resources but signature indicates they must be present"
-//   macOS reports an invalid signature as "Backspace.app is damaged and can't
+//   macOS reports an invalid signature as "PeerVox.app is damaged and can't
 //   be opened. You should move it to the Trash." — a dead end, with no "Open
 //   Anyway" affordance anywhere in the UI.
 //

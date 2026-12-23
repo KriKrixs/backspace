@@ -55,7 +55,7 @@ function CommandBlock({ command }: { command: string }) {
  *
  * There is deliberately no button that performs the update. Applying a
  * container update from inside the container requires mounting the Docker
- * socket, which grants the container root on the host. Backspace parses
+ * socket, which grants the container root on the host. PeerVox parses
  * uploaded media, scrapes URLs for embeds, and accepts federation payloads from
  * remote instances, so any remote-code-execution bug in it would become host
  * root the moment that socket exists. This panel hands over an exact command

@@ -65,7 +65,7 @@ function applyMigrations(db: Database.Database): void {
 function seedInstanceSettings(): void {
   testDb.insert(schema.instanceSettings).values({
     id: 1,
-    instanceName: 'Local Backspace',
+    instanceName: 'Local PeerVox',
     instanceId: LOCAL_EPOCH,
     autoAcceptPeering: 1,
     registrationOpen: 1,
@@ -114,7 +114,7 @@ describe('POST /api/federation/peer/accept — peer_instance_id (epoch) persiste
       payload: {
         sourceOrigin: 'https://remote.example',
         hmacSecret: 'new-secret',
-        instanceName: 'Remote Backspace',
+        instanceName: 'Remote PeerVox',
         instanceId: 'epoch-A',
       },
     });
@@ -133,7 +133,7 @@ describe('POST /api/federation/peer/accept — peer_instance_id (epoch) persiste
       payload: {
         sourceOrigin: 'https://remote.example',
         hmacSecret: 'remote-secret',
-        instanceName: 'Remote Backspace',
+        instanceName: 'Remote PeerVox',
         instanceId: 'epoch-B',
       },
     });
@@ -204,7 +204,7 @@ describe('POST /api/federation/peer/accept — peer_instance_id (epoch) persiste
       payload: {
         sourceOrigin: 'https://remote.example',
         hmacSecret: 'remote-secret',
-        instanceName: 'Remote Backspace',
+        instanceName: 'Remote PeerVox',
       },
     });
 

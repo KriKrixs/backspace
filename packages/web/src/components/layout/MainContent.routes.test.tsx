@@ -14,7 +14,7 @@ vi.mock('../../audio/AudioManager', () => ({
 // The pages themselves have their own tests; here only which one renders matters.
 vi.mock('../chat/ExplorePage', () => ({ ExplorePage: () => <div data-testid="page">explore</div> }));
 vi.mock('../chat/FriendsPage', () => ({ FriendsPage: () => <div data-testid="page">friends</div> }));
-vi.mock('../projectHub/ProjectHubPage', () => ({ ProjectHubPage: () => <div data-testid="page">backspace</div> }));
+vi.mock('../projectHub/ProjectHubPage', () => ({ ProjectHubPage: () => <div data-testid="page">peervox</div> }));
 
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -38,9 +38,9 @@ beforeEach(() => {
 });
 
 describe('MainContent home pages', () => {
-  it('renders the Backspace page on /backspace', () => {
-    renderAt('/backspace');
-    expect(screen.getByTestId('page')).toHaveTextContent('backspace');
+  it('renders the PeerVox page on /peervox', () => {
+    renderAt('/peervox');
+    expect(screen.getByTestId('page')).toHaveTextContent('peervox');
   });
 
   it('still renders Explore on /explore', () => {
@@ -54,10 +54,10 @@ describe('MainContent home pages', () => {
     expect(screen.getByTestId('page')).toHaveTextContent('friends');
   });
 
-  it('renders the Backspace page on /backspace before the previous space is cleared', () => {
+  it('renders the PeerVox page on /peervox before the previous space is cleared', () => {
     // The route effect that clears the space runs after the first render.
     useSpaceStore.setState({ currentSpaceId: 'space-1' });
-    renderAt('/backspace');
-    expect(screen.getByTestId('page')).toHaveTextContent('backspace');
+    renderAt('/peervox');
+    expect(screen.getByTestId('page')).toHaveTextContent('peervox');
   });
 });

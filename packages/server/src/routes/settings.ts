@@ -9,6 +9,7 @@ import { markDirectoryDirty, readDirectoryState } from '../directory/state.js';
 import { countListedSpaces } from '../directory/document.js';
 import type { InstanceStreamingLimits, InstanceAdminSettings } from '@backspace/shared';
 import { STANDARD_RESOLUTIONS, STANDARD_FRAMERATES, BITRATE_MATRIX_KBPS } from '@backspace/shared/src/constants.js';
+import { DEFAULT_INSTANCE_NAME } from '../utils/instanceName.js';
 
 function rowToLimits(row: typeof schema.instanceSettings.$inferSelect): InstanceStreamingLimits {
   return {
@@ -54,7 +55,7 @@ function rowToAdminSettings(row: SettingsRow, sqlite: Database.Database): Instan
   const maxUploadBytes = row.maxUploadSizeBytes ?? config.maxUploadSize;
   const directory = readDirectoryState(sqlite);
   return {
-    instanceName: row.instanceName ?? 'Backspace',
+    instanceName: row.instanceName ?? DEFAULT_INSTANCE_NAME,
     registrationOpen: row.registrationOpen !== null ? row.registrationOpen === 1 : config.registrationOpen,
     federatedRegistrationOpen: row.federatedRegistrationOpen === 1,
     discoveryEnabled: row.discoveryEnabled === 1,
@@ -117,7 +118,7 @@ function directoryDocumentChanged(updateData: SettingsUpdate, currentRow: Settin
     if (updateData[key] !== undefined && updateData[key] !== currentRow[key]) return true;
   }
   return updateData.instanceName !== undefined
-    && updateData.instanceName !== (currentRow.instanceName ?? 'Backspace');
+    && updateData.instanceName !== (currentRow.instanceName ?? DEFAULT_INSTANCE_NAME);
 }
 
 export async function settingsRoutes(app: FastifyInstance): Promise<void> {

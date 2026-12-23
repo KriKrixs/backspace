@@ -28,7 +28,7 @@ export function buildTrustProxy(hops: number, addresses: string | undefined): fa
   if (hops === 0) return false;
   if (!addresses?.trim()) {
     throw new Error(
-      'TRUSTED_PROXY_ADDRESSES is required for proxy forwarding. Set it to the IP addresses or CIDRs of your proxies, including the peer Backspace actually sees. ' +
+      'TRUSTED_PROXY_ADDRESSES is required for proxy forwarding. Set it to the IP addresses or CIDRs of your proxies, including the peer PeerVox actually sees. ' +
       'Bundled Caddy Compose sets this automatically. Set TRUSTED_PROXY_HOPS=0 for direct access. See docs/systems/deployment.md.'
     );
   }

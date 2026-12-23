@@ -161,7 +161,7 @@ function FederationGlobalSettings() {
 
 /**
  * The label a peer is shown under everywhere in this panel. The domain, not the
- * instance name: the name defaults to "Backspace" and few admins change it, so
+ * instance name: the name defaults to "PeerVox" and few admins change it, so
  * it rarely tells two peers apart, while the domain always does.
  */
 function originHost(origin: string): string {

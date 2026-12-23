@@ -1,7 +1,7 @@
 import { dmSidebarPinKey, type DmChannel } from '@backspace/shared';
 
 /**
- * The DM conversations shown in the space sidebar, between the Backspace
+ * The DM conversations shown in the space sidebar, between the PeerVox
  * button and the spaces (dm-system.md, "Sidebar pins"; design-system.md,
  * "Space sidebar"):
  *

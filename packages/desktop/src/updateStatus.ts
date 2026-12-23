@@ -1,3 +1,4 @@
+import { REPOSITORY_URL } from './identity';
 import type { UpdateCapability } from './updateCapability';
 import { isVersionDismissed } from './updateDismissal';
 
@@ -6,7 +7,7 @@ import { isVersionDismissed } from './updateDismissal';
  * Shared by the main process notification, the recovery surface, and the
  * renderer toast so the three cannot drift apart.
  */
-export const RELEASES_URL = 'https://github.com/KriKrixs/backspace/releases/latest';
+export const RELEASES_URL = `${REPOSITORY_URL}/releases/latest`;
 
 /**
  * Where the updater currently is.

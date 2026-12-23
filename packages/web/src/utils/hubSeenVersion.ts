@@ -1,6 +1,6 @@
 /**
  * Per-user, per-browser record of the last instance version this user saw on
- * the Backspace page. Comparing it with the running version is what lights
+ * the PeerVox page. Comparing it with the running version is what lights
  * the "updated" dot (`hubUpdateState` in `stores/projectHubStore.ts`).
  *
  * Stored per user id, following `utils/updateAck.ts` and the precedent at

@@ -349,7 +349,7 @@ export async function stageScreenCapture(): Promise<MediaStream> {
     throw new DOMException('getDisplayMedia is not available', 'NotSupportedError');
   }
   try {
-    // Where the desktop app can build the system audio without Backspace's own
+    // Where the desktop app can build the system audio without PeerVox's own
     // playback, that track stands in for the loopback one.
     const ownFree = config.shareAudio ? await acquireAppExcludedSystemAudio() : null;
     let stream: MediaStream;

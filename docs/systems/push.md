@@ -1,6 +1,6 @@
 # Web Push
 
-Notifications that reach a browser while no Backspace tab is open, or while
+Notifications that reach a browser while no PeerVox tab is open, or while
 the tab sleeps on a phone. The open client still raises its own OS
 notifications (sounds.md, "OS notifications"); Web Push covers the time it
 cannot. The desktop app does not use it: Electron has no push service, and the
@@ -122,7 +122,7 @@ waits for the update prompt before activating, while a push must be handled by
 whatever worker is installed; it also works where the Workbox worker does not
 exist (the Vite dev server).
 
-On `push`, the worker shows nothing while a Backspace window has focus (that
+On `push`, the worker shows nothing while a PeerVox window has focus (that
 window already shows the event and plays its cue); otherwise it shows the
 notification. On `notificationclick` it posts `backspace-push-click` with the
 payload and its scope to an open window and focuses it, or opens

@@ -186,14 +186,14 @@ describe('buildDesktopDownloads', () => {
     expect(links.primary).toBeNull();
     expect(names(links.others).slice().sort()).toEqual(
       [
-        'Backspace-1.2.1-win-x64.exe',
-        'Backspace-1.2.1-win-arm64.exe',
-        'Backspace-1.2.1-mac-arm64.dmg',
-        'Backspace-1.2.1-mac-x64.dmg',
-        'Backspace-1.2.1-linux-x86_64.AppImage',
-        'Backspace-1.2.1-linux-arm64.AppImage',
-        'Backspace-1.2.1-linux-amd64.deb',
-        'Backspace-1.2.1-linux-arm64.deb',
+        'PeerVox-1.2.1-win-x64.exe',
+        'PeerVox-1.2.1-win-arm64.exe',
+        'PeerVox-1.2.1-mac-arm64.dmg',
+        'PeerVox-1.2.1-mac-x64.dmg',
+        'PeerVox-1.2.1-linux-x86_64.AppImage',
+        'PeerVox-1.2.1-linux-arm64.AppImage',
+        'PeerVox-1.2.1-linux-amd64.deb',
+        'PeerVox-1.2.1-linux-arm64.deb',
       ].sort(),
     );
     for (const download of links.others) {
@@ -205,14 +205,14 @@ describe('buildDesktopDownloads', () => {
   it('runs windows, linux, mac on an unsupported platform', () => {
     const links = buildDesktopDownloads(VERSION, platform('other', null));
     expect(names(links.others)).toEqual([
-      'Backspace-1.2.1-win-x64.exe',
-      'Backspace-1.2.1-win-arm64.exe',
-      'Backspace-1.2.1-linux-x86_64.AppImage',
-      'Backspace-1.2.1-linux-amd64.deb',
-      'Backspace-1.2.1-linux-arm64.AppImage',
-      'Backspace-1.2.1-linux-arm64.deb',
-      'Backspace-1.2.1-mac-arm64.dmg',
-      'Backspace-1.2.1-mac-x64.dmg',
+      'PeerVox-1.2.1-win-x64.exe',
+      'PeerVox-1.2.1-win-arm64.exe',
+      'PeerVox-1.2.1-linux-x86_64.AppImage',
+      'PeerVox-1.2.1-linux-amd64.deb',
+      'PeerVox-1.2.1-linux-arm64.AppImage',
+      'PeerVox-1.2.1-linux-arm64.deb',
+      'PeerVox-1.2.1-mac-arm64.dmg',
+      'PeerVox-1.2.1-mac-x64.dmg',
     ]);
   });
 
@@ -222,61 +222,61 @@ describe('buildDesktopDownloads', () => {
       os: 'windows',
       arch: 'x64',
       kind: 'exe',
-      filename: 'Backspace-1.2.1-win-x64.exe',
-      url: `${BASE}Backspace-1.2.1-win-x64.exe`,
+      filename: 'PeerVox-1.2.1-win-x64.exe',
+      url: `${BASE}PeerVox-1.2.1-win-x64.exe`,
     });
     expect(names(links.others)).toEqual([
-      'Backspace-1.2.1-win-arm64.exe',
-      'Backspace-1.2.1-linux-x86_64.AppImage',
-      'Backspace-1.2.1-linux-amd64.deb',
-      'Backspace-1.2.1-linux-arm64.AppImage',
-      'Backspace-1.2.1-linux-arm64.deb',
-      'Backspace-1.2.1-mac-x64.dmg',
-      'Backspace-1.2.1-mac-arm64.dmg',
+      'PeerVox-1.2.1-win-arm64.exe',
+      'PeerVox-1.2.1-linux-x86_64.AppImage',
+      'PeerVox-1.2.1-linux-amd64.deb',
+      'PeerVox-1.2.1-linux-arm64.AppImage',
+      'PeerVox-1.2.1-linux-arm64.deb',
+      'PeerVox-1.2.1-mac-x64.dmg',
+      'PeerVox-1.2.1-mac-arm64.dmg',
     ]);
   });
 
   it('offers the arm64 installer on arm64 windows', () => {
     const links = buildDesktopDownloads(VERSION, platform('windows', 'arm64'));
-    expect(links.primary?.filename).toBe('Backspace-1.2.1-win-arm64.exe');
+    expect(links.primary?.filename).toBe('PeerVox-1.2.1-win-arm64.exe');
     expect(names(links.others)).toEqual([
-      'Backspace-1.2.1-win-x64.exe',
-      'Backspace-1.2.1-linux-arm64.AppImage',
-      'Backspace-1.2.1-linux-arm64.deb',
-      'Backspace-1.2.1-linux-x86_64.AppImage',
-      'Backspace-1.2.1-linux-amd64.deb',
-      'Backspace-1.2.1-mac-arm64.dmg',
-      'Backspace-1.2.1-mac-x64.dmg',
+      'PeerVox-1.2.1-win-x64.exe',
+      'PeerVox-1.2.1-linux-arm64.AppImage',
+      'PeerVox-1.2.1-linux-arm64.deb',
+      'PeerVox-1.2.1-linux-x86_64.AppImage',
+      'PeerVox-1.2.1-linux-amd64.deb',
+      'PeerVox-1.2.1-mac-arm64.dmg',
+      'PeerVox-1.2.1-mac-x64.dmg',
     ]);
   });
 
   it('offers the arm dmg on an Apple Silicon mac', () => {
     const links = buildDesktopDownloads(VERSION, platform('mac', 'arm64'));
-    expect(links.primary?.filename).toBe('Backspace-1.2.1-mac-arm64.dmg');
+    expect(links.primary?.filename).toBe('PeerVox-1.2.1-mac-arm64.dmg');
     expect(links.primary?.kind).toBe('dmg');
     // The visitor's own platform is exhausted first, then windows, linux, mac.
     expect(names(links.others)).toEqual([
-      'Backspace-1.2.1-mac-x64.dmg',
-      'Backspace-1.2.1-win-arm64.exe',
-      'Backspace-1.2.1-win-x64.exe',
-      'Backspace-1.2.1-linux-arm64.AppImage',
-      'Backspace-1.2.1-linux-arm64.deb',
-      'Backspace-1.2.1-linux-x86_64.AppImage',
-      'Backspace-1.2.1-linux-amd64.deb',
+      'PeerVox-1.2.1-mac-x64.dmg',
+      'PeerVox-1.2.1-win-arm64.exe',
+      'PeerVox-1.2.1-win-x64.exe',
+      'PeerVox-1.2.1-linux-arm64.AppImage',
+      'PeerVox-1.2.1-linux-arm64.deb',
+      'PeerVox-1.2.1-linux-x86_64.AppImage',
+      'PeerVox-1.2.1-linux-amd64.deb',
     ]);
   });
 
   it('offers the intel dmg on an intel mac', () => {
     const links = buildDesktopDownloads(VERSION, platform('mac', 'x64'));
-    expect(links.primary?.filename).toBe('Backspace-1.2.1-mac-x64.dmg');
+    expect(links.primary?.filename).toBe('PeerVox-1.2.1-mac-x64.dmg');
     expect(names(links.others)).toEqual([
-      'Backspace-1.2.1-mac-arm64.dmg',
-      'Backspace-1.2.1-win-x64.exe',
-      'Backspace-1.2.1-win-arm64.exe',
-      'Backspace-1.2.1-linux-x86_64.AppImage',
-      'Backspace-1.2.1-linux-amd64.deb',
-      'Backspace-1.2.1-linux-arm64.AppImage',
-      'Backspace-1.2.1-linux-arm64.deb',
+      'PeerVox-1.2.1-mac-arm64.dmg',
+      'PeerVox-1.2.1-win-x64.exe',
+      'PeerVox-1.2.1-win-arm64.exe',
+      'PeerVox-1.2.1-linux-x86_64.AppImage',
+      'PeerVox-1.2.1-linux-amd64.deb',
+      'PeerVox-1.2.1-linux-arm64.AppImage',
+      'PeerVox-1.2.1-linux-arm64.deb',
     ]);
   });
 
@@ -286,37 +286,37 @@ describe('buildDesktopDownloads', () => {
       os: 'linux',
       arch: 'x64',
       kind: 'appimage',
-      filename: 'Backspace-1.2.1-linux-x86_64.AppImage',
-      url: `${BASE}Backspace-1.2.1-linux-x86_64.AppImage`,
+      filename: 'PeerVox-1.2.1-linux-x86_64.AppImage',
+      url: `${BASE}PeerVox-1.2.1-linux-x86_64.AppImage`,
     });
     expect(names(links.others)).toEqual([
-      'Backspace-1.2.1-linux-amd64.deb',
-      'Backspace-1.2.1-linux-arm64.AppImage',
-      'Backspace-1.2.1-linux-arm64.deb',
-      'Backspace-1.2.1-win-x64.exe',
-      'Backspace-1.2.1-win-arm64.exe',
-      'Backspace-1.2.1-mac-x64.dmg',
-      'Backspace-1.2.1-mac-arm64.dmg',
+      'PeerVox-1.2.1-linux-amd64.deb',
+      'PeerVox-1.2.1-linux-arm64.AppImage',
+      'PeerVox-1.2.1-linux-arm64.deb',
+      'PeerVox-1.2.1-win-x64.exe',
+      'PeerVox-1.2.1-win-arm64.exe',
+      'PeerVox-1.2.1-mac-x64.dmg',
+      'PeerVox-1.2.1-mac-arm64.dmg',
     ]);
   });
 
   it('offers the arm AppImage on arm linux', () => {
     const links = buildDesktopDownloads(VERSION, platform('linux', 'arm64'));
-    expect(links.primary?.filename).toBe('Backspace-1.2.1-linux-arm64.AppImage');
+    expect(links.primary?.filename).toBe('PeerVox-1.2.1-linux-arm64.AppImage');
     expect(names(links.others)).toEqual([
-      'Backspace-1.2.1-linux-arm64.deb',
-      'Backspace-1.2.1-linux-x86_64.AppImage',
-      'Backspace-1.2.1-linux-amd64.deb',
-      'Backspace-1.2.1-win-arm64.exe',
-      'Backspace-1.2.1-win-x64.exe',
-      'Backspace-1.2.1-mac-arm64.dmg',
-      'Backspace-1.2.1-mac-x64.dmg',
+      'PeerVox-1.2.1-linux-arm64.deb',
+      'PeerVox-1.2.1-linux-x86_64.AppImage',
+      'PeerVox-1.2.1-linux-amd64.deb',
+      'PeerVox-1.2.1-win-arm64.exe',
+      'PeerVox-1.2.1-win-x64.exe',
+      'PeerVox-1.2.1-mac-arm64.dmg',
+      'PeerVox-1.2.1-mac-x64.dmg',
     ]);
   });
 
   it('names the assets of a release candidate, whose filenames carry the full version', () => {
     const links = buildDesktopDownloads('1.13.0-rc.1', platform('linux', 'x64'));
-    expect(links.primary?.url).toBe(`${RELEASES_URL}/download/v1.13.0-rc.1/Backspace-1.13.0-rc.1-linux-x86_64.AppImage`);
+    expect(links.primary?.url).toBe(`${RELEASES_URL}/download/v1.13.0-rc.1/PeerVox-1.13.0-rc.1-linux-x86_64.AppImage`);
   });
 
   it('points every link at the releases page for a version that is not major.minor.patch', () => {

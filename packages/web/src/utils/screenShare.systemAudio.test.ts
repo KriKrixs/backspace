@@ -11,7 +11,7 @@ vi.mock('../audio/AudioManager', () => ({
 vi.mock('./livekitInternals', () => ({ getPublisherPC: vi.fn(), getMediaStreamTrack: vi.fn() }));
 
 /**
- * #358: where the desktop app can build the system audio without Backspace's
+ * #358: where the desktop app can build the system audio without PeerVox's
  * own playback, that track replaces the loopback one in the staged capture.
  */
 

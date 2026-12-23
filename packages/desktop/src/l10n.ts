@@ -22,7 +22,7 @@ export type DesktopLanguage = 'en' | 'ru' | 'de' | 'pt' | 'zh';
 const DESKTOP_LANGUAGES: readonly DesktopLanguage[] = ['en', 'ru', 'de', 'pt', 'zh'];
 
 const en = {
-  'tray.show': 'Show Backspace',
+  'tray.show': 'Show PeerVox',
   'tray.hide': 'Hide',
   'tray.changeInstance': 'Change Instance',
   'tray.sourceCode': 'Source code (AGPL)',
@@ -38,7 +38,7 @@ const en = {
   'update.ready': 'Update Ready',
   'update.available': 'Update Available',
   'update.restartToInstall': 'Restart to Install Update',
-  'update.downloadVersion': 'Download Backspace {version}…',
+  'update.downloadVersion': 'Download PeerVox {version}…',
   'update.download': 'Download the Update…',
   'badge.description': 'Unread notifications: {count}',
   'context.undo': 'Undo',
@@ -58,7 +58,7 @@ export type DesktopStringKey = keyof typeof en;
 type Catalog = Record<DesktopStringKey, string>;
 
 const ru: Catalog = {
-  'tray.show': 'Показать Backspace',
+  'tray.show': 'Показать PeerVox',
   'tray.hide': 'Скрыть',
   'tray.changeInstance': 'Сменить сервер',
   'tray.sourceCode': 'Исходный код (AGPL)',
@@ -74,7 +74,7 @@ const ru: Catalog = {
   'update.ready': 'Обновление готово',
   'update.available': 'Доступно обновление',
   'update.restartToInstall': 'Перезапустить для установки',
-  'update.downloadVersion': 'Скачать Backspace {version}…',
+  'update.downloadVersion': 'Скачать PeerVox {version}…',
   'update.download': 'Скачать обновление…',
   'badge.description': 'Непрочитанные уведомления: {count}',
   'context.undo': 'Отменить',
@@ -90,7 +90,7 @@ const ru: Catalog = {
 };
 
 const de: Catalog = {
-  'tray.show': 'Backspace anzeigen',
+  'tray.show': 'PeerVox anzeigen',
   'tray.hide': 'Ausblenden',
   'tray.changeInstance': 'Instanz wechseln',
   'tray.sourceCode': 'Quellcode (AGPL)',
@@ -106,7 +106,7 @@ const de: Catalog = {
   'update.ready': 'Update bereit',
   'update.available': 'Update verfügbar',
   'update.restartToInstall': 'Neu starten und Update installieren',
-  'update.downloadVersion': 'Backspace {version} herunterladen…',
+  'update.downloadVersion': 'PeerVox {version} herunterladen…',
   'update.download': 'Update herunterladen…',
   'badge.description': 'Ungelesene Benachrichtigungen: {count}',
   'context.undo': 'Rückgängig',
@@ -122,7 +122,7 @@ const de: Catalog = {
 };
 
 const zh: Catalog = {
-  'tray.show': '显示 Backspace',
+  'tray.show': '显示 PeerVox',
   'tray.hide': '隐藏',
   'tray.changeInstance': '切换实例',
   'tray.sourceCode': '源代码 (AGPL)',
@@ -138,7 +138,7 @@ const zh: Catalog = {
   'update.ready': '更新已就绪',
   'update.available': '有可用更新',
   'update.restartToInstall': '重启以安装更新',
-  'update.downloadVersion': '下载 Backspace {version}…',
+  'update.downloadVersion': '下载 PeerVox {version}…',
   'update.download': '下载更新…',
   'badge.description': '未读通知：{count}',
   'context.undo': '撤销',
@@ -154,7 +154,7 @@ const zh: Catalog = {
 };
 
 const pt: Catalog = {
-  'tray.show': 'Mostrar Backspace',
+  'tray.show': 'Mostrar PeerVox',
   'tray.hide': 'Ocultar',
   'tray.changeInstance': 'Mudar instância',
   'tray.sourceCode': 'Código-fonte (AGPL)',
@@ -170,7 +170,7 @@ const pt: Catalog = {
   'update.ready': 'Atualização pronta',
   'update.available': 'Atualização disponível',
   'update.restartToInstall': 'Reiniciar para instalar',
-  'update.downloadVersion': 'Baixar Backspace {version}…',
+  'update.downloadVersion': 'Baixar PeerVox {version}…',
   'update.download': 'Baixar atualização…',
   'badge.description': 'Notificações não lidas: {count}',
   'context.undo': 'Desfazer',

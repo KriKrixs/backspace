@@ -23,7 +23,7 @@ describe('release version consistency', () => {
     expect(manifests).toContain('package.json');
     expect(manifests).toContain('packages/server/package.json');
     expect(manifests).toContain('packages/desktop/package.json');
-    expect(manifests.length).toBeGreaterThanOrEqual(6);
+    expect(manifests.length).toBeGreaterThanOrEqual(5);
   });
 
   it('holds the same version in every manifest', () => {

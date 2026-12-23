@@ -54,7 +54,7 @@ describe('LoginPage current instance line', () => {
   it('shows the host in the desktop app and opens the picker without clearing the saved URL', async () => {
     const recoveryAction = vi.fn();
     const clearInstanceUrl = vi.fn();
-    window.backspace = { recoveryAction, clearInstanceUrl } as unknown as BackspaceElectronAPI;
+    window.backspace = { recoveryAction, clearInstanceUrl } as unknown as PeerVoxElectronAPI;
     const user = userEvent.setup();
 
     renderLogin();

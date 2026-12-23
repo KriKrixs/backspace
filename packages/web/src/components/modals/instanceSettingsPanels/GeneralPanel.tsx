@@ -8,6 +8,7 @@ import { useUIStore } from '../../../stores/uiStore';
 import { describeError } from '../../../i18n/errors';
 import { useFormatters } from '../../../i18n/formatters';
 import { invalidateHomeInstanceInfo } from '../../../hooks/useHomeInstanceInfo';
+import { PROJECT_LINKS } from '../../../utils/projectLinks';
 import type { DirectoryPingError, InstanceAdminSettings } from '@backspace/shared';
 
 const INSTANCE_NAME_MAX_LENGTH = 32;
@@ -204,7 +205,7 @@ export function GeneralPanel() {
         payload.gifApiKey = gifKeyDraft;
       }
       await updateInstanceSettings(payload);
-      // The Backspace page reads the instance name and the Support card
+      // The PeerVox page reads the instance name and the Support card
       // switch from its own cached copy of the public info; reread it so the
       // change shows there without a reload.
       invalidateHomeInstanceInfo();
@@ -407,7 +408,7 @@ export function GeneralPanel() {
                   </button>
                 </div>
               )}
-              {/* What the pinger last did, the same shape as the telemetry panel's line */}
+              {/* What the pinger last did, as one line */}
               <div className="rounded-lg bg-white/[0.03] border border-white/[0.04] p-3 space-y-1">
                 <div className="text-xs text-txt-tertiary">{pingLabel}</div>
                 {instanceSettings.directoryListedSpaceCount > 0 && (
@@ -497,25 +498,28 @@ export function GeneralPanel() {
       </div>
 
       {/*
-        The Support card on the Backspace page. Hides only that card: the
-        page's other links stay.
+        The Support card on the PeerVox page. Hides only that card: the
+        page's other links stay. Offered only while the project has a funding
+        link, since without one the card never shows (projectLinks.ts).
       */}
-      <div>
-        <div className="text-[11px] font-semibold text-txt-tertiary uppercase tracking-wider mb-1.5">{t('admin:general.supportCard.label')}</div>
-        <div className="rounded-lg bg-white/[0.02] p-3.5">
-          <label className="flex items-center justify-between gap-3 cursor-pointer">
-            <div className="min-w-0">
-              <div className="text-sm font-medium text-txt-primary">{t('admin:general.supportCard.toggleLabel')}</div>
-              <div className="text-xs text-txt-tertiary mt-0.5">{t('admin:general.supportCard.toggleDescription')}</div>
-            </div>
-            <Toggle
-              enabled={draft.supportCardEnabled}
-              onChange={(value) => setDraft({ ...draft, supportCardEnabled: value })}
-              ariaLabel={t('admin:general.supportCard.toggleLabel')}
-            />
-          </label>
+      {PROJECT_LINKS.funding !== null && (
+        <div>
+          <div className="text-[11px] font-semibold text-txt-tertiary uppercase tracking-wider mb-1.5">{t('admin:general.supportCard.label')}</div>
+          <div className="rounded-lg bg-white/[0.02] p-3.5">
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-txt-primary">{t('admin:general.supportCard.toggleLabel')}</div>
+                <div className="text-xs text-txt-tertiary mt-0.5">{t('admin:general.supportCard.toggleDescription')}</div>
+              </div>
+              <Toggle
+                enabled={draft.supportCardEnabled}
+                onChange={(value) => setDraft({ ...draft, supportCardEnabled: value })}
+                ariaLabel={t('admin:general.supportCard.toggleLabel')}
+              />
+            </label>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Status messages */}
       {saveError && (

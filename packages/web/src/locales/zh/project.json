@@ -1,10 +1,10 @@
 {
   "nav": {
-    "label": "Backspace",
-    "updatedDot": "Backspace 已更新"
+    "label": "PeerVox",
+    "updatedDot": "PeerVox 已更新"
   },
   "header": {
-    "title": "Backspace",
+    "title": "PeerVox",
     "tagline": "可以自行托管的开源聊天应用。"
   },
   "whatsNew": {
@@ -15,8 +15,8 @@
     "action": "阅读发布说明"
   },
   "community": {
-    "title": "加入 Backspace 社区",
-    "body": "与 Backspace 的开发者交流，提出问题并分享反馈。",
+    "title": "加入 PeerVox 社区",
+    "body": "与 PeerVox 的开发者交流，提出问题并分享反馈。",
     "join": "加入",
     "open": "打开",
     "pending": "申请已发送",
@@ -26,13 +26,8 @@
   },
   "support": {
     "title": "支持本项目",
-    "body": "用于支付将 Backspace 应用上架应用商店所需的开发者账号费用，以及项目运营的其他开支。",
+    "body": "用于支付将 PeerVox 应用上架应用商店所需的开发者账号费用，以及项目运营的其他开支。",
     "action": "在 Ko-fi 上支持"
-  },
-  "insights": {
-    "title": "统计见解",
-    "body": "有关下载量、实例和活跃度的公开数据。",
-    "action": "打开统计见解"
   },
   "report": {
     "title": "报告错误或提出功能建议",
@@ -42,7 +37,7 @@
   },
   "host": {
     "title": "托管您自己的实例",
-    "body": "在您自己的服务器上运行 Backspace，并邀请您想邀请的人。",
+    "body": "在您自己的服务器上运行 PeerVox，并邀请您想邀请的人。",
     "action": "阅读安装指南"
   },
   "desktop": {
@@ -57,6 +52,7 @@
     "license": "许可证 (AGPL-3.0)",
     "security": "报告安全问题",
     "contributors": "贡献者",
-    "source": "GitHub 上的源代码"
+    "source": "GitHub 上的源代码",
+    "basedOn": "基于 Jannis Braun 创建的 Backspace。"
   }
 }

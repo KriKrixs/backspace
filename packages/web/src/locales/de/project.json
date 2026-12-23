@@ -1,10 +1,10 @@
 {
   "nav": {
-    "label": "Backspace",
-    "updatedDot": "Backspace wurde aktualisiert"
+    "label": "PeerVox",
+    "updatedDot": "PeerVox wurde aktualisiert"
   },
   "header": {
-    "title": "Backspace",
+    "title": "PeerVox",
     "tagline": "Open-Source-Chat, den du selbst hosten kannst."
   },
   "whatsNew": {
@@ -15,8 +15,8 @@
     "action": "Versionshinweise lesen"
   },
   "community": {
-    "title": "Der Backspace-Community beitreten",
-    "body": "Sprich mit den Leuten, die Backspace entwickeln, stell Fragen und gib Feedback.",
+    "title": "Der PeerVox-Community beitreten",
+    "body": "Sprich mit den Leuten, die PeerVox entwickeln, stell Fragen und gib Feedback.",
     "join": "Beitreten",
     "open": "Öffnen",
     "pending": "Anfrage gesendet",
@@ -29,11 +29,6 @@
     "body": "Hilft, die Entwicklerlizenzen für die App-Stores und die übrigen Kosten des Projekts zu bezahlen.",
     "action": "Auf Ko-fi unterstützen"
   },
-  "insights": {
-    "title": "Insights",
-    "body": "Öffentliche Zahlen zu Downloads, Instanzen und Aktivität.",
-    "action": "Insights öffnen"
-  },
   "report": {
     "title": "Fehler melden oder Funktion vorschlagen",
     "body": "Deine Version und dein Browser werden automatisch eingetragen.",
@@ -42,7 +37,7 @@
   },
   "host": {
     "title": "Eigene Instanz hosten",
-    "body": "Betreibe Backspace auf deinem eigenen Server und lade ein, wen du willst.",
+    "body": "Betreibe PeerVox auf deinem eigenen Server und lade ein, wen du willst.",
     "action": "Installationsanleitung lesen"
   },
   "desktop": {
@@ -57,6 +52,7 @@
     "license": "Lizenz (AGPL-3.0)",
     "security": "Sicherheitsproblem melden",
     "contributors": "Mitwirkende",
-    "source": "Quellcode auf GitHub"
+    "source": "Quellcode auf GitHub",
+    "basedOn": "Basiert auf Backspace von Jannis Braun."
   }
 }

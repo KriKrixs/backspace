@@ -61,13 +61,13 @@ it('opens notification settings from the gear on the You tab', async () => {
 });
 
 describe('MobileShell: backspace screen', () => {
-  it('renders the Backspace page under the mobile header, without the page top bar', () => {
-    const renderScreen = mobileScreenMap['backspace'];
+  it('renders the PeerVox page under the mobile header, without the page top bar', () => {
+    const renderScreen = mobileScreenMap['peervox'];
     expect(renderScreen).toBeDefined();
 
     render(<MemoryRouter>{renderScreen?.()}</MemoryRouter>);
 
-    const headings = screen.getAllByRole('heading', { level: 1, name: 'Backspace' });
+    const headings = screen.getAllByRole('heading', { level: 1, name: 'PeerVox' });
     // The mobile header's title, then the page's own heading.
     expect(headings).toHaveLength(2);
     expect(headings[0]?.closest('header')?.querySelector('button')).not.toBeNull();
@@ -77,12 +77,12 @@ describe('MobileShell: backspace screen', () => {
   });
 
   it('gives the page only the height the header leaves', () => {
-    render(<MemoryRouter>{mobileScreenMap['backspace']?.()}</MemoryRouter>);
+    render(<MemoryRouter>{mobileScreenMap['peervox']?.()}</MemoryRouter>);
 
     // jsdom does no layout, so this pins the structure: the page's root is
     // `h-full`, and only a `flex-1 min-h-0` parent keeps that from resolving
     // to the whole screen and pushing the page's end under the stack's clip.
-    const pageHeading = screen.getAllByRole('heading', { level: 1, name: 'Backspace' })[1];
+    const pageHeading = screen.getAllByRole('heading', { level: 1, name: 'PeerVox' })[1];
     const pageRoot = pageHeading?.closest('.bg-surface-chat');
     expect(pageRoot).not.toBeNull();
     expect(pageRoot?.parentElement).toHaveClass('flex-1', 'min-h-0', 'flex', 'flex-col');

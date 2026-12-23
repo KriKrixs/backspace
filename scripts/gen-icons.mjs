@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Backspace icon generator
+ * PeerVox icon generator
  *
  * Reads from assets/brand/{app-icon.svg, app-icon-small.svg, mark-icon.svg,
  * mark-small.svg, mark-mono-light.svg, mark-tray.svg} and writes the
@@ -81,7 +81,7 @@ const PLUM_GRADIENT_TOP = '#2a2740';
 const PLUM_GRADIENT_BOTTOM = '#12101d';
 
 // SVG render density. app-icon(-small).svg's viewBox is 256; mark(-small)
-// is 133x180. At density 1200, the 256 box pre-renders to ~3200px and the
+// is 144x180. At density 1200, the 256 box pre-renders to ~3200px and the
 // 180-tall box to ~2250px — comfortably above every target here (largest
 // is the 1024 reference export), so every output is a downscale. Sharp/
 // libvips downscales with Lanczos, so over-rendering then resizing is

@@ -11,9 +11,9 @@ import {
 
 describe('parseUpdaterCacheDirName', () => {
   it('reads the real app-update.yml electron-builder emits', () => {
-    // Verbatim from /Applications/Backspace.app/Contents/Resources/app-update.yml
+    // Verbatim from /Applications/PeerVox.app/Contents/Resources/app-update.yml
     const yml = [
-      'owner: TheZwiss',
+      'owner: PeerVox',
       'repo: backspace',
       'provider: github',
       "updaterCacheDirName: '@backspacedesktop-updater'",
@@ -51,7 +51,7 @@ describe('isSafeUpdaterCacheDirName', () => {
   });
 
   it('requires the -updater suffix, so no unrelated directory qualifies', () => {
-    expect(isSafeUpdaterCacheDirName('Backspace')).toBe(false);
+    expect(isSafeUpdaterCacheDirName('PeerVox')).toBe(false);
     expect(isSafeUpdaterCacheDirName('com.apple.Safari')).toBe(false);
     expect(isSafeUpdaterCacheDirName('@backspacedesktop-updater-old')).toBe(false);
   });

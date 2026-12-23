@@ -4,8 +4,7 @@ import { config } from '../config.js';
 import { getRawDb } from '../db/index.js';
 import { getInstanceId } from '../utils/federationEpoch.js';
 import { resolveLocalOrigin } from '../routes/federation/origin.js';
-import { pingUrl, slotMinute } from '../telemetry/reporter.js';
-import { utcDay } from '../telemetry/day.js';
+import { pingUrl, slotMinute, utcDay } from './schedule.js';
 import {
   clearDirectoryDirty, getDocumentVersion, isDirectoryPingReason, onDirectoryDirty, readDirectoryState,
   recordDirectoryPingFailure, recordDirectoryPingSuccess, type DirectoryPingReason,
@@ -17,7 +16,7 @@ export interface PingerDeps {
   endpoint: string;
   /** This instance's public origin, the only thing the ping carries. */
   origin: string;
-  /** Spreads the daily slot the way the telemetry reporter spreads its own. */
+  /** Spreads the daily slot across instances, so a fleet does not ping at once. */
   instanceId: string;
   fetch: typeof fetch;
   now: () => Date;
@@ -137,7 +136,7 @@ async function performPing(deps: PingerDeps, mem: PingerMemory): Promise<PingOut
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'user-agent': `backspace-server/${deps.version}`,
+        'user-agent': `peervox-server/${deps.version}`,
       },
       body: JSON.stringify({ schema: 1, origin: deps.origin }),
       redirect: 'error',

@@ -69,7 +69,7 @@ export function HubLinkAction(props: { href: string; children: ReactNode }): JSX
 }
 
 /**
- * The shell every card on the Backspace page uses: an icon tile, a title, an
+ * The shell every card on the PeerVox page uses: an icon tile, a title, an
  * optional body and an optional action area pinned to the bottom, so cards of
  * different text lengths in one `.card-grid` row line their actions up.
  * Actions use `HUB_ACTION` or `HubLinkAction`, so every card's buttons have

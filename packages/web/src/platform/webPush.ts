@@ -1,4 +1,4 @@
-import { HttpError, type BackspaceApiClient } from '../api/client';
+import { HttpError, type PeerVoxApiClient } from '../api/client';
 import { isElectron } from './platform';
 
 /**
@@ -27,7 +27,7 @@ export type PushEnableResult = 'active' | 'unsupported-instance' | 'failed';
 
 interface ActivePush {
   endpoint: string;
-  apiClient: BackspaceApiClient;
+  apiClient: PeerVoxApiClient;
 }
 
 /** origin → the subscription that instance holds for this browser, in this page. */
@@ -165,7 +165,7 @@ async function registrationFor(origin: string): Promise<ServiceWorkerRegistratio
  * is registered again, which also moves it to the signed-in account.
  * Requires the notification permission to be granted already.
  */
-export function enablePushFor(origin: string, apiClient: BackspaceApiClient): Promise<PushEnableResult> {
+export function enablePushFor(origin: string, apiClient: PeerVoxApiClient): Promise<PushEnableResult> {
   // One attempt per origin at a time: the controller asks again on every
   // connection change, and two concurrent subscribes would race.
   const running = inFlight.get(origin);
@@ -175,7 +175,7 @@ export function enablePushFor(origin: string, apiClient: BackspaceApiClient): Pr
   return attempt;
 }
 
-async function subscribeTo(origin: string, apiClient: BackspaceApiClient): Promise<PushEnableResult> {
+async function subscribeTo(origin: string, apiClient: PeerVoxApiClient): Promise<PushEnableResult> {
   if (!isWebPushSupported() || Notification.permission !== 'granted') return 'failed';
   let publicKey: string;
   try {

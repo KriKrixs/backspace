@@ -21,7 +21,7 @@ Source files:
 
 ## 1. What the policy is for
 
-Backspace renders arbitrary user content and federates with instances it
+PeerVox renders arbitrary user content and federates with instances it
 discovers at runtime. A message can carry a link to any site on the web, and the
 embed pipeline pulls that site's preview image. A user can connect to a peer
 instance whose origin nobody knew about at build time. So `img-src`, `media-src`
@@ -399,14 +399,9 @@ completed observation phase.
 
 ### A deployment gap this round exposed
 
-`deploy.sh` excludes `Caddyfile` from its rsync, deliberately and with a comment:
-a deployed host's Caddyfile carries extra vhost blocks that are not in this
-repository. The consequence is that **a change to this repository's Caddyfile
-never reaches a `deploy.sh`-managed host.** Today that means section 5's
-statement that Caddy owns `Strict-Transport-Security` holds for a self-hoster
-who uses the bundled Caddyfile, but on a `deploy.sh`-managed host the operator's
-own Caddyfile owns it and this repository cannot guarantee it is set. The test
-VM currently sends no HSTS for that reason.
+The `Caddyfile` in this repository only reaches hosts that use the bundled
+Caddy. Where the operator runs their own reverse proxy, that proxy owns
+`Strict-Transport-Security` and this repository cannot guarantee it is set.
 
 
 ### Round 4, 2026-09-03, both deployments, released build 1.0.3, report-only
@@ -505,8 +500,7 @@ why. Do not tidy it back up next to the hook. A test in
 
 The flip itself was one line in `index.ts`, changing `cspHeaderName` from
 `Content-Security-Policy-Report-Only` to `Content-Security-Policy`, plus the
-corresponding header names in `test/http-security-headers.test.ts` and the
-deletion of the `10038` line from `.zap/rules.tsv`. The `Reporting-Endpoints`
+corresponding header names in `test/http-security-headers.test.ts`. The `Reporting-Endpoints`
 header and the sink stay. An enforcing policy still reports, and those reports
 are now the only signal that the flip broke a flow nobody exercised. That signal
 is real: a headed browser was observed delivering one end to end. It is also
@@ -674,7 +668,7 @@ or tunnels must identify the peer the backend actually sees.
 See [deployment.md](deployment.md) under “Server proxy-awareness”.
 
 Fastify also checks the immediate peer before using `X-Forwarded-Proto` and
-`X-Forwarded-Host` for request metadata. Backspace builds advertised URLs
+`X-Forwarded-Host` for request metadata. PeerVox builds advertised URLs
 from `DOMAIN` or `PUBLIC_ORIGIN`.
 
 ---

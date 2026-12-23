@@ -153,7 +153,7 @@ async function fetchFeed(endpoint: string, query: FeedQuery): Promise<FetchedFee
       method: 'GET',
       headers: {
         accept: 'application/json',
-        'user-agent': `backspace-server/${config.version}`,
+        'user-agent': `peervox-server/${config.version}`,
       },
       redirect: 'error',
       signal: AbortSignal.timeout(FEED_TIMEOUT_MS),

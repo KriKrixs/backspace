@@ -1,5 +1,5 @@
 {
-  "appName": "Backspace",
+  "appName": "PeerVox",
   "actions": {
     "save": "Save",
     "cancel": "Cancel",
@@ -120,7 +120,7 @@
     "details": "Error details"
   },
   "app": {
-    "loading": "Loading Backspace"
+    "loading": "Loading PeerVox"
   },
   "chrome": {
     "toggleMemberList": "Toggle Member List",

@@ -316,16 +316,15 @@
       "streaming": "Streaming",
       "storage": "Speicher",
       "users": "Nutzer",
-      "updates": "Updates",
-      "telemetry": "Hallo sagen"
+      "updates": "Updates"
     }
   },
   "keybinds": {
     "portal": {
-      "description": "Unter Wayland verwaltet das System alle Backspace-Tastenkürzel. Weise Tasten in den Systemeinstellungen für Tastenkürzel unter Backspace zu, ändere oder entferne sie dort. Lokale Browser-/X11-Belegungen werden hier nicht verwendet.",
+      "description": "Unter Wayland verwaltet das System alle PeerVox-Tastenkürzel. Weise Tasten in den Systemeinstellungen für Tastenkürzel unter PeerVox zu, ändere oder entferne sie dort. Lokale Browser-/X11-Belegungen werden hier nicht verwendet.",
       "idle": "Die erstmalige Registrierung aller verfügbaren Aktionen wird vorbereitet.",
       "pending": "Verbindung zum Desktop-Portal wird hergestellt. Wenn ein Systemdialog erscheint, weise den gewünschten Aktionen Tastenkürzel zu.",
-      "ready": "Backspace ist registriert. Öffne die Systemeinstellungen für Tastenkürzel, um Belegungen zu ändern oder zu entfernen. Die Liste unten ist schreibgeschützt und wird bei der Rückkehr zu Backspace aktualisiert.",
+      "ready": "PeerVox ist registriert. Öffne die Systemeinstellungen für Tastenkürzel, um Belegungen zu ändern oder zu entfernen. Die Liste unten ist schreibgeschützt und wird bei der Rückkehr zu PeerVox aktualisiert.",
       "unavailable": "Das Portal ist nicht verfügbar, die Berechtigung wurde verweigert oder die Sitzung wurde beendet. Ein Global-Shortcuts-Portal-Backend ist erforderlich. Lokale Belegungen sind unter Wayland deaktiviert.",
       "retry": "Tastenkürzel registrieren oder neu verbinden",
       "assigned": "System-Tastenkürzel: {{shortcut}}",
@@ -367,7 +366,7 @@
     },
     "accessibility": {
       "title": "Bedienungshilfen-Berechtigung erforderlich",
-      "description": "Damit globale Tastenkürzel außerhalb der App funktionieren, braucht Backspace die Berechtigung für Bedienungshilfen.",
+      "description": "Damit globale Tastenkürzel außerhalb der App funktionieren, braucht PeerVox die Berechtigung für Bedienungshilfen.",
       "grant": "Berechtigung erteilen"
     },
     "hookError": {
@@ -384,7 +383,7 @@
     "autoLaunch": {
       "openAtLogin": {
         "label": "Beim Anmelden starten",
-        "description": "Backspace automatisch starten, wenn du dich anmeldest"
+        "description": "PeerVox automatisch starten, wenn du dich anmeldest"
       },
       "startMinimized": {
         "label": "Minimiert starten",
@@ -392,7 +391,7 @@
       }
     },
     "updates": {
-      "appName": "Backspace Desktop",
+      "appName": "PeerVox Desktop",
       "versionLabel": "Version {{version}}",
       "checking": "Suche nach Updates…",
       "checkingShort": "Suche…",
@@ -411,7 +410,7 @@
       "download": "Herunterladen",
       "restart": "Neu starten",
       "manualNote": "Diese Version kann Updates nicht selbst installieren. Neue Versionen lädst du von GitHub herunter und ersetzt die App damit von Hand. Die Schritte für deine Plattform stehen in den Versionshinweisen.",
-      "externalNote": "Flatpak wendet Updates atomar außerhalb der App an. Nutze deine Softwareverwaltung oder den Befehl <code>flatpak update</code>, um Backspace zu aktualisieren."
+      "externalNote": "Flatpak wendet Updates atomar außerhalb der App an. Nutze deine Softwareverwaltung oder den Befehl <code>flatpak update</code>, um PeerVox zu aktualisieren."
     },
     "instance": {
       "current": "Aktuell verbundene Instanz",
@@ -469,20 +468,20 @@
     "device": {
       "sectionTitle": "Auf diesem Gerät",
       "label": "Benachrichtigungen anzeigen",
-      "descriptionBrowser": "Direktnachrichten, Erwähnungen, Freundschaftsanfragen und Anrufe, wenn Backspace nicht das Fenster ist, das du gerade ansiehst.",
+      "descriptionBrowser": "Direktnachrichten, Erwähnungen, Freundschaftsanfragen und Anrufe, wenn PeerVox nicht das Fenster ist, das du gerade ansiehst.",
       "descriptionDesktop": "Direktnachrichten, Erwähnungen, Freundschaftsanfragen und Anrufe, solange die App läuft, auch minimiert oder im Infobereich."
     },
     "status": {
       "unsupported": "Dieser Browser kann keine Benachrichtigungen anzeigen.",
       "blocked": "Benachrichtigungen sind für diese Seite blockiert. Erlaube sie in den Website-Einstellungen deines Browsers und schalte sie dann hier ein.",
-      "pushActive": "Du erhältst sie auch, wenn Backspace geschlossen ist.",
+      "pushActive": "Du erhältst sie auch, wenn PeerVox geschlossen ist.",
       "pushStarting": "Verbindung zum Push-Dienst deines Browsers wird hergestellt…",
-      "pushUnavailable": "Dieser Browser zeigt sie nur, solange Backspace geöffnet ist.",
-      "appleHomeScreen": "Füge Backspace auf iPhone und iPad zuerst zum Home-Bildschirm hinzu und schalte sie dann dort ein."
+      "pushUnavailable": "Dieser Browser zeigt sie nur, solange PeerVox geöffnet ist.",
+      "appleHomeScreen": "Füge PeerVox auf iPhone und iPad zuerst zum Home-Bildschirm hinzu und schalte sie dann dort ein."
     },
     "test": {
       "button": "Testbenachrichtigung senden",
-      "title": "Backspace",
+      "title": "PeerVox",
       "body": "Benachrichtigungen funktionieren auf diesem Gerät.",
       "sent": "Testbenachrichtigung gesendet. Wenn nichts erscheint, prüfe, ob dein System Benachrichtigungen für diesen Browser erlaubt.",
       "failed": "Dieser Browser hat die Benachrichtigung abgelehnt. Prüfe seine Benachrichtigungsberechtigung für diese Seite."

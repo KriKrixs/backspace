@@ -3,14 +3,16 @@
   "version": "1.14.0",
   "private": true,
   "license": "AGPL-3.0-only",
-  "description": "Backspace",
-  "author": {
-    "name": "Jannis Braun",
-    "email": "backspace@backspace.chat"
-  },
-  "homepage": "https://github.com/KriKrixs/backspace",
+  "description": "PeerVox",
+  "author": "PeerVox contributors",
+  "contributors": [
+    "Jannis Braun (original author of Backspace)",
+    "Kylian Barusseau (https://github.com/KriKrixs)",
+    "HardCPP (https://github.com/HardCPP)"
+  ],
+  "homepage": "https://github.com/PeerVox/PeerVox",
   "main": "dist/main.js",
-  "desktopName": "io.github.TheZwiss.backspace.desktop",
+  "desktopName": "app.peervox.PeerVox.desktop",
   "scripts": {
     "build:ts": "tsc",
     "dev": "tsc && electron .",

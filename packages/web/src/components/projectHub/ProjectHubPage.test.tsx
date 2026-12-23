@@ -87,9 +87,8 @@ const EMPTY: ProjectLinks = { ...PROJECT_LINKS, funding: null, community: null }
 
 const CARD_ORDER = [
   "What's new",
-  'Join the Backspace community',
+  'Join the PeerVox community',
   'Support the project',
-  'Insights',
   'Report a bug or request a feature',
   'Host your own instance',
   'Get the desktop app',
@@ -107,7 +106,7 @@ function DotProbe() {
 
 function renderPage(props: { links?: ProjectLinks; showTopBar?: boolean } = {}) {
   return render(
-    <MemoryRouter initialEntries={['/backspace']}>
+    <MemoryRouter initialEntries={['/peervox']}>
       <ProjectHubPage {...props} />
       <DotProbe />
     </MemoryRouter>,
@@ -183,7 +182,7 @@ describe('ProjectHubPage: What\'s new', () => {
     await waitFor(() => expect(card("What's new")).toHaveTextContent("You're on 1.5.1"));
     const link = within(card("What's new")).getByRole('link', { name: /Read the release notes/ });
     expect(link).toHaveAttribute('href', releaseNotesUrl('1.5.1'));
-    expect(link.getAttribute('href')).toBe('https://github.com/KriKrixs/backspace/releases/tag/v1.5.1');
+    expect(link.getAttribute('href')).toBe('https://github.com/PeerVox/PeerVox/releases/tag/v1.5.1');
   });
 
   it('with failed info says noVersion, links to the release list and marks nothing', async () => {
@@ -300,11 +299,10 @@ describe('ProjectHubPage: cards', () => {
     renderPage({ links: EMPTY });
 
     await waitFor(() => expect(card("What's new")).toHaveTextContent('1.5.1'));
-    expect(screen.queryByRole('article', { name: 'Join the Backspace community' })).toBeNull();
+    expect(screen.queryByRole('article', { name: 'Join the PeerVox community' })).toBeNull();
     expect(fetchMyRequests).not.toHaveBeenCalled();
     expect(cardNames()).toEqual([
       "What's new",
-      'Insights',
       'Report a bug or request a feature',
       'Host your own instance',
       'Get the desktop app',
@@ -316,20 +314,16 @@ describe('ProjectHubPage: cards', () => {
 
     renderPage({ links: FILLED });
 
-    const community = await screen.findByRole('article', { name: 'Join the Backspace community' });
+    const community = await screen.findByRole('article', { name: 'Join the PeerVox community' });
     expect(within(community).getByRole('button', { name: 'Join' })).toBeEnabled();
   });
 
-  it('links Insights and the install guide', async () => {
+  it('links the install guide', async () => {
     vi.spyOn(api.instance, 'info').mockResolvedValue(info());
 
     renderPage();
 
     await waitFor(() => expect(card("What's new")).toHaveTextContent('1.5.1'));
-    expect(within(card('Insights')).getByRole('link', { name: /Open insights/ })).toHaveAttribute(
-      'href',
-      PROJECT_LINKS.insights,
-    );
     expect(within(card('Host your own instance')).getByRole('link', { name: /Read the install guide/ })).toHaveAttribute(
       'href',
       PROJECT_LINKS.installGuide,
@@ -414,7 +408,7 @@ describe('ProjectHubPage: frame', () => {
 
     renderPage();
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Backspace' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'PeerVox' })).toBeInTheDocument();
     expect(screen.getByText('Open-source chat you can host yourself.')).toBeInTheDocument();
     expect(document.querySelector('img[src="/icons/logo-mark.svg"]')).not.toBeNull();
   });
@@ -433,7 +427,7 @@ describe('ProjectHubPage: frame', () => {
     renderPage({ showTopBar: false });
 
     expect(screen.queryByRole('button', { name: 'Toggle Member List' })).toBeNull();
-    expect(screen.getByRole('heading', { level: 1, name: 'Backspace' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'PeerVox' })).toBeInTheDocument();
   });
 
   it('names this instance and its domain and offers its source', async () => {
@@ -472,6 +466,7 @@ describe('ProjectHubPage: frame', () => {
     expect(within(footer).getByRole('link', { name: 'Report a security issue' })).toHaveAttribute('href', PROJECT_LINKS.security);
     expect(within(footer).getByRole('link', { name: 'Contributors' })).toHaveAttribute('href', PROJECT_LINKS.contributors);
     expect(within(footer).getByRole('link', { name: 'Source code on GitHub' })).toHaveAttribute('href', PROJECT_LINKS.repository);
+    expect(within(footer).getByText('Based on Backspace, created by Jannis Braun.')).toBeInTheDocument();
   });
 
   it('opens every outbound link in a new tab without an opener or referrer', async () => {
@@ -481,7 +476,7 @@ describe('ProjectHubPage: frame', () => {
     await screen.findByRole('article', { name: 'Support the project' });
 
     const links = Array.from(container.querySelectorAll('a'));
-    expect(links.length).toBeGreaterThanOrEqual(11);
+    expect(links.length).toBeGreaterThanOrEqual(10);
     for (const link of links) {
       expect(link).toHaveAttribute('target', '_blank');
       const rel = (link.getAttribute('rel') ?? '').split(/\s+/);

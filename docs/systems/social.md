@@ -522,7 +522,7 @@ The Add Friend tab matches each result to the lists by person, not by the shown 
 ### Instance API Resolution (`apiAt`)
 
 ```typescript
-function apiAt(origin: string): BackspaceApiClient {
+function apiAt(origin: string): PeerVoxApiClient {
   if (!origin) return api;  // The page's own instance
   const instance = useInstanceStore.getState().instances.find(i => i.origin === origin);
   if (!instance) throw new SocialInstanceNotConnectedError(origin);

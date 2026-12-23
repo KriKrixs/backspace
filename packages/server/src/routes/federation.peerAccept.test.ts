@@ -115,7 +115,7 @@ describe('POST /api/federation/peer/accept — instance_name persistence', () =>
     sqlite = new Database(':memory:');
     testDb = drizzle(sqlite, { schema });
     applyMigrations(sqlite);
-    seedInstanceSettings('Local Backspace');
+    seedInstanceSettings('Local PeerVox');
     app = await buildApp();
   });
 
@@ -126,7 +126,7 @@ describe('POST /api/federation/peer/accept — instance_name persistence', () =>
       payload: {
         sourceOrigin: 'https://remote.example',
         hmacSecret: 'remote-secret',
-        instanceName: 'Remote Backspace',
+        instanceName: 'Remote PeerVox',
       },
     });
 
@@ -134,7 +134,7 @@ describe('POST /api/federation/peer/accept — instance_name persistence', () =>
     const row = testDb.select().from(schema.federationPeers)
       .where(eq(schema.federationPeers.origin, 'https://remote.example')).get();
     expect(row).toBeTruthy();
-    expect(row?.instanceName).toBe('Remote Backspace');
+    expect(row?.instanceName).toBe('Remote PeerVox');
     expect(row?.status).toBe('active');
   });
 
@@ -153,14 +153,14 @@ describe('POST /api/federation/peer/accept — instance_name persistence', () =>
       payload: {
         sourceOrigin: 'https://remote.example',
         hmacSecret: 'new-secret',
-        instanceName: 'Remote Backspace',
+        instanceName: 'Remote PeerVox',
       },
     });
 
     expect(response.statusCode).toBe(200);
     const row = testDb.select().from(schema.federationPeers)
       .where(eq(schema.federationPeers.id, 'peer-pending')).get();
-    expect(row?.instanceName).toBe('Remote Backspace');
+    expect(row?.instanceName).toBe('Remote PeerVox');
     expect(row?.status).toBe('active');
   });
 
@@ -179,14 +179,14 @@ describe('POST /api/federation/peer/accept — instance_name persistence', () =>
       payload: {
         sourceOrigin: 'https://remote.example',
         hmacSecret: 'new-secret',
-        instanceName: 'Remote Backspace',
+        instanceName: 'Remote PeerVox',
       },
     });
 
     expect(response.statusCode).toBe(200);
     const row = testDb.select().from(schema.federationPeers)
       .where(eq(schema.federationPeers.id, 'peer-await')).get();
-    expect(row?.instanceName).toBe('Remote Backspace');
+    expect(row?.instanceName).toBe('Remote PeerVox');
     expect(row?.status).toBe('active');
   });
 
@@ -205,14 +205,14 @@ describe('POST /api/federation/peer/accept — instance_name persistence', () =>
       payload: {
         sourceOrigin: 'https://remote.example',
         hmacSecret: 'new-secret',
-        instanceName: 'Remote Backspace',
+        instanceName: 'Remote PeerVox',
       },
     });
 
     expect(response.statusCode).toBe(200);
     const row = testDb.select().from(schema.federationPeers)
       .where(eq(schema.federationPeers.id, 'peer-rejected')).get();
-    expect(row?.instanceName).toBe('Remote Backspace');
+    expect(row?.instanceName).toBe('Remote PeerVox');
     expect(row?.status).toBe('active');
   });
 
@@ -269,7 +269,7 @@ describe('POST /api/federation/peer/accept — response body carries instanceNam
     sqlite = new Database(':memory:');
     testDb = drizzle(sqlite, { schema });
     applyMigrations(sqlite);
-    seedInstanceSettings('Local Backspace');
+    seedInstanceSettings('Local PeerVox');
     app = await buildApp();
   });
 
@@ -280,14 +280,14 @@ describe('POST /api/federation/peer/accept — response body carries instanceNam
       payload: {
         sourceOrigin: 'https://remote.example',
         hmacSecret: 'remote-secret',
-        instanceName: 'Remote Backspace',
+        instanceName: 'Remote PeerVox',
       },
     });
 
     expect(response.statusCode).toBe(200);
     const body = response.json() as { accepted: boolean; instanceName?: string | null };
     expect(body.accepted).toBe(true);
-    expect(body.instanceName).toBe('Local Backspace');
+    expect(body.instanceName).toBe('Local PeerVox');
   });
 
   it('returns our instanceName on the active refusal path too (409)', async () => {
@@ -306,7 +306,7 @@ describe('POST /api/federation/peer/accept — response body carries instanceNam
       payload: {
         sourceOrigin: 'https://remote.example',
         hmacSecret: 'remote-secret',
-        instanceName: 'Remote Backspace',
+        instanceName: 'Remote PeerVox',
       },
     });
 
@@ -314,7 +314,7 @@ describe('POST /api/federation/peer/accept — response body carries instanceNam
     // initiator can surface a useful "reset required" message.
     expect(response.statusCode).toBe(409);
     const body = response.json() as { accepted: boolean; instanceName?: string | null };
-    expect(body.instanceName).toBe('Local Backspace');
+    expect(body.instanceName).toBe('Local PeerVox');
   });
 
   it('returns instanceName: null when instanceSettings table is empty', async () => {
@@ -342,7 +342,7 @@ describe('POST /api/federation/peer/accept — BUG-1a: honest 409 refusal for ex
     sqlite = new Database(':memory:');
     testDb = drizzle(sqlite, { schema });
     applyMigrations(sqlite);
-    seedInstanceSettings('Local Backspace');
+    seedInstanceSettings('Local PeerVox');
     app = await buildApp();
   });
 
@@ -380,7 +380,7 @@ describe('POST /api/federation/peer/accept — BUG-1a: honest 409 refusal for ex
     expect(body.accepted).toBe(false);
     expect(body.code).toBe('PEER_EXISTS_RESET_REQUIRED');
     expect(body.statusCode).toBe(409);
-    expect(body.instanceName).toBe('Local Backspace');
+    expect(body.instanceName).toBe('Local PeerVox');
 
     // Anti-hijack: stored secret unchanged, status unchanged (same epoch).
     const row = testDb.select().from(schema.federationPeers)
@@ -555,7 +555,7 @@ describe('POST /api/federation/peer/initiate — persists remote instanceName fr
     sqlite = new Database(':memory:');
     testDb = drizzle(sqlite, { schema });
     applyMigrations(sqlite);
-    seedInstanceSettings('Local Backspace');
+    seedInstanceSettings('Local PeerVox');
     app = await buildApp();
   });
 
@@ -564,7 +564,7 @@ describe('POST /api/federation/peer/initiate — persists remote instanceName fr
   });
 
   it('writes remote.instanceName when remote /peer/accept succeeds (and epoch verifies)', async () => {
-    vi.stubGlobal('fetch', initiateFetchStub({ accepted: true, instanceName: 'Remote Backspace', instanceId: 'remote-epoch' }));
+    vi.stubGlobal('fetch', initiateFetchStub({ accepted: true, instanceName: 'Remote PeerVox', instanceId: 'remote-epoch' }));
 
     const response = await app.inject({
       method: 'POST',
@@ -576,7 +576,7 @@ describe('POST /api/federation/peer/initiate — persists remote instanceName fr
     const row = testDb.select().from(schema.federationPeers)
       .where(eq(schema.federationPeers.origin, 'https://remote.example')).get();
     expect(row?.status).toBe('active');
-    expect(row?.instanceName).toBe('Remote Backspace');
+    expect(row?.instanceName).toBe('Remote PeerVox');
   });
 
   it('writes null instanceName when remote response omits the field (and epoch verifies)', async () => {
@@ -603,7 +603,7 @@ describe('POST /api/federation/approval-requests/:id/approve — persists remote
     sqlite = new Database(':memory:');
     testDb = drizzle(sqlite, { schema });
     applyMigrations(sqlite);
-    seedInstanceSettings('Local Backspace');
+    seedInstanceSettings('Local PeerVox');
     app = await buildApp();
   });
 
@@ -627,7 +627,7 @@ describe('POST /api/federation/approval-requests/:id/approve — persists remote
   it('writes remote.instanceName when remote /peer/accept succeeds', async () => {
     const approvalId = seedApprovalRequest();
 
-    vi.stubGlobal('fetch', remotePeerStub({ accept: () => jsonResponse({ accepted: true, instanceName: 'Remote Backspace' }) }));
+    vi.stubGlobal('fetch', remotePeerStub({ accept: () => jsonResponse({ accepted: true, instanceName: 'Remote PeerVox' }) }));
 
     const response = await app.inject({
       method: 'POST',
@@ -639,7 +639,7 @@ describe('POST /api/federation/approval-requests/:id/approve — persists remote
     const row = testDb.select().from(schema.federationPeers)
       .where(eq(schema.federationPeers.origin, 'https://remote.example')).get();
     expect(row?.status).toBe('active');
-    expect(row?.instanceName).toBe('Remote Backspace');
+    expect(row?.instanceName).toBe('Remote PeerVox');
   });
 
   it('keeps the name from the approval request when the remote response omits the field', async () => {
@@ -667,7 +667,7 @@ describe('POST /api/federation/peer/accept: the answer follows the row state (#3
     sqlite = new Database(':memory:');
     testDb = drizzle(sqlite, { schema });
     applyMigrations(sqlite);
-    seedInstanceSettings('Local Backspace');
+    seedInstanceSettings('Local PeerVox');
     app = await buildApp();
   });
 

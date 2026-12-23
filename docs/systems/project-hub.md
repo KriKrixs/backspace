@@ -1,12 +1,13 @@
-# Project Hub (the Backspace page)
+# Project Hub (the PeerVox page)
 
-A page at `/backspace` about the Backspace project, not about the instance the
+A page at `/peervox` about the PeerVox project, not about the instance the
 user is on. It holds cards for what changed in this version, the community
-space, funding, the public insights page, bug reports and feature requests,
-self-hosting, and the desktop app, then a short "This instance" section and
-footer links. On desktop it is reached from the "Backspace" item in the DM
-sidebar; on mobile from the "Backspace" row on the You screen, which pushes the
-`backspace` screen.
+space, funding, bug reports and feature requests,
+self-hosting, and the desktop app, then a short "This instance" section,
+footer links and the credit to the original project ("Based on Backspace,
+created by Jannis Braun"), which stays. On desktop it is reached from the "PeerVox" item in the DM
+sidebar; on mobile from the "PeerVox" row on the You screen, which pushes the
+`peervox` screen.
 
 The page links out and fetches no project data when it is viewed: release
 notes are the GitHub release page, so an instance nobody administers still
@@ -21,9 +22,9 @@ Source files:
 - `packages/web/src/stores/projectHubStore.ts` - `useProjectHubStore` and `hubUpdateState`, the one derived view
 - `packages/web/src/hooks/useHubUpdateState.ts` - the hook every dot and the What's new card read
 - `packages/web/src/hooks/useHomeInstanceInfo.ts` - the shared reader of `GET /api/instance/info` (version, `supportCardEnabled`); `invalidateHomeInstanceInfo` after an admin save marks the value stale and rereads it, keeping the old value on screen until the answer replaces it (and keeping it if the reread fails)
-- `packages/web/src/utils/homeNav.ts` - `activeHomeNavItem`, which of Friends, Explore and Backspace is selected
-- `packages/web/src/components/projectHub/` - `ProjectHubPage`, `HubCard`, `WhatsNewCard`, `CommunityCard`, `ReportCard`, `InstanceSection`, `BackspaceMark`, `HubUpdateDot`
-- `packages/web/src/components/layout/ChannelSidebar.tsx` - the sidebar item; `MobileYouScreen.tsx` - the row; `MobileShell.tsx` - `MobileBackspaceScreen`; `MobileBottomNav.tsx` - the You tab dot
+- `packages/web/src/utils/homeNav.ts` - `activeHomeNavItem`, which of Friends, Explore and PeerVox is selected
+- `packages/web/src/components/projectHub/` - `ProjectHubPage`, `HubCard`, `WhatsNewCard`, `CommunityCard`, `ReportCard`, `InstanceSection`, `PeerVoxMark`, `HubUpdateDot`
+- `packages/web/src/components/layout/ChannelSidebar.tsx` - the sidebar item; `MobileYouScreen.tsx` - the row; `MobileShell.tsx` - `MobileProjectHubScreen`; `MobileBottomNav.tsx` - the You tab dot
 - `packages/web/src/locales/*/project.json` - the `project` namespace
 - `packages/web/dev-project-hub.html`, `packages/web/src/dev/project-hub-preview.tsx` - the design workbench
 
@@ -32,13 +33,12 @@ Source files:
 ## Links
 
 Every URL the page opens lives in `PROJECT_LINKS` in `projectLinks.ts`. Read
-it there; this document does not copy them. Links always point upstream. The
-instance's own source offer (a fork's `BACKSPACE_SOURCE_URL`) comes from the
+it there; this document does not copy them. They point at the project
+this build comes from. The instance's own source offer (a fork's `BACKSPACE_SOURCE_URL`) comes from the
 instance info and is shown only in "This instance".
 
-`funding` holds the project's Ko-fi page; `community` ships as `null`. A null
-value hides its card, so no card renders a dead link. `.github/FUNDING.yml`
-names the same Ko-fi page for the repository's Sponsor button.
+`funding` and `community` both ship as `null`. A null value hides its card, so
+no card renders a dead link.
 `projectLinks.test.ts` runs `projectLinksProblems` over the real constant:
 every URL must parse and be `https:`, and `community.origin` must be a bare
 origin with a non-empty `spaceId`.
@@ -48,7 +48,7 @@ origin with a non-empty `spaceId`.
 ## Cards
 
 Order in the `.card-grid`: What's new, Join the community, Support the project,
-Insights, Report a bug or request a feature, Host your own instance, Get the
+Report a bug or request a feature, Host your own instance, Get the
 desktop app. A hidden card leaves no gap.
 
 | Card | Shown when |
@@ -56,11 +56,12 @@ desktop app. A hidden card leaves no gap.
 | What's new | always; the text follows the table in the next section |
 | Join the community | `PROJECT_LINKS.community` is set |
 | Support the project | `PROJECT_LINKS.funding` is set and instance info has loaded with `supportCardEnabled: true`. Fails closed while info is loading or failed |
-| Insights, Report, Host | always |
+| Report, Host | always |
 | Get the desktop app | not inside the desktop app and not on the mobile layout |
 
 `supportCardEnabled` is the admin switch "Show the Support card" in the General
-panel (see [admin.md](admin.md)). It hides that card and nothing else.
+panel (see [admin.md](admin.md)). It hides that card and nothing else, and the
+panel offers it only while `funding` is set.
 
 "This instance" shows the instance name, the domain and the existing
 `SourceCodeLink` (version, commit, source offer). While info is loading or
@@ -141,8 +142,8 @@ shows the message field inline.
 
 ## What the maintainer has to do
 
-`PROJECT_LINKS.funding` is set, so one step remains: create the community
-instance and space, then set `PROJECT_LINKS.community` to its `origin` and
+To show the Support card, set `PROJECT_LINKS.funding` to a donation page. To
+show the community card, create the community instance and space, then set `PROJECT_LINKS.community` to its `origin` and
 `spaceId`. The directory document carries the space only when all three hold:
 - the instance has space discovery on and allows listing in the directory (`discovery_enabled` and `directory_enabled`);
 - the space is public or by request and is listed (`directory_listed`), which whoever may edit the space sets with `PATCH /api/spaces/:id` (the owner or a member with `MANAGE_SPACE`, see [directory.md](directory.md));

@@ -94,7 +94,7 @@ function applyMigrations(db: Database.Database): void {
 function seedInstanceSettings(): void {
   testDb.insert(schema.instanceSettings).values({
     id: 1,
-    instanceName: 'Local Backspace',
+    instanceName: 'Local PeerVox',
     instanceId: 'test-epoch-local',
     autoAcceptPeering: 0,
     registrationOpen: 1,
@@ -310,7 +310,7 @@ describe('Inbound regression after direction split', () => {
   it('/approve on inbound row → existing 200 path activates peer (preserved verbatim)', async () => {
     seedInboundRequest('req-in-approve');
     vi.spyOn(globalThis, 'fetch').mockImplementation(
-      remotePeerStub({ accept: () => jsonResponse({ accepted: true, instanceName: 'Inbound Backspace' }) }),
+      remotePeerStub({ accept: () => jsonResponse({ accepted: true, instanceName: 'Inbound PeerVox' }) }),
     );
 
     const response = await app.inject({
@@ -328,7 +328,7 @@ describe('Inbound regression after direction split', () => {
     const peer = testDb.select().from(schema.federationPeers)
       .where(eq(schema.federationPeers.origin, 'https://inbound.example')).get();
     expect(peer?.status).toBe('active');
-    expect(peer?.instanceName).toBe('Inbound Backspace');
+    expect(peer?.instanceName).toBe('Inbound PeerVox');
 
     // Inbound 200 path deletes the queue row directly (not via onPeerActivated).
     expect(testDb.select().from(schema.peerApprovalRequests)

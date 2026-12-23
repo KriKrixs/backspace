@@ -370,7 +370,7 @@ Filename is URI-encoded: `attachment; filename="${encodeURIComponent(originalNam
 
 GET streams the entire file with `200 OK` or a single byte range with `206 Partial Content`, `Content-Range` and the selected length. The server resolves bounded, open-ended and suffix ranges against the stored size and passes the range to the backend. Invalid, multiple or unsatisfiable ranges return 416. HEAD returns metadata only. Missing objects return 404 and backend errors return 500.
 
-Some proxies [convert HEAD to GET on a cache miss](https://developers.cloudflare.com/cache/concepts/cache-behavior/), which can invalidate a signed S3 request. When a custom endpoint returns 403 for HEAD, Backspace requests one byte with a separately signed GET and reads the total size from `Content-Range`. For an empty object, Garage can return `InvalidRequest` instead of 416. In that case the server checks the length from a normal GET and closes the stream. If GET is also denied, the error propagates.
+Some proxies [convert HEAD to GET on a cache miss](https://developers.cloudflare.com/cache/concepts/cache-behavior/), which can invalidate a signed S3 request. When a custom endpoint returns 403 for HEAD, PeerVox requests one byte with a separately signed GET and reads the total size from `Content-Range`. For an empty object, Garage can return `InvalidRequest` instead of 416. In that case the server checks the length from a normal GET and closes the stream. If GET is also denied, the error propagates.
 
 ---
 

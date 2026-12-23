@@ -1,6 +1,6 @@
 # Design System — "Aether Drift"
 
-Prototype (source of truth): `Backspace-design-prototype.html` (open in browser)
+Prototype (source of truth): `PeerVox-design-prototype.html` (open in browser)
 Styles: `packages/web/src/styles/globals.css`
 Theme: `packages/web/tailwind.config.js`
 Fonts: DM Sans by default; Inter for the Russian UI; the platform CJK stack for Chinese; system fallbacks (see `docs/systems/localization.md`, "The landing page")
@@ -13,7 +13,7 @@ Fonts: DM Sans by default; Inter for the Russian UI; the platform CJK stack for 
 - Quiet glass (felt, not seen). No decorative gradients. Minimal shadows.
 - Two-material system: solid matte panels for content (75%), frosted glass bubbles for persistent controls (25%)
 - `prefers-reduced-transparency` → fall back to solid surfaces
-- NOT a Discord clone — Backspace has its own visual identity
+- NOT a Discord clone — PeerVox has its own visual identity
 
 ## Settings organization
 
@@ -169,8 +169,8 @@ those platforms apply their own icon framing. See `macIconPng` in
 
 Regenerate icons with `pnpm gen-icons`; regenerate the social preview with
 `pnpm gen-social-preview`. Icon generation reads only from `assets/brand/`.
-The social preview also reads `scripts/social-preview.html` and the two
-webfonts in `site/assets/` (`fabio-xm-variable.ttf`, `dm-sans.woff2`)
+The social preview also reads `scripts/social-preview.html` and the web
+client's DM Sans (`packages/web/public/fonts/DMSans-Variable.woff2`)
 alongside the mark; its output is stable per Chrome build and font
 rasteriser, not per lockfile, so a Chrome or font upgrade can shift it
 even with no dependency change. See `scripts/gen-icons.README.md` and
@@ -281,7 +281,7 @@ Channel sidebar fully opaque with gradient at left edge feeding glass.
 
 ### Space sidebar DM bubbles
 
-The strip reads top to bottom: the Backspace button, then, when there are
+The strip reads top to bottom: the PeerVox button, then, when there are
 any, a divider and the DM bubbles, then the divider, then the spaces and
 folders, then a divider and the add, join and explore buttons. With no bubble
 there is no divider above the conversations, and with no space no divider
@@ -294,7 +294,7 @@ a pinned bubble with nothing unread shows a small pin mark in the badge corner
 instead. A 1-on-1 bubble, pinned or unread, shows the partner's status in the
 bottom-right corner: an 8px status dot on a 14px `surface-base` disc, the same
 mark as a space icon's federation badge, drawn outside the bubble's clip. A
-group bubble has no status. A read, unpinned conversation leaves the strip. The Backspace
+group bubble has no status. A read, unpinned conversation leaves the strip. The PeerVox
 button's badge counts pending incoming friend requests, not DMs
 (`FriendRequestBadge`). dm-system.md, "Sidebar pins".
 

@@ -44,7 +44,7 @@ export interface PeerForEpoch {
  * - `unknown`: anything else (network error, timeout, 404 from a build without
  *   the endpoint, 5xx, an answer whose signature does not verify).
  *
- * Every released Backspace version serves `/api/federation/epoch` (it shipped
+ * Every released PeerVox version serves `/api/federation/epoch` (it shipped
  * before v1.0.0), and the endpoint answers any peer row that is not revoked.
  */
 export type EpochProbe =

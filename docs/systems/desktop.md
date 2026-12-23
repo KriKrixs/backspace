@@ -18,15 +18,13 @@ Source files:
 - `packages/desktop/electron-builder.yml` — Build config, protocol registration, afterPack hook
 - `packages/desktop/scripts/afterPack.js` — Cross-platform native module cleanup (critical for builds), then macOS signing
 - `packages/desktop/scripts/macSign.js` — Ad-hoc macOS code signing fallback (critical: without it the app will not launch)
-- `io.github.TheZwiss.backspace.yml` — Flatpak manifest (offline x86_64/aarch64 source build)
-- `flatpak/` — Flatpak launcher, desktop entry, AppStream metadata, and build instructions
 - `packages/desktop/resources/games.json` — Bundled game dictionary seed (versioned)
 
 ---
 
 ## Architecture Overview
 
-The desktop app wraps the Backspace web client in Electron with:
+The desktop app wraps the PeerVox web client in Electron with:
 - **Main process** (`main.ts`): Window lifecycle, tray icon, IPC handler registry, auto-update, deep linking, activity detection, keybind manager
 - **Preload bridge** (`preload.ts`): Exposes `window.backspace` API via `contextBridge` with full sandbox isolation (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`)
 - **Renderer**: The standard web client, detecting Electron via `typeof window.backspace !== 'undefined'`
@@ -125,7 +123,7 @@ Dev-mode caveat: if a developer runs Electron pointed at the Vite dev server (`h
 
 ## Instance Picker
 
-When no instance URL is configured, the app loads `resources/instance-picker.html` — a self-contained HTML page where the user enters their Backspace instance URL. The renderer communicates the chosen URL back via the `set-instance-url` IPC handler.
+When no instance URL is configured, the app loads `resources/instance-picker.html` — a self-contained HTML page where the user enters their PeerVox instance URL. The renderer communicates the chosen URL back via the `set-instance-url` IPC handler.
 
 After navigation (both to an instance URL and back to the picker), the main process forces Electron to re-evaluate drag regions by momentarily resizing the window (+1px then back).
 
@@ -135,7 +133,7 @@ The tray menu, macOS app menu, and recovery surface all include a "Change Instan
 
 - Pre-fills the URL input with the current value.
 - Shows a Cancel button (hidden by default; only shown when a saved URL exists).
-- Switches the header copy from "Welcome to Backspace / Connect to your instance" to "Switch instance / Connect to a different Backspace instance, or cancel to stay."
+- Switches the header copy from "Welcome to PeerVox / Connect to your instance" to "Switch instance / Connect to a different PeerVox instance, or cancel to stay."
 
 **Cancel button behavior:** Clicking Cancel re-saves the existing URL via `setInstanceUrl` (idempotent) and navigates back to it. The saved URL is only overwritten when the user explicitly clicks Connect on a *different* URL. This means the user can always back out of an accidental "Change Instance" click.
 
@@ -161,7 +159,7 @@ The OS is the source of truth for `openAtLogin` on all platforms. Disk is used o
 - **macOS:** OS-authoritative for `openAtLogin`. Disk-cached for `startMinimized` (no introspection available).
 - **Linux:** OS-authoritative for `openAtLogin`. Disk-cached for `startMinimized` (we deliberately do not parse `Exec=` lines from `.desktop` files; out-of-band edits are rare and parsing shell-quoted strings is fragile).
 
-Flatpak is the exception: Electron cannot register a host login item across the
+No Flatpak is published, but the app still recognises one. There, Electron cannot register a host login item across the
 sandbox boundary, so both auto-launch IPC handlers return disabled settings and
 the renderer hides the controls. This is decided by the dedicated
 `isSandboxed()` predicate and `is-sandboxed` IPC query, not by
@@ -173,8 +171,8 @@ capabilities even though `FLATPAK_ID` currently affects both.
 | Platform | Method | Key parameters | Rationale |
 |----------|--------|----------------|-----------|
 | macOS    | `app.setLoginItemSettings({ openAtLogin, openAsHidden, args })` | `openAsHidden: startMinimized`; `args: ['--hidden']` when `startMinimized` | Both detection paths covered (legacy `wasOpenedAsHidden` for macOS < 13 and `--hidden` argv for macOS 13+) |
-| Windows  | `app.setLoginItemSettings({ openAtLogin, enabled, path, args, name })` | `enabled: openAtLogin`; `path: process.execPath`; `args: ['--hidden']` when `startMinimized`; `name: 'Backspace'` | `enabled` is required to clear Task Manager's `StartupApproved\Run` disable when re-enabling. `path`/`args` enable correct matching in subsequent `getLoginItemSettings`. |
-| Linux    | `app.setLoginItemSettings({ openAtLogin, name, path?, args? })` | `name: 'backspace'` (deterministic `.desktop` filename); `path: $APPIMAGE` when running as AppImage; `args: ['--hidden']` when `startMinimized` | `name` ensures stable `~/.config/autostart/backspace.desktop` path. AppImage path tracks updates. |
+| Windows  | `app.setLoginItemSettings({ openAtLogin, enabled, path, args, name })` | `enabled: openAtLogin`; `path: process.execPath`; `args: ['--hidden']` when `startMinimized`; `name: 'PeerVox'` | `enabled` is required to clear Task Manager's `StartupApproved\Run` disable when re-enabling. `path`/`args` enable correct matching in subsequent `getLoginItemSettings`. |
+| Linux    | `app.setLoginItemSettings({ openAtLogin, name, path?, args? })` | `name: 'peervox'` (deterministic `.desktop` filename); `path: $APPIMAGE` when running as AppImage; `args: ['--hidden']` when `startMinimized` | `name` ensures stable `~/.config/autostart/peervox.desktop` path. AppImage path tracks updates. |
 
 ### Startup Re-Apply
 
@@ -182,7 +180,7 @@ The unconditional startup re-apply was removed (it was overwriting user changes 
 
 ```
 if linux AND $APPIMAGE is set:
-  read ~/.config/autostart/backspace.desktop → recordedExecPath (null if file missing)
+  read ~/.config/autostart/peervox.desktop → recordedExecPath (null if file missing)
   if saved.openAtLogin AND recordedExecPath != null AND $APPIMAGE != recordedExecPath:
     re-apply to refresh the autostart entry's Exec= path
   (a missing .desktop file is treated as user-disabled — never recreated here)
@@ -224,7 +222,7 @@ All four assets are produced by `scripts/gen-icons.mjs` from `assets/brand/{mark
 
 | Item | Action |
 |------|--------|
-| Show Backspace | `window.show()` + `focus()` |
+| Show PeerVox | `window.show()` + `focus()` |
 | Hide | `window.hide()` |
 | Change Instance | Load picker (non-destructive — saved URL preserved), show + focus |
 | Quit | Set `isQuitting = true`, `app.quit()` |
@@ -235,9 +233,9 @@ Tray click toggles window visibility (show/hide).
 
 ## Deep Linking
 
-Protocol: `backspace://`
+Protocols: `peervox://` and `backspace://` (`DEEP_LINK_SCHEMES` in `identity.ts`). The second one stays because links already shared use it and instances running Backspace still hand it out.
 
-Registered via `app.setAsDefaultProtocolClient('backspace')` and in `electron-builder.yml` under `protocols`.
+Both are registered via `app.setAsDefaultProtocolClient()` and in `electron-builder.yml` under `protocols`. The main process always hands a link to the renderer as `backspace://` (`normalizeDeepLink`): the page comes from the instance, and one that predates the rename accepts nothing else.
 
 ### Platform Handling
 
@@ -249,7 +247,7 @@ Registered via `app.setAsDefaultProtocolClient('backspace')` and in `electron-bu
 
 ### Flow
 
-1. `handleDeepLink(url)` receives a `backspace://` URL
+1. `handleDeepLink(url)` receives a link in either scheme and normalizes it
 2. If window exists: sends `deep-link` IPC to renderer, shows + focuses window
 3. If app not ready: stores in `pendingDeepLink` for delivery after `ready-to-show`
 
@@ -306,7 +304,7 @@ for why the ad-hoc signature makes it impossible today.
 ```
 autoDownload         = capability === 'auto'
 autoInstallOnAppQuit = capability === 'auto'
-Publish: GitHub (TheZwiss/backspace)
+Publish: GitHub (PeerVox/PeerVox)
 ```
 
 In `manual` mode nothing is downloaded, so no proxy server is created, Squirrel
@@ -438,18 +436,18 @@ suppressed when the window is focused (the in-app toast covers that) and when
 
 | Capability | Title | Body | Click |
 |---|---|---|---|
-| `auto` | Backspace update ready | Click to restart and install version X. | `quitAndInstall()` |
-| `manual` | Backspace X is available | Click to open the download page. | `shell.openExternal(RELEASES_URL)` |
+| `auto` | PeerVox update ready | Click to restart and install version X. | `quitAndInstall()` |
+| `manual` | PeerVox X is available | Click to open the download page. | `shell.openExternal(RELEASES_URL)` |
 | `external` | — | No in-app notification; the package manager notifies the user. | — |
 
-Win32 only: `app.setAppUserModelId('com.backspace.desktop')` is set early in
-startup so notifications attribute to "Backspace" in Windows Action Center.
+Win32 only: `app.setAppUserModelId(APP_ID)` is set early in
+startup so notifications attribute to "PeerVox" in Windows Action Center.
 
 ### Recovery integration
 
 All `autoUpdater` events update the `RecoveryStateStore`. `UpdateState` gained
 **`available-manual`**: an update exists but this build cannot install it. The
-recovery surface then offers a versioned "Download Backspace X" button
+recovery surface then offers a versioned "Download PeerVox X" button
 (`open-releases` action) instead of "Restart to Install Update", and the tray and
 macOS app menus do the same via `updateActionItem`. Without this the recovery
 screen, which is the escape hatch for a user whose app will not start, would
@@ -513,100 +511,21 @@ mobile viewport. See `docs/systems/mobile-ui.md`.
 
 ### Release publishing
 
-Flatpak is represented by the standard update-capability abstraction: when the
-runtime exposes `FLATPAK_ID`, `getUpdateCapability()` returns `external`.
-Updater initialization, checks, prompts, install actions, recovery controls,
-and update settings all consume that capability. Flatpak owns application
-updates because `/app` is immutable; the manifest also removes `app-update.yml`.
-The manifest checks out a pinned source commit, installs dependencies from a
-generated offline pnpm store, compiles TypeScript, and has electron-builder
-produce an unpacked Linux application inside the SDK. It then installs that
-output on the Electron BaseApp and uses `zypak-wrapper` for Chromium sandbox
-integration.
+When the runtime exposes `FLATPAK_ID`, `getUpdateCapability()` returns
+`external`, and the updater, the prompts, recovery and the update settings all
+leave updates to the package manager. This project publishes no Flatpak.
 
-The published manifest remains pinned to a released commit. Pull-request CI
-generates `flatpak/node-sources.ci.json` from the checked-out `pnpm-lock.yaml`
-on each architecture, then uses `flatpak/prepare-ci-manifest.mjs` to generate
-an ignored manifest that swaps both the pinned application source for `type:
-dir` and the committed offline source list for that generated one, so both
-x86_64 and aarch64 jobs compile the actual checkout against its own
-dependencies, and a contributor changing dependencies needs no Flatpak
-installation on any platform. How the committed `flatpak/node-sources.json`
-relates to the pinned release, and the pull-request check that enforces it, is
-in `flatpak/README.md` under "Release-paired offline sources".
-
-**Flatpak release metadata.** Publishing a GitHub release starts
-`.github/workflows/flatpak-release-metadata.yml` (`release: released`, which
-fires for a full release and for a prerelease promoted to one, never for a
-prerelease). A tag outside `vX.Y.Z`, a prerelease, or a release that has
-already landed makes the run a successful no-op that logs why. A release has
-landed when main's manifest pins the Backspace source to the tag's commit
-(read with `flatpak/manifest-pin.mjs`), which only its merged metadata pull
-request does. An AppStream entry for the version on main does not count as
-landed: see step 2. Otherwise, checked out at the tag, it:
-
-1. Reads the release notes and takes the paragraph under the
-   `# Backspace X.Y.Z` title as the AppStream release description, which is
-   the "What's New" text in GNOME Software, KDE Discover and Flathub
-   (`flatpak/release-summary.mjs`: wrapped lines are joined, links and images
-   become their text, emphasis and code markers are dropped, backslash escapes
-   become the literal character). Notes that do not open with that title
-   followed by a prose paragraph (a heading, table, list, quote, code block or
-   HTML in its place, or nothing) fail the job with the reason, so a
-   placeholder never ships. Fix the notes on the release page and dispatch a
-   new run.
-2. Runs `flatpak/update-release.mjs`, which updates the source pin, the
-   screenshot tag and the AppStream entry. The script reads the metainfo as it
-   is at the tag. To write the entry by hand instead of taking the notes'
-   paragraph, commit it to main before cutting the tag: the script then keeps
-   it and never replaces it, while the pin, the screenshot tag and
-   `node-sources.json` still move and the pull request still opens. The notes
-   still need their summary paragraph, because step 1 runs either way. An entry
-   written by hand on the metadata pull request's branch is not kept: a re-run
-   while that pull request is open force-pushes a fresh branch from the tag
-   over it.
-3. Regenerates `node-sources.json`, lints the manifest and AppStream file,
-   uploads those exact files, and builds their published manifest natively on
-   x86_64 and aarch64. The metadata pull request also runs `flatpak.yml`, but
-   that builds the working tree; this is the only build of the manifest as it
-   will be published.
-4. Only after both builds pass, pushes `automation/flatpak-<tag>` and opens (or
-   reuses) the metadata pull request as the release bot GitHub App. The app's
-   token, unlike `GITHUB_TOKEN`, starts CI on the pull request. The job updates
-   the branch when main has moved past the tag, because the ruleset requires
-   it to be up to date, and turns on squash auto-merge, so the pull request
-   merges itself once `Build & test` passes.
-
-To re-run a release, dispatch the workflow with its tag (`workflow_dispatch`,
-input `tag`); a malformed tag fails the dispatch. A re-run replaces the open
-pull request's branch, as described in step 2. A tag cut before this workflow
-existed cannot be re-run, and a release that has already landed opens nothing.
-Use a fresh dispatch rather than "Re-run failed jobs" on
-the pull request job after the first day: the builds hand their files to that
-job as an artifact kept for one day, so a re-run after that fails to find it.
-
-When the pull request job goes red at the update-branch step, click "Update
-branch" on the pull request. Auto-merge is already on and finishes once CI
-passes on the updated branch.
-
-The app and its two secrets are described in
-[security-scanning.md](security-scanning.md#done).
-
-`create-release` writes the `# Backspace X.Y.Z` heading at the top of the
-draft, above the Downloads table. The one human step for Flatpak is to write
-the summary paragraph directly under that heading before publishing. Flathub
-shows that paragraph, so write it as the store-facing summary of the release.
-
-CI publishes via `.github/workflows/release.yml` (tag `v*` on the public repo).
-A `create-release` job runs first and creates the draft for the tag, then four
-native build jobs fan out (mac arm64+x64, win x64+arm64, linux x64, linux
+CI publishes via `.github/workflows/release.yml` (tag `v*`). It first
+checks that the tag matches the version in `package.json`, then runs the whole of
+`ci.yml` on the tagged commit; nothing is published if either fails. A
+`create-release` job then creates the draft for the tag, and four native build jobs fan out (mac arm64+x64, win x64+arm64, linux x64, linux
 arm64), each uploading its installers, `.blockmap`s, and platform `latest*.yml`
 manifest into that one draft. The draft must be published manually, because
-drafts are invisible to electron-updater. Publishing it also starts the Flatpak
-metadata workflow above.
+drafts are invisible to electron-updater. The same workflow publishes the
+container image (see [deployment.md](deployment.md)).
 
 A release carries 16 assets, named
-`Backspace-<version>-<os>-<arch>.<ext>` (`artifactName` in
+`PeerVox-<version>-<os>-<arch>.<ext>` (`artifactName` in
 `electron-builder.yml`, `${os}` being `win`, `mac` or `linux`):
 
 | Asset | Reader |
@@ -699,11 +618,11 @@ Page reads initial state via `getRecoveryState()` IPC and subscribes to `recover
 | Change Instance | always | always |
 | Open Releases Page | `updateState === 'error'` or `'available-manual'` | always when visible |
 
-In `'available-manual'` the Open Releases button relabels to "Download Backspace
+In `'available-manual'` the Open Releases button relabels to "Download PeerVox
 X". Restart to Install is never shown in that state, because the build cannot
 install in place.
 
-| Quit Backspace | always | always |
+| Quit PeerVox | always | always |
 
 **Change Instance from recovery is non-destructive.** The saved URL is not cleared when navigating to the picker; see the Instance Picker section above for the full behavior (pre-filled input, Cancel button, header copy update).
 
@@ -751,10 +670,6 @@ Why this matters: a user who Task-Manager-kills a broken app never triggers the 
 | Quit invariant | `main.ts` exports `requestQuit()` (sets `isQuitting + app.quit()`); recovery uses callback registered via `setOnQuitRequested(cb)` |
 | Tray + macOS menu | `recovery.ts` exports pure `buildTrayMenuTemplate` / `buildAppMenuTemplate`; subscriber in `main.ts` calls them and applies via `Menu.buildFromTemplate` |
 | Boot-stall callback | `setOnBootStall(cb)` on `recovery.ts`; `main.ts` does not need to wire this (recovery.ts wires it to its own `enterRecoveryMode` at module load) |
-
-### Manual Smoke Checklist
-
-Executed before each release. See `docs/superpowers/specs/2026-05-03-electron-recovery-mode-design.md` §9 for the 14-scenario checklist (plus scenario 15 added during implementation).
 
 ---
 
@@ -805,7 +720,7 @@ only, and its value is made a whole number from 0 (`sanitizeBadgeCount`,
 The renderer feature-detects `setBadgeCount`, so a newer web client in an
 older desktop build shows no badge rather than failing.
 
-**Win32 attribution:** `app.setAppUserModelId('com.backspace.desktop')` set early in startup so notifications attribute to "Backspace" in Windows Action Center.
+**Win32 attribution:** `app.setAppUserModelId(APP_ID)` set early in startup so notifications attribute to "PeerVox" in Windows Action Center.
 
 ---
 
@@ -889,13 +804,13 @@ There is no persistent grant: the portal asks per share by design, and one scree
 3. Renderer sends `screen-share-selected` with `sourceId` (or `null` to cancel) and `shareAudio`
 4. Main calls `callback({ video: selectedSource, audio: 'loopback' })`
 
-### System audio and Backspace's own playback
+### System audio and PeerVox's own playback
 
-Whether a System Audio share also carries Backspace's own playback (the voice chat, so viewers hear themselves) is decided by the OS build, and only main can read it. `systemAudioCapability.ts` answers from `process.platform` and `process.getSystemVersion()`; the rule and its Chromium sources are stated once in `voice.md` ("System Audio Loopback"). The renderer asks through `getSystemAudioCapability()` (IPC `get-system-audio-capability`) and words the note under the System Audio switch from the answer. The method is optional: a renderer on an older desktop build gets no answer and keeps the generic per-platform note, so no existing `window.backspace` method changed.
+Whether a System Audio share also carries PeerVox's own playback (the voice chat, so viewers hear themselves) is decided by the OS build, and only main can read it. `systemAudioCapability.ts` answers from `process.platform` and `process.getSystemVersion()`; the rule and its Chromium sources are stated once in `voice.md` ("System Audio Loopback"). The renderer asks through `getSystemAudioCapability()` (IPC `get-system-audio-capability`) and words the note under the System Audio switch from the answer. The method is optional: a renderer on an older desktop build gets no answer and keeps the generic per-platform note, so no existing `window.backspace` method changed.
 
 The prompted flow stays because the desktop app loads whatever web client its instance serves: an older instance still calls `getDisplayMedia()` first, and a newer instance on an older desktop build lacks `getScreenSources` and falls back to this path (`preselectScreenSource` / `getScreenSources` are optional in `electron.d.ts` for that reason).
 
-On Linux with PipeWire the main process builds the system-audio capture itself so that Backspace is not in it (`systemAudio.ts`, `startSystemAudio()` / `stopSystemAudio()`; mechanism in `voice.md`, "Linux system-audio source"). `get-system-audio-capability` returns `excluded` while that source is available, but only to a web client that passes `true` (`getSystemAudioCapability(true)`, sent by a client that has the `startSystemAudio` / `stopSystemAudio` bridge and opens the source itself). A web client from before the source passes nothing, keeps Chromium's loopback, and gets the OS answer (`included` on Linux); main does not load the module for it. A new web client on a desktop build without the argument gets the OS answer as well, which is right because that build has no source. `@vencord/venmic` is an `optionalDependency` of this package (Linux only; its prebuilt `.node` files are covered by `asarUnpack: **/*.node`; its build tool `cmake-js` is removed by a `pnpm.overrides` entry, see `security-scanning.md`).
+On Linux with PipeWire the main process builds the system-audio capture itself so that PeerVox is not in it (`systemAudio.ts`, `startSystemAudio()` / `stopSystemAudio()`; mechanism in `voice.md`, "Linux system-audio source"). `get-system-audio-capability` returns `excluded` while that source is available, but only to a web client that passes `true` (`getSystemAudioCapability(true)`, sent by a client that has the `startSystemAudio` / `stopSystemAudio` bridge and opens the source itself). A web client from before the source passes nothing, keeps Chromium's loopback, and gets the OS answer (`included` on Linux); main does not load the module for it. A new web client on a desktop build without the argument gets the OS answer as well, which is right because that build has no source. `@vencord/venmic` is an `optionalDependency` of this package (Linux only; its prebuilt `.node` files are covered by `asarUnpack: **/*.node`; its build tool `cmake-js` is removed by a `pnpm.overrides` entry, see `security-scanning.md`).
 
 No sources (0 results) typically means Screen Recording permission not granted on macOS.
 
@@ -965,14 +880,14 @@ All handlers registered in `main.ts:registerIpcHandlers()`.
 | `get-recovery-state` | R->M | `RecoveryState` | Recovery page reads initial state on mount |
 | `get-update-status` | R->M | `UpdateSnapshot` | Renderer reads the current snapshot on mount |
 | `is-sandboxed` | R->M | `boolean` | Detect package sandbox restrictions independently of update capability |
-| `get-system-audio-capability` | R->M | `'excluded' \| 'included' \| 'unavailable' \| 'unknown'` | Whether a System Audio share on this OS build carries Backspace's own playback: `ownAudioInSystemAudio(process.platform, process.getSystemVersion())` (`systemAudioCapability.ts`), or `excluded` when the argument is exactly `true` and the Linux system-audio source is available (`withSystemAudioSource()` in `systemAudio.ts`). Same sender guard as the screen-share handlers; anything else gets `'unknown'` |
+| `get-system-audio-capability` | R->M | `'excluded' \| 'included' \| 'unavailable' \| 'unknown'` | Whether a System Audio share on this OS build carries PeerVox's own playback: `ownAudioInSystemAudio(process.platform, process.getSystemVersion())` (`systemAudioCapability.ts`), or `excluded` when the argument is exactly `true` and the Linux system-audio source is available (`withSystemAudioSource()` in `systemAudio.ts`). Same sender guard as the screen-share handlers; anything else gets `'unknown'` |
 
 ### Main -> Renderer Events
 
 | Channel | Payload | Trigger |
 |---------|---------|---------|
 | `window-focus-changed` | `boolean` | Window focus/blur |
-| `deep-link` | `string` (URL) | `backspace://` protocol activation |
+| `deep-link` | `string` (URL) | Protocol activation, always in the `backspace://` form |
 | `update-available` | `{ version }` | electron-updater |
 | `update-downloaded` | `{ version }` | electron-updater |
 | `update-error` | `{ message, releaseUrl }` | electron-updater (only after confirmed update) |
@@ -1013,7 +928,7 @@ Detection: `typeof window.backspace !== 'undefined'` (see `platform.ts:isElectro
 | `onDeepLink(cb)` | listen | M->R | |
 | `onScreenShareSources(cb)` | listen | M->R | |
 | `selectScreenSource(id, audio?)` | fire | R->M | |
-| `getSystemAudioCapability(usesAppSource?)` | invoke | R->M | Optional (older builds lack it, and builds before the Linux source ignore the argument). `usesAppSource` is `true` from a web client that opens the Linux system-audio source itself. Returns `Promise<'excluded' \| 'included' \| 'unavailable' \| 'unknown'>`; see "System audio and Backspace's own playback" |
+| `getSystemAudioCapability(usesAppSource?)` | invoke | R->M | Optional (older builds lack it, and builds before the Linux source ignore the argument). `usesAppSource` is `true` from a web client that opens the Linux system-audio source itself. Returns `Promise<'excluded' \| 'included' \| 'unavailable' \| 'unknown'>`; see "System audio and PeerVox's own playback" |
 | `startSystemAudio()` | invoke | R->M | Optional. Linux: routes every other app's playback into a virtual source. Returns `Promise<{ ok: true, label } \| { ok: false, reason }>`; the renderer opens the device named `label` as a microphone |
 | `stopSystemAudio()` | invoke | R->M | Optional. Unlinks the virtual source; idempotent |
 | `getInstanceUrl()` | invoke | R->M | Returns `Promise<string \| null>` |
@@ -1082,7 +997,7 @@ interface GameEntry {
 
 ### Remote Sync (`syncDictionary()`)
 
-**Remote URL:** `https://raw.githubusercontent.com/TheZwiss/backspace/main/packages/desktop/resources/games.json`
+**Remote URL:** `https://raw.githubusercontent.com/PeerVox/PeerVox/main/packages/desktop/resources/games.json`
 
 ```
 Step 1: Determine best local version (cache vs seed, whichever has higher version)
@@ -1160,7 +1075,7 @@ interface. An X11 hook cannot observe input to other native Wayland clients.
 ### Wayland portal
 
 `globalShortcutsPortal.ts` uses a dedicated session-bus connection, registers the
-desktop-file identity `io.github.TheZwiss.backspace` through the host Registry
+desktop-file identity `app.peervox.PeerVox` (`APP_ID` in `identity.ts`) through the host Registry
 when outside Flatpak, and creates a GlobalShortcuts session. Older portals
 without the optional Registry remain supported. Flatpak supplies its own identity;
 no additional bus permissions or unrestricted input-device access are requested.
@@ -1177,7 +1092,7 @@ without this flag need to open Keybinds once to save it.
 After cancellation or failure, the explicit retry button can register a new session.
 
 On Wayland the settings panel has no local recorder, edit or delete controls.
-It directs users to the system's Backspace shortcut settings and shows a read-only
+It directs users to the system's PeerVox shortcut settings and shows a read-only
 list of actual assignments. Closing a session unregisters its runtime listeners;
 it does **not** delete the desktop's persistent shortcut configuration. Change or
 remove those assignments in the desktop settings instead.
@@ -1212,7 +1127,7 @@ helper executable. Its optional obsolete `usocket` native addon is excluded (no
 file-descriptor transfer is needed), and `xml2js` is overridden to a patched
 version. The normal filesystem session socket works through Node's built-in net
 transport; legacy abstract sockets requiring the optional addon report the portal
-as unavailable. Regenerate Flatpak's offline sources after lockfile changes.
+as unavailable.
 
 ### Native Keycode to DOM Code Mapping
 
@@ -1226,7 +1141,7 @@ uIOhook reports hardware scan codes. The web UI stores keybinds as djb2 hashes o
 | Digits | 0-9 (keycodes 2-11) |
 | Function keys | F1-F24 (keycodes 59-107) |
 | Modifiers | ControlLeft/Right, AltLeft/Right, ShiftLeft/Right, MetaLeft/Right |
-| Special | Backspace, Tab, Enter, CapsLock, Escape, Space |
+| Special | PeerVox, Tab, Enter, CapsLock, Escape, Space |
 | Navigation | PageUp/Down, Home, End, Arrows, Insert, Delete |
 | Punctuation | Semicolon, Equal, Comma, Minus, Period, Slash, Backquote, Brackets, Backslash, Quote |
 | Numpad | Numpad0-9, NumpadMultiply/Add/Subtract/Decimal/Divide |
@@ -1395,11 +1310,19 @@ Toggle actions only fire on `pressed: true`. Push-to-talk fires on both press (u
 
 ## Build System
 
+### Identity
+
+`src/identity.ts` holds the app name, the application id, the repository the updater and the source links point at, the deep-link schemes and the names of the previous app. `electron-builder.yml` and `package.json` repeat them for the installers, and `identity.test.ts` fails when the two sides differ.
+
+`nsis.guid` is pinned to the value electron-builder derived from the previous application id. Windows recognises an installed copy by it, so it must not change: a different value would install PeerVox next to the old app instead of over it.
+
+The `.deb` package name follows `productName`, so it changed from `backspace` to `peervox`. The `deb.fpm` options declare that it conflicts with and replaces the old package, which makes installing it remove the previous app.
+
 ### electron-builder Configuration (`electron-builder.yml`)
 
 ```yaml
-appId: com.backspace.desktop
-productName: Backspace
+appId: app.peervox.PeerVox
+productName: PeerVox
 artifactName: "${productName}-${version}-${os}-${arch}.${ext}"
 output: dist-electron
 ```
@@ -1426,7 +1349,7 @@ output: dist-electron
 
 **Rebuild:** `electron-rebuild -f -w uiohook-napi` runs on `postinstall` to compile for the build machine's Electron ABI. `uiohook-napi` is the only native module this rebuild touches, and it is the only one in the desktop dependency tree. `better-sqlite3` belongs to `packages/server` and never enters the packaged app, so an Electron ABI mismatch cannot reach it.
 
-`@electron/rebuild` 4 is ESM-only and declares `engines.node: >=22.12.0`, which the repository's own floor now matches (`engines.node: >=22.12.0`, CI legs on 22 and 24). While one `ci.yml` leg still ran Node 20 the CLI was measured on 20.19.5 and completed the rebuild anyway: it uses `parseArgs`, `styleText` and `import.meta.dirname`, all of which exist in 20.19. The `postinstall` also ends in `|| node -e "console.warn(...)"`, so a future failure degrades to a warning rather than breaking `pnpm install`. That fallback is what makes the engines mismatch tolerable, not the measurement: if the rebuild ever does stop running on Node 20, `pnpm dev` breaks locally while release builds keep working, because packaging uses `prebuilds/` and `npmRebuild: false`.
+`@electron/rebuild` 4 is ESM-only and declares `engines.node: >=22.12.0`. The repository requires Node 24, so that is always met. The `postinstall` ends in `|| node -e "console.warn(...)"`, so a failed rebuild degrades to a warning instead of breaking `pnpm install`: `pnpm dev` then has no global keybinds locally, while release builds keep working, because packaging uses `prebuilds/` and `npmRebuild: false`.
 
 **ASAR unpacking:** All `.node` files are unpacked from the ASAR archive (`asarUnpack: "**/*.node"`). Native modules cannot load from inside ASAR.
 
@@ -1463,7 +1386,7 @@ output: dist-electron
 
 **Problem:** electron-builder only signs when it can resolve a signing identity. With no Developer ID available, `MacPackager.sign()` bails out before signing at all (`findIdentity()` → `null` → `reportError()` → `return false`), leaving the bundle with only the linker-generated ad-hoc signatures baked into the prebuilt Electron binaries. Packaging then invalidates those: it renames the executable, rewrites `Info.plist`, injects `app.asar`, and deletes files from `Contents/Resources`.
 
-The result is not merely unsigned, it is **invalid** — `codesign --verify` reports `code has no resources but signature indicates they must be present`, and there is no `Contents/_CodeSignature` at all. macOS reports an invalid signature as *"Backspace.app is damaged and can't be opened. You should move it to the Trash."* That is a dead end: unlike the unnotarized-app warning, it offers no "Open Anyway" path. Every macOS user of v1.0.0 hit this (issue #38).
+The result is not merely unsigned, it is **invalid** — `codesign --verify` reports `code has no resources but signature indicates they must be present`, and there is no `Contents/_CodeSignature` at all. macOS reports an invalid signature as *"PeerVox.app is damaged and can't be opened. You should move it to the Trash."* That is a dead end: unlike the unnotarized-app warning, it offers no "Open Anyway" path. Every macOS user of v1.0.0 hit this (issue #38).
 
 **Solution:** Re-seal the bundle with an ad-hoc signature in `afterPack`:
 
@@ -1495,7 +1418,7 @@ The split is by surface, not file type: UI surfaces (favicons, tray icons, the i
 
 `apple-touch-icon.png` composites the app icon full-bleed over an opaque copy of its own plum gradient (`#2a2740` to `#12101d`, matching `app-icon.svg`'s squircle) so no pixel is transparent. iOS otherwise paints transparent corners black.
 
-The `dev` script copies the committed `build/icon.icns` into Electron's bundled `Resources/electron.icns` so the macOS dev dock shows the Backspace mark instead of the default Electron logo. This dev-only patch is independent of how `.icns` is generated.
+The `dev` script copies the committed `build/icon.icns` into Electron's bundled `Resources/electron.icns` so the macOS dev dock shows the PeerVox mark instead of the default Electron logo. This dev-only patch is independent of how `.icns` is generated.
 
 See `scripts/gen-icons.README.md` for the regeneration workflow and version-bump caveat (sharp / png-to-ico / png2icons upgrades change encoder output, requiring a follow-up regen+commit).
 
@@ -1504,8 +1427,8 @@ See `scripts/gen-icons.README.md` for the regeneration workflow and version-bump
 ```yaml
 publish:
   - provider: github
-    owner: TheZwiss
-    repo: backspace
+    owner: PeerVox
+    repo: PeerVox
 ```
 
 GitHub releases are the update source. The `electron-updater` library handles checking, downloading, and applying updates.
@@ -1516,19 +1439,25 @@ GitHub releases are the update source. The `electron-updater` library handles ch
 
 ### userData Folder Location
 
-The runtime userData folder is named `Backspace` on every platform:
+The runtime userData folder is named `PeerVox` on every platform:
 
 | Platform | Path |
 |---|---|
-| macOS | `~/Library/Application Support/Backspace/` |
-| Linux | `~/.config/Backspace/` |
-| Windows | `%APPDATA%\Backspace\` |
+| macOS | `~/Library/Application Support/PeerVox/` |
+| Linux | `~/.config/PeerVox/` |
+| Windows | `%APPDATA%\PeerVox\` |
 
-Electron's default `app.getName()` reads `package.json`'s `name`, which in this monorepo is `@backspace/desktop` — that would land userData under a nested `@backspace/desktop/` folder. To prevent the monorepo's internal package name from leaking into a user-facing filesystem path, `main.ts` calls `app.setName('Backspace')` at module load, before any `app.getPath('userData')` consumer runs. electron-builder's `productName: Backspace` only renames the bundle metadata (`Backspace.app`, executable, installer, app menu) — it does not affect runtime userData.
+Electron's default `app.getName()` reads `package.json`'s `name`, which in this monorepo is `@backspace/desktop` — that would land userData under a nested `@backspace/desktop/` folder. To prevent the monorepo's internal package name from leaking into a user-facing filesystem path, `main.ts` calls `app.setName('PeerVox')` at module load, before any `app.getPath('userData')` consumer runs. electron-builder's `productName: PeerVox` only renames the bundle metadata (`PeerVox.app`, executable, installer, app menu) — it does not affect runtime userData.
 
 ### One-Time Migration
 
-Earlier builds wrote to `<appData>/@backspace/desktop/`. On first launch after the rename, `migrateUserData()` (in `userDataMigration.ts`) atomically moves that folder to `<appData>/Backspace/` and removes the now-empty `@backspace/` parent. The migration is conservative: if the new folder already exists and is non-empty, it skips the move rather than clobbering existing state. Failures are logged, not thrown — a failed migration leaves the user with a fresh-install state, which is degraded but not broken.
+The app was called Backspace up to 1.14, and stored its profile under `<appData>/Backspace/` (or `<appData>/@backspace/desktop/` before that). `importLegacyUserData()` in `userDataMigration.ts` runs at module load, before the single-instance lock and any `userData` consumer:
+
+- The new folder already holds a profile: nothing happens.
+- A legacy profile exists: it is **copied**, not moved, so the previous app still works if someone goes back to it. Settings, saved instance and signed-in session come along.
+- The legacy profile is in use, or the copy fails: the import is deferred. The app runs on the legacy folder where it is, and the next launch tries again.
+
+"Start at login" is carried over once by `migrateLegacyLoginItem()` in `main.ts`. On Windows it removes the entry the old app registered and registers the new one only if the old one was enabled. On Linux it does nothing: Electron's `setLoginItemSettings` is a no-op there (checked on 43.8.13), so the old app left no entry. macOS ties a login item to its bundle, so there the imported `auto-launch.json` decides.
 
 ### Files
 

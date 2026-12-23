@@ -1,7 +1,7 @@
 import { buildFederationHeaders } from '../utils/federationAuth.js';
 
 /**
- * A `fetch` stand-in for a remote Backspace instance in handshake unit tests.
+ * A `fetch` stand-in for a remote PeerVox instance in handshake unit tests.
  *
  * `/api/federation/peer/accept` records the secret it was sent and answers with
  * `accept(body)`. `/api/federation/epoch` answers the way a remote that adopted

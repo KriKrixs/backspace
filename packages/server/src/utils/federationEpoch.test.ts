@@ -119,7 +119,7 @@ describe('getInstanceId', () => {
 function seedInstanceSettings(instanceId: string): void {
   testDb.insert(schema.instanceSettings).values({
     id: 1,
-    instanceName: 'Local Backspace',
+    instanceName: 'Local PeerVox',
     instanceId,
     autoAcceptPeering: 1,
     registrationOpen: 1,

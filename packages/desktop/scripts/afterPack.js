@@ -118,15 +118,13 @@ function cleanNativeModules(appDir, platform) {
 async function flipElectronFuses(context, platform) {
   // `@electron/fuses` is ESM-only from v2 on, and this hook is CommonJS
   // (packages/desktop/package.json declares no "type", and electron-builder
-  // loads the hook with require()). A dynamic import is the one form that
-  // works regardless: `require()` of an ESM module only resolves on Node
-  // >=20.19/22.12, and release.yml still builds the desktop app on Node 20.
+  // loads the hook with require()), so it is loaded with a dynamic import.
   const { flipFuses, FuseVersion, FuseV1Options } = await import('@electron/fuses');
 
   const ext = { darwin: '.app', mas: '.app', win32: '.exe', linux: '' }[platform] ?? '';
   // Mirrors electron-builder's own (newer) PlatformPackager#addElectronFuses
   // path resolution: the Linux packager exposes `executableName`; mac/win
-  // use `appInfo.productFilename` ("Backspace").
+  // use `appInfo.productFilename` ("PeerVox").
   const executableName =
     typeof context.packager.executableName === 'string'
       ? context.packager.executableName

@@ -4,7 +4,7 @@ import { api } from '../api/client';
 
 /**
  * The home instance's public info (`GET /api/instance/info`), shared by every
- * surface of the Backspace page: the sidebar item, the mobile row, the You
+ * surface of the PeerVox page: the sidebar item, the mobile row, the You
  * tab and the page itself. They read the version and `supportCardEnabled`
  * only through this hook, so they never disagree about either.
  *

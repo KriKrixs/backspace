@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { Space, Channel, ChannelCategory, MemberWithUser, SpaceWithChannelsAndMembers, Role, SpaceFolder, SpaceLayoutItem, DmChannel, DmMessageWithUser, User, UpdateSpaceRequest, CreateSpaceRequest, UpdateChannelRequest } from '@backspace/shared';
-import { api, BackspaceApiClient, HttpError } from '../api/client';
+import { api, PeerVoxApiClient, HttpError } from '../api/client';
 import { JoinRequestRequiredError } from '../utils/joinErrors';
 import { resolveAssetUrl, normalizeUserAssets } from '../utils/assetUrls';
 import { userKey, isIssuedByHome, withUserUpdate, type IdentityFields, type PresenceSubject } from '../utils/identity';
@@ -1190,7 +1190,7 @@ export const useSpaceStore = create<SpaceState>((set, get) => ({
     set({ spaceLayout: items, _layoutUpdatedAt: now });
 
     // Push to ALL connected instances in parallel (browsing + remotes)
-    const targets: { origin: string; apiClient: BackspaceApiClient }[] = [
+    const targets: { origin: string; apiClient: PeerVoxApiClient }[] = [
       { origin: '', apiClient: api },
     ];
 

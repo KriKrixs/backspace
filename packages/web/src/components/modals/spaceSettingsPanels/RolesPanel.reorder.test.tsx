@@ -14,7 +14,7 @@ import { RolesPanel } from './RolesPanel';
 import { useSpaceStore, type TaggedSpace } from '../../../stores/spaceStore';
 import { useAuthStore } from '../../../stores/authStore';
 import { useUIStore } from '../../../stores/uiStore';
-import { api, HttpError, type BackspaceApiClient } from '../../../api/client';
+import { api, HttpError, type PeerVoxApiClient } from '../../../api/client';
 import { setApiForOriginResolver } from '../../../utils/crossStoreResolvers';
 import { PermissionBits, permissionsToString } from '../../../utils/permissions';
 
@@ -297,7 +297,7 @@ describe('a space on another instance', () => {
     });
     useAuthStore.getState().recordMyRow(ORBIT, 'moderator-local');
     const remoteUpdate = vi.fn(async () => ({ ...GUESTS, position: 2 }));
-    const remote = { roles: { update: remoteUpdate } } as unknown as BackspaceApiClient;
+    const remote = { roles: { update: remoteUpdate } } as unknown as PeerVoxApiClient;
     const homeUpdate = vi.spyOn(api.roles, 'update');
     setApiForOriginResolver((origin) => (origin === ORBIT ? remote : api));
 

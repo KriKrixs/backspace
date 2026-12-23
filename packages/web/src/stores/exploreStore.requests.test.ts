@@ -30,7 +30,7 @@ const { homeApi, instanceState, subscribers, connectedJoinOrigin } = vi.hoisted(
 
 vi.mock('../api/client', () => ({
   api: homeApi,
-  BackspaceApiClient: vi.fn(),
+  PeerVoxApiClient: vi.fn(),
 }));
 
 vi.mock('./instanceStore', () => {

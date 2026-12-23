@@ -1,9 +1,10 @@
 # Screenshots
 
-A tour of Backspace in action, taken from a live test instance. For a quick
+A tour of PeerVox in action. For a quick
 overview, see the [Screenshots section of the README](../README.md#screenshots).
 
-> Images are captured from the Electron desktop app; the web app is identical.
+> Taken in the web app, on two federated demo instances. The people, spaces and
+> camera pictures are made up. The desktop app shows the same interface.
 
 ## Voice & video
 
@@ -19,13 +20,13 @@ and live screen-shares, each labelled with its own resolution and frame rate.
 
 <div align="center">
   <img src="screenshots/voice-streams.webp" alt="A voice channel with several members streaming" width="900" /><br/>
-  <sub>Members can go live; others join with a <b>Watch Stream</b> button.</sub>
+  <sub>Members can go live; others join with a <b>Watch</b> button.</sub>
 </div>
 
 <br/>
 
 <div align="center">
-  <img src="screenshots/voice-call-pip.webp" alt="A voice channel with a picture-in-picture tile" width="900" /><br/>
+  <img src="screenshots/voice-call-pip.webp" alt="A text channel with the voice call in a floating tile" width="900" /><br/>
   <sub>Picture-in-Picture keeps the call visible while you browse other channels.</sub>
 </div>
 
@@ -39,8 +40,8 @@ and live screen-shares, each labelled with its own resolution and frame rate.
 <br/>
 
 <div align="center">
-  <img src="screenshots/gif-picker.webp" alt="The GIF picker open in a text channel" width="900" /><br/>
-  <sub>Built-in GIF search (Klipy) and an emoji picker.</sub>
+  <img src="screenshots/emoji-picker.webp" alt="The emoji picker open in a text channel" width="900" /><br/>
+  <sub>A searchable emoji picker. GIF search (Klipy) appears beside it once an admin adds an API key.</sub>
 </div>
 
 <br/>
@@ -53,8 +54,8 @@ and live screen-shares, each labelled with its own resolution and frame rate.
 ## Screen sharing
 
 <div align="center">
-  <img src="screenshots/screen-share-settings.webp" alt="The screen-share settings popover" width="900" /><br/>
-  <sub>Per-stream resolution, frame rate, content mode, codec (VP9 / H.264), and bitrate — within admin-set bounds.</sub>
+  <img src="screenshots/screen-share-settings.webp" alt="The screen-share dialog with its stream settings open" width="900" /><br/>
+  <sub>Per-stream resolution, frame rate, content mode, codec (VP9 / H.264), bitrate, and system audio — within admin-set bounds.</sub>
 </div>
 
 ## File sharing

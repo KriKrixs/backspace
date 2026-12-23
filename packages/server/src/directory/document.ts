@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { DirectoryDocument, DirectoryDocumentSpace } from '@backspace/shared';
+import { DEFAULT_INSTANCE_NAME } from '../utils/instanceName.js';
 
 /** Section 5 of the spec: the document never carries more than this. */
 export const DIRECTORY_MAX_SPACES = 200;
@@ -126,7 +127,7 @@ export function buildDirectoryDocument(sqlite: Database.Database, ctx: Directory
     schema: 1,
     origin: ctx.origin,
     instance: {
-      name: settings?.instance_name ?? 'Backspace',
+      name: settings?.instance_name ?? DEFAULT_INSTANCE_NAME,
       federatedRegistrationOpen: settings?.federated_registration_open === 1,
       version: ctx.version,
     },

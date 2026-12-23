@@ -64,7 +64,7 @@ describe('fetchSpaceInviteSnapshot', () => {
         icon: null,
         avatarColor: 'mint',
         memberCount: 12,
-        instanceName: 'Backspace',
+        instanceName: 'PeerVox',
       }),
     });
     const snap = await fetchSpaceInviteSnapshot('https://z.example', 'abc123');
@@ -75,7 +75,7 @@ describe('fetchSpaceInviteSnapshot', () => {
       icon: null,
       avatarColor: 'mint',
       memberCount: 12,
-      instanceName: 'Backspace',
+      instanceName: 'PeerVox',
     });
   });
 
@@ -175,7 +175,7 @@ describe('getLocalInviteSnapshot', () => {
     expect(getLocalInviteSnapshot('does-not-exist')).toBeNull();
   });
 
-  it('falls back to "Backspace" when no instance settings row exists', () => {
+  it('falls back to "PeerVox" when no instance settings row exists', () => {
     testDb.insert(schema.spaces).values({
       id: 'S2',
       name: 'NoSettings',
@@ -191,7 +191,7 @@ describe('getLocalInviteSnapshot', () => {
 
     const snap = getLocalInviteSnapshot('nosettings');
     expect(snap).not.toBeNull();
-    expect(snap?.instanceName).toBe('Backspace');
+    expect(snap?.instanceName).toBe('PeerVox');
     expect(snap?.memberCount).toBe(0);
   });
 });

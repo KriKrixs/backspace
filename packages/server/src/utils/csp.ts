@@ -8,7 +8,7 @@
  * needs their exact `ws://host:port` listed, and no build-time string can know
  * it.
  *
- * What this policy is and is not for. Backspace renders arbitrary user content
+ * What this policy is and is not for. PeerVox renders arbitrary user content
  * and federates with instances discovered at runtime, so `img-src`, `media-src`
  * and `connect-src` cannot be meaningfully constrained: a link embed pulls its
  * preview image from any site on the web, and a peer's API origin is not

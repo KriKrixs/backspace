@@ -14,7 +14,7 @@ import { RolesPanel } from './RolesPanel';
 import { useSpaceStore, type TaggedSpace } from '../../../stores/spaceStore';
 import { useAuthStore } from '../../../stores/authStore';
 import { useUIStore } from '../../../stores/uiStore';
-import { api, type BackspaceApiClient } from '../../../api/client';
+import { api, type PeerVoxApiClient } from '../../../api/client';
 import { setApiForOriginResolver } from '../../../utils/crossStoreResolvers';
 import { ALL_PERMISSIONS, PermissionBits, permissionsToString } from '../../../utils/permissions';
 
@@ -59,7 +59,7 @@ function remoteClient() {
     update: vi.fn(async () => HELPERS),
     delete: vi.fn(async () => ({ success: true })),
   };
-  return { client: { roles } as unknown as BackspaceApiClient, roles };
+  return { client: { roles } as unknown as PeerVoxApiClient, roles };
 }
 
 beforeEach(() => {

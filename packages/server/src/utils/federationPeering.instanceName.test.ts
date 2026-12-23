@@ -77,7 +77,7 @@ function applyMigrations(db: Database.Database): void {
 function seedInstanceSettings(): void {
   testDb.insert(schema.instanceSettings).values({
     id: 1,
-    instanceName: 'Local Backspace',
+    instanceName: 'Local PeerVox',
     instanceId: 'test-epoch-local',
     autoAcceptPeering: 1,
     registrationOpen: 1,
@@ -99,7 +99,7 @@ describe('performHandshake — persist remote instanceName', () => {
   });
 
   it('writes remote.instanceName from response body when handshake succeeds', async () => {
-    vi.stubGlobal('fetch', remotePeerStub({ accept: () => jsonResponse({ accepted: true, instanceName: 'Remote Backspace' }) }));
+    vi.stubGlobal('fetch', remotePeerStub({ accept: () => jsonResponse({ accepted: true, instanceName: 'Remote PeerVox' }) }));
 
     const { ensurePeered, _clearInFlightPeering } = await import('./federationPeering.js');
     _clearInFlightPeering();
@@ -108,7 +108,7 @@ describe('performHandshake — persist remote instanceName', () => {
     expect(result.status).toBe('active');
     const row = testDb.select().from(schema.federationPeers)
       .where(eq(schema.federationPeers.origin, 'https://remote.example')).get();
-    expect(row?.instanceName).toBe('Remote Backspace');
+    expect(row?.instanceName).toBe('Remote PeerVox');
     expect(row?.status).toBe('active');
   });
 

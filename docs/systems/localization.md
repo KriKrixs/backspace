@@ -1,6 +1,6 @@
 # Localization
 
-How Backspace is translated, and the rules every string, count, date and
+How PeerVox is translated, and the rules every string, count, date and
 error message follows so that the translations stay correct as the product
 moves. This spec is the contract; the foundation PR implements it and each
 surface sweep PR extends it.
@@ -111,8 +111,7 @@ Rules:
 | `uploads` | Transfer indicator, upload errors, crop dialog |
 | `desktop` | Renderer-side desktop strings: update banner, recovery notices, keybind setup |
 | `mobile` | Mobile shell, bottom navigation, screen titles |
-| `project` | The Backspace project hub page (`/backspace`) and its sidebar entry: header, the What's new, community, support, insights, report, host and desktop cards, the This instance section and the footer links |
-| `telemetry` | The one-time "say hi" ask and the instance-settings section for the optional daily usage ping |
+| `project` | The PeerVox project hub page (`/peervox`) and its sidebar entry: header, the What's new, community, support, report, host and desktop cards, the This instance section and the footer links |
 | `errors` | Localized messages for every `ErrorCode` in `packages/shared` |
 
 One JSON file per namespace per language. `common` is the default
@@ -584,27 +583,7 @@ configured yet; when one is, it points at `packages/web/src/locales` and
 
 ---
 
-## The landing page
-
-`site/` is outside i18next entirely, and deliberately. It is a static marketing
-page served by GitHub Pages with no bundler and no runtime: a translation there
-is a second HTML file, not a catalog. `site/index.html` is English,
-`site/ru/index.html` is Russian, and the two are an `hreflang` pair that each
-declare both plus an `x-default` pointing at the root. Both appear in
-`sitemap.xml` (`docs/systems/metrics.md` §3).
-
-What the two pages share is in `site/assets/`: `site.css` and `site.js`, linked
-by both, because neither says anything about language. The five strings the
-script would otherwise hardcode travel on `data-` attributes of the elements
-they belong to, and number formatting reads `document.documentElement.lang`
-rather than branching on a locale, so the Russian page groups thousands with a
-space without the script knowing which page it is on.
-
-Terminology on the Russian page follows `packages/web/src/locales/ru/` rather
-than being invented for the marketing copy: пространство, канал, демонстрация
-экрана, пиринг, личные сообщения. A reader who installs from that page and then
-opens the app should meet the same words twice. When a product noun changes in
-the app catalogs, the landing page is the second place to change it.
+## Fonts
 
 **The default design font covers Latin only.** Google Fonts publishes DM Sans
 with exactly two subsets, `latin` and `latin-ext`; there is no Cyrillic or CJK
@@ -630,18 +609,10 @@ treatment differs by script:
 - **English, German and Brazilian Portuguese** stay on DM Sans, whose `latin`
   subset covers the Portuguese diacritics.
 
-Each surface is internally consistent, although the landing page keeps a
-platform stack for Russian while the app uses Inter, so the same Russian words
-are set in different typefaces in the two places. A future language in a script
+A future language in a script
 DM Sans lacks needs its own `:lang()` pair of rules before release; the `zh`
 block is the template for a script without a vendorable face, the `ru` block for
 one with.
-
-Two things the page does not inherit from this document. It has no plural
-machinery, so a label under a stat tile is a bare nominative plural read as a
-column heading, not as a phrase agreeing with the number above it. And English
-house style forbids the em dash; Russian grammar requires тире where the copula
-is omitted, so the Russian page uses it and the English page does not.
 
 ## Adding a language
 
@@ -653,9 +624,3 @@ is omitted, so the Russian page uses it and the English page does not.
 
 Nothing else. If a fifth step turns out to be needed, the fix is to remove
 the need, not to document the step.
-
-The landing page is **not** part of this list. Shipping the app in a language
-does not oblige anyone to translate `site/`, and a `site/<lng>/` page can be
-added or dropped without touching a catalog. If a third one is ever added, that
-is the point to weigh generating the pages from a template against copying the
-markup a second time.

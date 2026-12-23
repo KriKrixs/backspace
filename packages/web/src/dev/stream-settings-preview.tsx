@@ -120,14 +120,14 @@ const SCENES: Record<string, Scene> = {
     preference: false,
   },
   'win11-on': {
-    caption: 'Desktop app, Windows 11: System Audio on, Backspace is left out',
+    caption: 'Desktop app, Windows 11: System Audio on, PeerVox is left out',
     origin: '',
     hostLimits: HOME_LIMITS,
     desktopPlatform: 'win32',
     ownAudio: 'excluded',
   },
   'mac-14-on': {
-    caption: 'Desktop app, macOS 14.2+: System Audio on, Backspace is left out',
+    caption: 'Desktop app, macOS 14.2+: System Audio on, PeerVox is left out',
     origin: '',
     hostLimits: HOME_LIMITS,
     desktopPlatform: 'darwin',
