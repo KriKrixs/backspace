@@ -1,4 +1,6 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render as renderBare, screen } from '@testing-library/react';
+import type React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DmChannel, MessageWithUser, User } from '@backspace/shared';
 import { useAuthStore } from '../../stores/authStore';
@@ -8,6 +10,9 @@ import { useSpaceStore } from '../../stores/spaceStore';
 import { useUIStore } from '../../stores/uiStore';
 import { copyImageToClipboard } from '../../utils/imageActions';
 import { Message } from './Message';
+
+// The author menu navigates, so every message needs a router.
+const render = (ui: React.ReactElement) => renderBare(ui, { wrapper: MemoryRouter });
 
 vi.mock('../../hooks/useWebSocket', () => ({ wsSend: vi.fn(() => true), wsSendAll: vi.fn() }));
 vi.mock('../../utils/imageActions', () => ({

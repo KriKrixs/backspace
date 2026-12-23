@@ -17,6 +17,8 @@ import { StreamWatchersBadge } from './StreamWatchersBadge';
 import { buildParticipantMenuItems } from './voiceMenuItems';
 import { VoiceStatusBadges, useVoiceStatusBadges } from './VoiceStatusBadges';
 import { useVoiceParticipantMeta } from '../../hooks/useVoiceParticipantMeta';
+import { pointAnchor } from '../../hooks/useFloatingPosition';
+import { resolveChannelPerson, usePersonMenu } from '../ui/usePersonMenu';
 import type { StreamTile as StreamTileType } from '../../hooks/useLiveKit';
 import type { TrackStatsSnapshot } from '../../hooks/useTrackStats';
 import {
@@ -247,6 +249,7 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
   const [qualityBadge, setQualityBadge] = useState<{ height: number; fps: number | null } | null>(null);
 
   const openContextMenu = useContextMenuStore((s) => s.open);
+  const buildPersonItems = usePersonMenu();
 
   const screenStat = stats?.videoTracks.find((track) =>
     track.source === 'screen_share'
@@ -444,13 +447,21 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
         );
       }
 
+      // Who is sharing comes first, as in every other voice menu.
+      if (!isLocal) {
+        items.unshift(...buildPersonItems(
+          resolveChannelPerson(currentVoiceChannelId, userId, { user, origin: userOrigin }),
+          pointAnchor(e.clientX, e.clientY),
+        ));
+      }
+
       if (layoutMenuItem) {
         items.unshift(layoutMenuItem, { key: 'layout-sep', type: 'separator' });
       }
 
       openContextMenu({ x: e.clientX, y: e.clientY }, items);
     },
-    [isLocal, isPaused, isAfk, userId, participant.identity, representsParticipant, currentVoiceChannelId, openContextMenu, t, layoutMenuItem],
+    [isLocal, isPaused, isAfk, userId, user, userOrigin, participant.identity, representsParticipant, currentVoiceChannelId, openContextMenu, buildPersonItems, t, layoutMenuItem],
   );
 
   const handleWatch = useCallback(() => {
