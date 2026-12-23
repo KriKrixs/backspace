@@ -7,12 +7,8 @@
 **A self-hosted communication platform you own. Text, voice, video, and federation.**
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-3da639.svg)](LICENSE)
-[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg)](https://www.typescriptlang.org/)
-[![Node.js](https://img.shields.io/badge/node-24_LTS-339933.svg)](https://nodejs.org/)
 [![Release](https://img.shields.io/github/v/release/PeerVox/PeerVox?color=16a34a&label=release)](https://github.com/PeerVox/PeerVox/releases)
 [![CI](https://github.com/PeerVox/PeerVox/actions/workflows/ci.yml/badge.svg)](https://github.com/PeerVox/PeerVox/actions/workflows/ci.yml)
-[![Security scans](https://github.com/PeerVox/PeerVox/actions/workflows/security.yml/badge.svg)](https://github.com/PeerVox/PeerVox/actions/workflows/security.yml)
-[![Security policy](https://img.shields.io/badge/security-policy-blue.svg)](SECURITY.md)
 
 **English** · [Русский](README.ru.md)
 
@@ -114,8 +110,10 @@ You own the server, the data, and the network it federates into.
 ### Communication
 - Real-time text channels over WebSocket, with `@mention` autocomplete and mention highlighting
 - Markdown formatting with syntax highlighting
-- Message reactions, replies, editing, deletion, and per-message mark-as-unread
-- Rich link embeds (YouTube, Vimeo, Spotify, and generic OpenGraph) with SSRF-protected scraping, plus GIF search (Klipy)
+- Message reactions, replies, editing, deletion, pinned messages, and per-message mark-as-unread
+- Personal stickers, static or animated
+- Incoming webhooks that accept Discord and Slack payloads
+- Rich link embeds (YouTube, Vimeo, Spotify, and generic OpenGraph) with SSRF-protected scraping, plus GIF search (Klipy, once an admin adds an API key)
 - Typing indicators, unread badges, and presence
 - Direct messages: 1-on-1 and group DMs (up to 10 people), with voice/video calls (ring, accept, reject)
 
@@ -128,7 +126,8 @@ You own the server, the data, and the network it federates into.
 - Screen-share viewer detection ("who's watching") and auto-ducking that lowers stream audio when someone speaks
 - Selective subscription: mute or stop watching any camera or stream to save bandwidth
 - Push-to-talk and fully customizable keybinds (including mouse buttons), in the browser and the desktop app
-- Picture-in-Picture for voice and video
+- Voice activation with an adjustable threshold, and an AFK button that mutes, deafens and pauses your camera and screen share
+- Movable call tiles with a stage or grid layout, and Picture-in-Picture
 
 ### Organization
 - Spaces with channel categories
@@ -161,12 +160,13 @@ You own the server, the data, and the network it federates into.
 - Background workers for outbox delivery, file download, peer health, and cleanup
 
 ### Platform
-- File uploads with image thumbnails (via `sharp`), drag-and-drop and paste-to-upload, and in-app avatar/banner cropping
+- File uploads, on disk or in an S3-compatible bucket, with image thumbnails (via `sharp`), drag-and-drop and paste-to-upload, and in-app avatar/banner cropping
 - Message search with `from:`, `has:`, `before:`, and `after:` filters, plus jump-to-message
 - Admin panel: instance settings, user management, registration controls, storage management, and federation/peering, plus granular streaming controls (a per-resolution by per-frame-rate bitrate matrix, min/max caps, quality-slider step, and an optional user-set-bitrate mode)
 - Automatic SQLite backups (pre-migration, scheduled, and manual) with restore tooling
 - Electron desktop app (Windows, macOS, Linux) with global keybinds (push-to-talk, mute, deafen) and activity detection
-- Native desktop notifications and unread badge counts
+- Native desktop notifications, Web Push in the browser and on phones, and unread badge counts
+- Interface in English, German, Portuguese, Russian and Chinese
 - Mobile-responsive web UI with a dedicated touch layout (bottom navigation, swipe gestures, full-screen views)
 - Installable PWA: add it to your phone's home screen to run it as a standalone app, with service-worker caching and an offline message queue (messages send once you reconnect)
 - Account management: password change and account deletion with safeguards
@@ -579,6 +579,7 @@ The most important:
 | `APP_PORT`           | no       | auto        | `proxy`/`tunnel` only: host loopback port the app is published on |
 | `PORT`               | no       | `3000`      | App listen port (behind Caddy in Docker) |
 | `HOST`               | no       | `0.0.0.0`   | Bind address |
+| `TRUSTED_PROXY_ADDRESSES` | `proxy`/`tunnel` only | set for bundled Caddy | Source address of your proxy or tunnel as the app sees it. See [Deployment modes](#deployment-modes). |
 | `REGISTRATION_OPEN`  | no       | `true`      | Set `false` to close signups after setup |
 | `MAX_UPLOAD_SIZE`    | no       | `104857600` | Max upload size in bytes (100 MB; 90 MB in `tunnel` mode) |
 | `STORAGE_BACKEND`    | no       | `local` | Store finalized media on disk or in a private S3 or S3-compatible bucket. See [S3 setup and migration](docs/systems/deployment.md#upload-storage). |
@@ -597,7 +598,7 @@ The Docker Compose file bundles one. Enable it by setting these in `.env`:
 
 ```bash
 COMPOSE_PROFILES=voice
-LIVEKIT_URL=wss://your-domain
+LIVEKIT_URL=wss://your-domain/livekit
 LIVEKIT_API_KEY=your-api-key
 LIVEKIT_API_SECRET=your-api-secret
 ```
@@ -613,8 +614,8 @@ uploads, search); only voice/video channels won't connect.
 PeerVox instances can peer with each other so users on different servers can
 become friends, DM, and call across instances, while each instance stays
 independently owned and operated. Peering is mutual and authenticated with
-HMAC-signed requests; identities are addressed as `username@instance`. Manage
-peers from the **Connections** panel in settings. The protocol is documented in
+HMAC-signed requests; identities are addressed as `username@instance`. Admins
+manage peers under **Settings → Instance → Federation**. The protocol is documented in
 [`docs/systems/federation.md`](docs/systems/federation.md) and
 [`docs/systems/client-federation.md`](docs/systems/client-federation.md).
 
@@ -700,7 +701,7 @@ Yes. It gives you a Discord-style experience (spaces, channels, roles, voice,
 video, screen sharing, DMs, friends) that you run entirely on your own server, so
 you own the data and set the rules.
 
-**How is it different from Revolt, Spacebar, Matrix, or Mumble?**
+**How is it different from Stoat (formerly Revolt), Spacebar, Matrix, or Mumble?**
 See the full [comparison](docs/comparison.md), including where each of those is the
 better choice. In short: PeerVox pairs a Discord-style client with a serious
 voice and screen-share control surface and optional server-to-server federation.
@@ -712,7 +713,7 @@ connection inspector. Voice and video use [LiveKit](https://livekit.io/) and are
 optional; text, federation, DMs, and everything else run fully without them.
 
 **Can I self-host it on a Raspberry Pi?**
-Yes. The installer pulls a prebuilt multi-architecture image (amd64 and arm64), so
+Yes, on a 64-bit system. The installer pulls a prebuilt multi-architecture image (amd64 and arm64), so
 low-power and ARM boxes skip the heavy local build.
 
 **Is it really open source?**

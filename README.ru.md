@@ -7,10 +7,7 @@
 **Платформа для общения, которую вы держите у себя. Текст, голос, видео и федерация.**
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-3da639.svg)](LICENSE)
-[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg)](https://www.typescriptlang.org/)
-[![Node.js](https://img.shields.io/badge/node-24_LTS-339933.svg)](https://nodejs.org/)
 [![Release](https://img.shields.io/github/v/release/PeerVox/PeerVox?color=16a34a&label=release)](https://github.com/PeerVox/PeerVox/releases)
-[![Security policy](https://img.shields.io/badge/security-policy-blue.svg)](SECURITY.md)
 
 [English](README.md) · **Русский**
 

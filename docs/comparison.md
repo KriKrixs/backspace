@@ -1,7 +1,7 @@
 # PeerVox compared to other chat platforms
 
 This page is an honest look at how PeerVox fits next to the tools people usually
-weigh against it: Discord, Revolt, Spacebar, Matrix/Element, and Mumble. It
+weigh against it: Discord, Stoat (formerly Revolt), Spacebar, Matrix/Element, and Mumble. It
 includes the places where those tools are the better choice. Feature sets change,
 so verify current details on each project before you decide, and open an issue if
 anything here is out of date.
@@ -14,7 +14,7 @@ you better.
 
 ## Feature matrix
 
-| | PeerVox | Discord | Revolt | Spacebar | Matrix / Element | Mumble |
+| | PeerVox | Discord | Stoat | Spacebar | Matrix / Element | Mumble |
 |---|---|---|---|---|---|---|
 | Self-hostable | Yes | No | Yes | Yes | Yes | Yes |
 | Open source | Yes (AGPL-3.0) | No | Yes | Yes | Yes | Yes |
@@ -41,16 +41,16 @@ control of the server, the data, and the rules. If you want the biggest communit
 and the deepest bot ecosystem, use Discord. If you want to own your instance, use
 PeerVox.
 
-## PeerVox vs Revolt
+## PeerVox vs Stoat
 
-Revolt is the closest peer: an open-source, self-hostable, Discord-style chat with
+Stoat, called Revolt until 2025, is the closest peer: an open-source, self-hostable, Discord-style chat with
 an active community and a Rust backend. The main differences are the media stack
 and federation. PeerVox is built around a full voice and video control surface
 (per-stream codec, bitrate, and resolution, RNNoise, a live connection inspector,
 screen share up to 4K/120fps within admin limits) and supports peering independent
 instances. If high-quality voice and screen sharing or cross-instance federation
 are central to you, PeerVox is aimed squarely at that. If you want a larger
-existing community and a longer track record, look at Revolt.
+existing community and a longer track record, look at Stoat.
 
 ## PeerVox vs Spacebar
 
