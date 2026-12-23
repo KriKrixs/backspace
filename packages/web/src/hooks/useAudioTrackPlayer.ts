@@ -5,6 +5,12 @@ interface UseAudioTrackPlayerOptions {
   track: MediaStreamTrack | null;
   volume: number;  // final computed value, 0.0 – 4.0+
   muted: boolean;  // deafen, stream mute, etc.
+  /**
+   * Which output bus to play through. `'stream'` routes screen-share audio
+   * through AudioManager's separate stream AudioContext (its own `setSinkId`
+   * binding); `'voice'` (default) uses the main bus for mic audio.
+   */
+  bus?: 'voice' | 'stream';
 }
 
 /**
@@ -22,14 +28,15 @@ interface UseAudioTrackPlayerOptions {
  * This gives us:
  *   - Chrome compatibility (muted <audio> keep-alive)
  *   - No ducking (all elements are muted, only Web Audio produces sound)
- *   - Clean mixing (single ctx.destination for all tracks)
+ *   - Clean mixing (one master bus per output device: voice/effects on
+ *     `ctx`, screen-share audio on the separate stream context)
  *   - Full volume range (0.0 – 4.0+) via GainNode
  *   - Smooth transitions via setTargetAtTime (no clicks/pops)
  */
 export function useAudioTrackPlayer(
   opts: UseAudioTrackPlayerOptions,
 ): React.RefObject<HTMLAudioElement> {
-  const { track, volume, muted } = opts;
+  const { track, volume, muted, bus = 'voice' } = opts;
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
@@ -72,7 +79,19 @@ export function useAudioTrackPlayer(
     }
 
     // --- Web Audio pipeline for actual output ---
-    const ctx = AudioManager.getInstance().ensureContext();
+    // Screen-share audio plays through the stream bus (separate AudioContext
+    // with its own output device); mic audio stays on the main bus.
+    const am = AudioManager.getInstance();
+    const ctx = bus === 'stream' ? am.ensureStreamContext() : am.ensureContext();
+    // A freshly created context starts suspended, so no audio flows until
+    // it resumes. Resume so playback starts; the sink binding was already
+    // applied at context creation (setSinkId semantics are browser-dependent
+    // — Chrome 159 resolves it on a suspended context and keeps the id).
+    // Fire-and-forget: the graph is built either way and audio flows once
+    // the context runs.
+    if (bus === 'stream') {
+      am.resumeStreamContext().catch(() => {});
+    }
 
     const stream = new MediaStream([track]);
     const source = ctx.createMediaStreamSource(stream);
@@ -84,7 +103,7 @@ export function useAudioTrackPlayer(
     gain.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.015);
 
     source.connect(gain);
-    gain.connect(AudioManager.getInstance().getMasterOutput());
+    gain.connect(bus === 'stream' ? am.getStreamMasterOutput() : am.getMasterOutput());
 
     sourceRef.current = source;
     gainRef.current = gain;
@@ -95,16 +114,24 @@ export function useAudioTrackPlayer(
       sourceRef.current = null;
       gainRef.current = null;
     };
-  }, [track]);
+  }, [track, bus]);
 
   // Effect 2: Update gain when volume or muted changes (no graph rebuild)
   useEffect(() => {
     if (!gainRef.current) return;
 
-    const ctx = AudioManager.getInstance().ensureContext();
+    const am = AudioManager.getInstance();
+    const ctx = bus === 'stream' ? am.ensureStreamContext() : am.ensureContext();
+    // Unmuting after the stream context was suspended (Safari drops
+    // silent contexts) must resume it, or the restored gain plays into
+    // a suspended context. Fire-and-forget: the ramp is applied either
+    // way and audio flows once the context runs.
+    if (bus === 'stream' && !muted) {
+      am.resumeStreamContext().catch(() => {});
+    }
     const targetGain = muted ? 0 : volume;
     gainRef.current.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.015);
-  }, [volume, muted]);
+  }, [volume, muted, bus]);
 
   return audioRef;
 }

@@ -3,6 +3,8 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
+import http from 'node:http';
+import https from 'node:https';
 import { devCspPreamble } from './src/build/devCsp';
 import { preloadStartupChunks } from './src/build/startupChunks';
 import { PRECACHE_GLOB_PATTERNS, PRECACHE_MAX_FILE_BYTES } from './src/build/precache';
@@ -63,15 +65,30 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: {
-      '/api': {
-        target: 'http://localhost:3005',
-        changeOrigin: true,
-      },
-      '/ws': {
-        target: 'ws://localhost:3005',
-        ws: true,
-      },
-    },
+    proxy: (() => {
+      const apiTarget = process.env.VITE_API_TARGET || 'http://localhost:3005';
+      const wsTarget = apiTarget.replace(/^http/, 'ws');
+      // Vite's WS proxy upgrades without SNI, so a remote behind a
+      // hostname-based TLS terminator (e.g. Caddy) serves its fallback
+      // self-signed cert and the handshake fails. Pin the servername to
+      // the target host so the right certificate is presented.
+      const agent = wsTarget.startsWith('wss://')
+        ? new https.Agent({ servername: new URL(wsTarget).hostname })
+        : new http.Agent();
+      return {
+        '/api': {
+          target: apiTarget,
+          changeOrigin: true,
+        },
+        '/ws': {
+          target: wsTarget,
+          ws: true,
+          // Rewrite Host to the target's: the remote 404s upgrades whose
+          // Host is the dev origin (localhost:5173).
+          changeOrigin: true,
+          agent,
+        },
+      };
+    })(),
   },
 });

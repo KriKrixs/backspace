@@ -50,6 +50,23 @@
       },
       "testSound": "播放测试声音"
     },
+    "streamOutput": {
+      "title": "直播输出设备",
+      "checkingAccess": "正在检查音频权限…",
+      "device": {
+        "followVoice": "与语音输出相同",
+        "systemDefault": "系统默认",
+        "unsupported": "此浏览器不支持选择输出设备。音频将通过系统默认设备播放。"
+      },
+      "volume": {
+        "label": "流输出音量"
+      },
+      "permissionPrompt": {
+        "description": "请授予麦克风权限以列出输出设备（浏览器要求先获得麦克风权限方可读取输出设备名称）。",
+        "enable": "允许音频权限"
+      },
+      "testSound": "播放测试声音"
+    },
     "video": {
       "title": "视频",
       "checkingAccess": "正在检查摄像头权限…",

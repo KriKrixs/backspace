@@ -19,6 +19,7 @@ function AudioTrackElement({
   someoneIsSpeaking,
   attenuationEnabled,
   attenuationStrength,
+  bus = 'voice',
 }: {
   track: MediaStreamTrack | null;
   globalVolume: number;
@@ -29,6 +30,7 @@ function AudioTrackElement({
   someoneIsSpeaking: boolean;
   attenuationEnabled: boolean;
   attenuationStrength: number;
+  bus?: 'voice' | 'stream';
 }) {
   const globalScale = globalVolume / 100;
   const sourceScale = perSourceVolume / 100;
@@ -45,6 +47,7 @@ function AudioTrackElement({
     track,
     volume: finalVolume,
     muted: shouldMute,
+    bus,
   });
 
   // The <audio> element is always muted — it serves only as a Chrome
@@ -62,7 +65,8 @@ function AudioTrackElement({
  * VoiceGrid / VoiceUser / StreamTile are not rendered.
  *
  * All audio is routed through the Web Audio API (GainNodes connected
- * to a shared AudioContext.destination). Muted <audio> elements serve
+ * to a master bus — the voice context for mic tracks, the separate
+ * stream context for screen-share audio). Muted <audio> elements serve
  * as Chrome keep-alives for WebRTC tracks but produce no sound.
  */
 export function GlobalAudioRenderer() {
@@ -71,6 +75,7 @@ export function GlobalAudioRenderer() {
   const spaceDeafenedUserIds = useVoiceStore((s) => s.spaceDeafenedUserIds);
   const currentVoiceChannelId = useVoiceStore((s) => s.currentVoiceChannelId);
   const outputVolume = useVoiceStore((s) => s.outputVolume);
+  const streamOutputVolume = useVoiceStore((s) => s.streamOutputVolume);
   const participantVolumes = useVoiceStore((s) => s.participantVolumes);
   const streamVolumes = useVoiceStore((s) => s.streamVolumes);
   const participantMutes = useVoiceStore((s) => s.participantMutes);
@@ -117,11 +122,17 @@ export function GlobalAudioRenderer() {
               />
             )}
 
-            {/* Screen share audio — only when user opted in to watch */}
+            {/* Screen share audio — only when user opted in to watch.
+                Plays through the stream bus, so it follows the separate
+                stream output device instead of the voice output device.
+                The global volume is the voice output volume multiplied by
+                the stream-specific volume, so the global slider still
+                scales streams and existing users keep their previous
+                loudness (streamOutputVolume defaults to 100). */}
             {p.screenAudioTrack && watchingStreams.has(p.userId) && (
               <AudioTrackElement
                 track={p.screenAudioTrack}
-                globalVolume={outputVolume}
+                globalVolume={(outputVolume * streamOutputVolume) / 100}
                 perSourceVolume={streamVol}
                 isDeafened={isDeafened}
                 isMuted={isStreamMuted}
@@ -129,6 +140,7 @@ export function GlobalAudioRenderer() {
                 someoneIsSpeaking={someoneIsSpeaking}
                 attenuationEnabled={streamAttenuationEnabled}
                 attenuationStrength={streamAttenuationStrength}
+                bus="stream"
               />
             )}
           </React.Fragment>

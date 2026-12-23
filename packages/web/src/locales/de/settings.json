@@ -50,6 +50,23 @@
       },
       "testSound": "Testton abspielen"
     },
+    "streamOutput": {
+      "title": "Stream-Ausgabegerät",
+      "checkingAccess": "Audiozugriff wird geprüft…",
+      "device": {
+        "followVoice": "Wie Sprachausgabe",
+        "systemDefault": "Systemstandard",
+        "unsupported": "Dieser Browser unterstützt die Auswahl eines Ausgabegeräts nicht. Der Ton wird über den Systemstandard ausgegeben."
+      },
+      "volume": {
+        "label": "Lautstärke für Stream-Ausgabe"
+      },
+      "permissionPrompt": {
+        "description": "Erlaube den Mikrofonzugriff, um Ausgabegeräte aufzulisten (Browser zeigen Ausgabegerätenamen nur mit Mikrofonzugriff an).",
+        "enable": "Audiozugriff erlauben"
+      },
+      "testSound": "Testton abspielen"
+    },
     "video": {
       "title": "Video",
       "checkingAccess": "Kamerazugriff wird geprüft…",

@@ -7,6 +7,7 @@ import { clampThresholdDb, VOICE_GATE_DEFAULT_THRESHOLD_DB } from '../audio/voic
 import { useSpaceStore, getChannelOrigin, getMyUserIdForOrigin } from './spaceStore';
 import { isElectron } from '../platform/platform';
 import { resumeAfkMedia } from '../utils/voiceActions';
+import { STREAM_OUTPUT_FOLLOW_VOICE } from '../utils/outputDeviceIds';
 import { NOTHING_HIDDEN, type OwnViewHidden } from '../utils/ownView';
 import { EMPTY_ARRANGEMENT, type TileArrangement, type VoiceLayout } from '../utils/tileArrangement';
 
@@ -138,8 +139,18 @@ export interface VoiceState {
   setConnectionQuality: (q: VoiceConnectionQuality, identity?: string) => void;
   inputVolume: number;  // 0-200 (100 = default)
   outputVolume: number; // 0-200 (100 = default)
+  /** Global volume for remote screen-share audio only; independent of
+   * `outputVolume` (voice + sound effects). 0-200 (100 = default). */
+  streamOutputVolume: number;
+  setStreamOutputVolume: (volume: number) => void;
   inputDeviceId: string;
   outputDeviceId: string;
+  /**
+   * Output device for remote screen-share audio only. `STREAM_OUTPUT_FOLLOW_VOICE`
+   * (the default) follows `outputDeviceId`; `'default'` is the system default;
+   * any other value is a concrete device id independent of the voice output.
+   */
+  streamOutputDeviceId: string;
   cameraDeviceId: string | null; // null = auto-select on next camera enable
   focusedParticipantId: string | null;
   /** How the call surface lays out its tiles on desktop. Persisted. */
@@ -223,6 +234,7 @@ export interface VoiceState {
   setOutputVolume: (volume: number) => void;
   setInputDevice: (deviceId: string) => void;
   setOutputDevice: (deviceId: string) => void;
+  setStreamOutputDevice: (deviceId: string) => void;
   setCameraDeviceId: (deviceId: string | null) => void;
   pruneStaleDevices: () => Promise<void>;
   pttActive: boolean;
@@ -375,8 +387,10 @@ export const useVoiceStore = create<VoiceState>()(
       connectionQualities: new Map(),
       inputVolume: 100,
       outputVolume: 100,
+      streamOutputVolume: 100,
       inputDeviceId: 'default',
       outputDeviceId: 'default',
+      streamOutputDeviceId: STREAM_OUTPUT_FOLLOW_VOICE,
       cameraDeviceId: null,
       focusedParticipantId: null,
       voiceLayout: 'stage',
@@ -627,10 +641,14 @@ export const useVoiceStore = create<VoiceState>()(
         AudioManager.getInstance().setInputVolume(volume);
       },
       setOutputVolume: (volume) => set({ outputVolume: volume }),
-      
+
+      setStreamOutputVolume: (volume) => set({ streamOutputVolume: volume }),
+
       setInputDevice: (deviceId) => set({ inputDeviceId: deviceId }),
 
       setOutputDevice: (deviceId) => set({ outputDeviceId: deviceId }),
+
+      setStreamOutputDevice: (deviceId) => set({ streamOutputDeviceId: deviceId }),
 
       setCameraDeviceId: (deviceId) => set({ cameraDeviceId: deviceId }),
 
@@ -657,6 +675,11 @@ export const useVoiceStore = create<VoiceState>()(
           }
           if (audioOutIds.size > 0 && s.outputDeviceId !== 'default' && !audioOutIds.has(s.outputDeviceId)) {
             next.outputDeviceId = 'default';
+          }
+          if (audioOutIds.size > 0 && s.streamOutputDeviceId !== 'default'
+            && s.streamOutputDeviceId !== STREAM_OUTPUT_FOLLOW_VOICE
+            && !audioOutIds.has(s.streamOutputDeviceId)) {
+            next.streamOutputDeviceId = STREAM_OUTPUT_FOLLOW_VOICE;
           }
           if (videoInIds.size > 0 && s.cameraDeviceId !== null && !videoInIds.has(s.cameraDeviceId)) {
             next.cameraDeviceId = null;
@@ -974,8 +997,10 @@ export const useVoiceStore = create<VoiceState>()(
         connectionQualities: new Map(),
         inputVolume: 100,
         outputVolume: 100,
+        streamOutputVolume: 100,
         inputDeviceId: 'default',
         outputDeviceId: 'default',
+        streamOutputDeviceId: STREAM_OUTPUT_FOLLOW_VOICE,
         cameraDeviceId: null,
         focusedParticipantId: null,
         tileArrangement: EMPTY_ARRANGEMENT,
@@ -1081,8 +1106,10 @@ export const useVoiceStore = create<VoiceState>()(
         isDeafened: state.afkPreviousAudio?.isDeafened ?? state.isDeafened,
         inputVolume: state.inputVolume,
         outputVolume: state.outputVolume,
+        streamOutputVolume: state.streamOutputVolume,
         inputDeviceId: state.inputDeviceId,
         outputDeviceId: state.outputDeviceId,
+        streamOutputDeviceId: state.streamOutputDeviceId,
         cameraDeviceId: state.cameraDeviceId,
         screenShareConfig: state.screenShareConfig,
         lastScreenShareSourceId: state.lastScreenShareSourceId,

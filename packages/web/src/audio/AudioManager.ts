@@ -3,6 +3,7 @@ import rnnoiseWorkletPath from '@sapphi-red/web-noise-suppressor/rnnoiseWorklet.
 import rnnoiseWasmPath from '@sapphi-red/web-noise-suppressor/rnnoise.wasm?url';
 import rnnoiseWasmSimdPath from '@sapphi-red/web-noise-suppressor/rnnoise_simd.wasm?url';
 import voiceGateWorkletPath from './voiceGate.worklet.ts?worker&url';
+import { STREAM_OUTPUT_FOLLOW_VOICE } from '../utils/outputDeviceIds';
 import {
   resolveVoiceGateConfig,
   VOICE_GATE_DEFAULT_THRESHOLD_DB,
@@ -21,6 +22,11 @@ export interface VoiceLevel {
   active: boolean;
 }
 
+/** `AudioContext` with the (non-standard, Chrome/Edge/Firefox) `setSinkId` API. */
+interface SinkCapableAudioContext extends AudioContext {
+  setSinkId(sinkId: string): Promise<void>;
+}
+
 export class AudioManager {
   private static instance: AudioManager | null = null;
   private ctx: AudioContext | null = null;
@@ -31,13 +37,39 @@ export class AudioManager {
   private analyser: AnalyserNode | null = null;
   private masterCompressor: DynamicsCompressorNode | null = null;
   private masterBoost: GainNode | null = null;
-  
+
+  // Second output bus for screen-share audio only. A separate AudioContext
+  // is the only way to route one class of audio to a different device:
+  // `setSinkId` is per-context, not per-node. Voice, sound effects and the
+  // mic pipeline stay on `ctx`; remote screen-share audio plays through
+  // `streamCtx` so the two outputs can be picked independently.
+  private streamCtx: AudioContext | null = null;
+  private streamMasterCompressor: DynamicsCompressorNode | null = null;
+  private streamMasterBoost: GainNode | null = null;
+  private streamKeepAliveOscillator: OscillatorNode | null = null;
+
   private currentInputDeviceId: string = 'default';
   private desiredOutputDeviceId: string = 'default';
+  // `STREAM_OUTPUT_FOLLOW_VOICE` means the stream bus mirrors
+  // `desiredOutputDeviceId`; any other value is the stream bus's own
+  // desired sink ('default' = system default, otherwise a device id).
+  private desiredStreamOutputDeviceId: string = STREAM_OUTPUT_FOLLOW_VOICE;
+  // Per-bus apply queues. `setSinkId` can reject transiently (e.g.
+  // NotFoundError while a device is enumerated but not yet bindable);
+  // serializing applies and retrying inside the queue keeps a stale
+  // apply from clobbering a newer pick and a failed pick from leaving
+  // the context on its previous sink while the store believes the new
+  // one. Each queued apply reads the *current* desired id at run time.
+  private outputApplyChain: Promise<void> = Promise.resolve();
+  private streamApplyChain: Promise<void> = Promise.resolve();
   private currentStream: MediaStream | null = null;
   private isInitialized = false;
   
   private listeners: Set<() => void> = new Set();
+  // Stream-context counterpart of `listeners`: notified when `streamCtx`
+  // transitions to 'running'. Kept separate so stream resumes do not
+  // re-sync the mic pipeline (the `onResumed` consumers).
+  private streamListeners: Set<() => void> = new Set();
   private soundBuffers: Map<string, AudioBuffer> = new Map();
   private voiceEchoCancellation = true;
   private voiceNoiseSuppression = true;
@@ -157,8 +189,54 @@ export class AudioManager {
     this.applyOutputDevice();
   }
 
+  private initStreamContext() {
+    if (this.streamCtx) return;
+    const AudioContextClass = window.AudioContext
+      || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    this.streamCtx = new AudioContextClass({ sampleRate: 48000 });
+
+    // Same master chain as the voice bus (boost → limiter → destination),
+    // so screen-share audio gets the same loudness and peak protection.
+    this.streamMasterCompressor = this.streamCtx.createDynamicsCompressor();
+    this.streamMasterCompressor.threshold.value = -1;
+    this.streamMasterCompressor.knee.value = 0.5;
+    this.streamMasterCompressor.ratio.value = 4;
+    this.streamMasterCompressor.attack.value = 0.0005;
+    this.streamMasterCompressor.release.value = 0.01;
+    this.streamMasterBoost = this.streamCtx.createGain();
+    this.streamMasterBoost.gain.value = 1.41; // +3dB
+    this.streamMasterBoost.connect(this.streamMasterCompressor);
+    this.streamMasterCompressor.connect(this.streamCtx.destination);
+
+    // Same keep-alive as the voice bus: Safari suspends a context it
+    // detects as silent (e.g. while every stream track is muted), which
+    // would silence playback on unmute. A sub-bass oscillator at
+    // near-zero gain keeps the rendering thread alive without producing
+    // audible sound.
+    this.streamKeepAliveOscillator = this.streamCtx.createOscillator();
+    this.streamKeepAliveOscillator.frequency.value = 20;
+    const streamKeepAliveGain = this.streamCtx.createGain();
+    streamKeepAliveGain.gain.value = 0.00001;
+    this.streamKeepAliveOscillator.connect(streamKeepAliveGain);
+    streamKeepAliveGain.connect(this.streamCtx.destination);
+    this.streamKeepAliveOscillator.start();
+
+    this.streamCtx.onstatechange = () => {
+      console.log(`[AudioManager] Stream context state: ${this.streamCtx?.state}`);
+      if (this.streamCtx?.state === 'running') {
+        this.notifyStreamResumed();
+      }
+    };
+
+    // Apply pending stream output device selection (user preference loaded
+    // before context creation).
+    this.applyStreamOutputDevice();
+  }
+
   /**
-   * Routes all Web Audio output to the specified device via AudioContext.setSinkId().
+   * Routes voice (remote microphones) and sound effects to the specified
+   * device via AudioContext.setSinkId(). Screen-share audio uses its own
+   * context and `setStreamOutputDevice`.
    * This is the ONLY correct way to switch output devices when using a custom Web Audio
    * pipeline — LiveKit's switchActiveDevice('audiooutput') targets <audio> elements
    * which we deliberately kill via MutationObserver.
@@ -166,16 +244,75 @@ export class AudioManager {
   async setOutputDevice(deviceId: string): Promise<void> {
     this.desiredOutputDeviceId = deviceId;
     await this.applyOutputDevice();
+    // While the stream bus follows the voice output, a voice change is
+    // also a stream change — including changes made from the quick
+    // output popup, which only calls this setter.
+    if (this.desiredStreamOutputDeviceId === STREAM_OUTPUT_FOLLOW_VOICE) {
+      await this.applyStreamOutputDevice();
+    }
   }
 
-  private async applyOutputDevice(): Promise<void> {
+  private applyOutputDevice(): Promise<void> {
+    this.outputApplyChain = this.outputApplyChain.then(() => this.applyOutputDeviceOnce());
+    return this.outputApplyChain;
+  }
+
+  private async applyOutputDeviceOnce(): Promise<void> {
     if (!this.ctx || !('setSinkId' in this.ctx)) return;
-    try {
-      const sinkId = this.desiredOutputDeviceId === 'default' ? '' : this.desiredOutputDeviceId;
-      await (this.ctx as any).setSinkId(sinkId);
-      console.log(`[AudioManager] Output device set to: ${this.desiredOutputDeviceId}`);
-    } catch (err) {
-      console.error('[AudioManager] Failed to set output device:', err);
+    const sinkId = this.desiredOutputDeviceId === 'default' ? '' : this.desiredOutputDeviceId;
+    await this.setSinkIdWithRetry(this.ctx, sinkId, 'output');
+  }
+
+  /**
+   * Routes screen-share audio to the specified device via the stream
+   * context's `setSinkId()`. Independent of `setOutputDevice` (voice and
+   * sound effects): each context keeps its own sink binding.
+   */
+  async setStreamOutputDevice(deviceId: string): Promise<void> {
+    this.desiredStreamOutputDeviceId = deviceId;
+    await this.applyStreamOutputDevice();
+  }
+
+  private applyStreamOutputDevice(): Promise<void> {
+    this.streamApplyChain = this.streamApplyChain.then(() => this.applyStreamOutputDeviceOnce());
+    return this.streamApplyChain;
+  }
+
+  private async applyStreamOutputDeviceOnce(): Promise<void> {
+    if (!this.streamCtx || !('setSinkId' in this.streamCtx)) return;
+    const effective = this.desiredStreamOutputDeviceId === STREAM_OUTPUT_FOLLOW_VOICE
+      ? this.desiredOutputDeviceId
+      : this.desiredStreamOutputDeviceId;
+    const sinkId = effective === 'default' ? '' : effective;
+    await this.setSinkIdWithRetry(this.streamCtx, sinkId, 'stream');
+  }
+
+  /**
+   * `setSinkId` can reject transiently — e.g. `NotFoundError` while a
+   * device is enumerated but not yet bindable. A swallowed rejection
+   * would leave the context on its previous sink while the store
+   * believes the new one, so retry with backoff. The desired id is
+   * captured by the caller, but the apply queue serializes calls, so a
+   * newer pick cannot be clobbered by a stale retry.
+   */
+  private async setSinkIdWithRetry(
+    ctx: AudioContext,
+    sinkId: string,
+    bus: 'output' | 'stream',
+  ): Promise<void> {
+    const delaysMs = [150, 400];
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await (ctx as SinkCapableAudioContext).setSinkId(sinkId);
+        console.log(`[AudioManager] ${bus === 'output' ? 'Output' : 'Stream output'} device set to: ${sinkId || 'default'}`);
+        return;
+      } catch (err) {
+        if (attempt >= delaysMs.length) {
+          console.error(`[AudioManager] Failed to set ${bus} device:`, err);
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, delaysMs[attempt]));
+      }
     }
   }
 
@@ -188,14 +325,61 @@ export class AudioManager {
     this.listeners.forEach(cb => cb());
   }
 
+  /** Subscribe to `streamCtx` transitions to 'running'. */
+  onStreamResumed(cb: () => void) {
+    this.streamListeners.add(cb);
+    return () => this.streamListeners.delete(cb);
+  }
+
+  private notifyStreamResumed() {
+    this.streamListeners.forEach(cb => cb());
+  }
+
   async resumeContext() {
     if (!this.ctx) this.initContext();
     if (this.ctx && this.ctx.state === 'suspended') {
       try {
         await this.ctx.resume();
         console.log('[AudioManager] AudioContext resumed.');
+        // Re-apply the sink: a context created while suspended may not
+        // have taken the applyOutputDevice() call in initContext, and
+        // re-issuing setSinkId with the desired id is harmless.
+        await this.applyOutputDevice();
       } catch (err) {
         console.error('[AudioManager] Failed to resume context:', err);
+      }
+    }
+    // The stream context is independent and may be suspended even when
+    // the voice context is not (e.g. after a tab switch). Resume it too
+    // so a first interaction brings both buses back, not just voice.
+    // No-op when it does not exist yet: it is created lazily on first
+    // stream use, and creating it here would pay for a context a user
+    // who never watches a stream does not need.
+    if (this.streamCtx) {
+      // Fire-and-forget: a stream resume() that never settles (e.g. blocked
+      // by an autoplay policy) must not hang callers that only need the
+      // voice context — playSound, joining voice, toggleMic.
+      void this.resumeStreamContext();
+    }
+  }
+
+  /**
+   * Resumes the stream (screen-share audio) context. Created lazily on
+   * first use so a user who never watches a stream pays nothing for it.
+   */
+  async resumeStreamContext() {
+    if (!this.streamCtx) this.initStreamContext();
+    if (this.streamCtx && this.streamCtx.state === 'suspended') {
+      try {
+        await this.streamCtx.resume();
+        console.log('[AudioManager] Stream AudioContext resumed.');
+        // Re-apply the sink: a context created while suspended may not
+        // have taken the applyStreamOutputDevice() call in
+        // initStreamContext, and re-issuing setSinkId with the desired
+        // id is harmless.
+        await this.applyStreamOutputDevice();
+      } catch (err) {
+        console.error('[AudioManager] Failed to resume stream context:', err);
       }
     }
   }
@@ -672,14 +856,36 @@ export class AudioManager {
   }
 
   /**
+   * Ensures the stream (screen-share audio) AudioContext exists and returns
+   * it. Unlike `getStreamContext()`, this never returns null — it lazily
+   * creates the context if it hasn't been initialised yet.
+   */
+  ensureStreamContext(): AudioContext {
+    if (!this.streamCtx) this.initStreamContext();
+    return this.streamCtx!;
+  }
+
+  /**
    * Returns the master output bus (masterBoost → masterCompressor → ctx.destination).
-   * All audio (remote voice, streams, effects) routes through this node.
+   * Remote voice and sound effects route through this node; screen-share
+   * audio uses `getStreamMasterOutput()` instead.
    * The +3dB boost raises perceived loudness; the compressor catches peaks.
    * Output device is controlled via setSinkId on the underlying AudioContext.
    */
   getMasterOutput(): AudioNode {
     if (!this.ctx) this.initContext();
     return this.masterBoost!;
+  }
+
+  /**
+   * Returns the stream master output bus (streamMasterBoost →
+   * streamMasterCompressor → streamCtx.destination). Remote screen-share
+   * audio routes through this node so it follows the stream output device
+   * instead of the voice output device.
+   */
+  getStreamMasterOutput(): AudioNode {
+    if (!this.streamCtx) this.initStreamContext();
+    return this.streamMasterBoost!;
   }
 
   /**
@@ -704,8 +910,26 @@ export class AudioManager {
    * Plays a short test tone through the master output bus, exercising the
    * current setSinkId binding. Used by the "Test Sound" button in audio
    * settings to confirm that audio is reaching the chosen output device.
+   * Pass `'stream'` to exercise the screen-share audio bus instead.
    */
-  async playTestTone(): Promise<void> {
+  async playTestTone(bus: 'voice' | 'stream' = 'voice'): Promise<void> {
+    if (bus === 'stream') {
+      await this.resumeStreamContext();
+      if (!this.streamCtx) return;
+      const osc = this.streamCtx.createOscillator();
+      osc.frequency.value = 440;
+      const gain = this.streamCtx.createGain();
+      // Soft envelope to avoid pop on start/stop.
+      const now = this.streamCtx.currentTime;
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(0.15, now + 0.02);
+      gain.gain.linearRampToValueAtTime(0, now + 0.4);
+      osc.connect(gain);
+      gain.connect(this.streamMasterBoost!);
+      osc.start(now);
+      osc.stop(now + 0.45);
+      return;
+    }
     await this.resumeContext();
     if (!this.ctx) return;
     const osc = this.ctx.createOscillator();
@@ -724,5 +948,9 @@ export class AudioManager {
 
   getContext(): AudioContext | null {
     return this.ctx;
+  }
+
+  getStreamContext(): AudioContext | null {
+    return this.streamCtx;
   }
 }

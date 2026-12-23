@@ -10,6 +10,7 @@ import { Toggle } from '../../ui/Toggle';
 import { VideoSection } from './VideoSection';
 import { AudioInputSection } from './AudioInputSection';
 import { AudioOutputSection } from './AudioOutputSection';
+import { StreamOutputSection } from './StreamOutputSection';
 
 export function VoicePanel() {
   const { t } = useTranslation(['settings']);
@@ -44,6 +45,7 @@ export function VoicePanel() {
 
       <AudioInputSection />
       <AudioOutputSection />
+      <StreamOutputSection />
 
       <div>
         <div className="text-[11px] font-semibold text-txt-tertiary uppercase tracking-wider mb-1.5">

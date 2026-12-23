@@ -50,6 +50,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { useVoiceStore } from '../../stores/voiceStore';
 import { AudioManager } from '../../audio/AudioManager';
 import { isAppSystemAudioSource, userDevicesSignature } from '../../utils/systemAudioSource';
+import { reacquireLiveStream } from '../../utils/deviceChangeRecovery';
 
 export function AppLayout() {
   const { t } = useTranslation('common');
@@ -98,17 +99,25 @@ export function AppLayout() {
     return () => observer.disconnect();
   }, []);
 
-  // Sync persisted output device preference to AudioManager.
+  // Sync persisted output device preferences to AudioManager.
   // AudioManager defers setSinkId until the AudioContext is actually created,
-  // so this is safe to call before any user interaction.
+  // so this is safe to call before any user interaction. The stream bus
+  // follows the voice output device while its persisted id is the
+  // follow-voice sentinel; otherwise it uses its own device.
   const outputDeviceId = useVoiceStore((s) => s.outputDeviceId);
   useEffect(() => {
     AudioManager.getInstance().setOutputDevice(outputDeviceId);
   }, [outputDeviceId]);
+  const streamOutputDeviceId = useVoiceStore((s) => s.streamOutputDeviceId);
+  // Pass the follow-voice sentinel through unchanged: AudioManager
+  // resolves it against the voice output at apply time.
+  useEffect(() => {
+    AudioManager.getInstance().setStreamOutputDevice(streamOutputDeviceId);
+  }, [streamOutputDeviceId, outputDeviceId]);
 
   // Audio device hot-plug handler.
   //
-  // Three jobs on every devicechange event:
+  // Four jobs on every devicechange event:
   //   (1) Prune persisted IDs that no longer exist (delegated to voiceStore).
   //   (2) Force re-acquire the live mic stream when the user's chosen input is
   //       'default' AND a stream is already live. Chromium does NOT migrate an
@@ -116,8 +125,9 @@ export function AppLayout() {
   //       the device that was default at acquisition time. Setting the input
   //       again with 'default' triggers a fresh getUserMedia, which picks up
   //       the new OS default. The downstream syncMic effect republishes.
-  //   (3) Force re-apply setSinkId('') for output when 'default' is selected,
-  //       for the same reason on the output side.
+  //   (3) Re-apply both output sinks with their persisted ids (see
+  //       `reacquireLiveStream`): an OS-level removal can drop a running
+  //       context's setSinkId binding, and re-issuing it is harmless.
   //   (4) Toast on a *new* audioinput appearance (debounced + dedupe by groupId).
   //       Removals do not toast — the user already knows they unplugged it.
   useEffect(() => {
@@ -185,18 +195,15 @@ export function AppLayout() {
       } catch { /* enumeration failure is non-fatal */ }
     };
 
-    const reacquireLiveStream = async () => {
-      const am = AudioManager.getInstance();
-      const inputId = useVoiceStore.getState().inputDeviceId;
-      const outputId = useVoiceStore.getState().outputDeviceId;
-      // Re-acquire input only if user is on 'default' AND a stream is live.
-      // Anything else: persisted ID is concrete, stream stays bound correctly.
-      if (inputId === 'default' && am.hasActiveStream()) {
-        try { await am.setInputDevice('default'); } catch { /* serialized chain handles errors */ }
-      }
-      if (outputId === 'default') {
-        try { await am.setOutputDevice('default'); } catch { /* setSinkId may not exist on Safari */ }
-      }
+    const recoverDevices = async () => {
+      const s = useVoiceStore.getState();
+      await reacquireLiveStream(AudioManager.getInstance(), {
+        inputDeviceId: s.inputDeviceId,
+        outputDeviceId: s.outputDeviceId,
+        // Raw persisted id, sentinel included: AudioManager resolves
+        // follow-voice against the voice output at apply time.
+        streamOutputDeviceId: s.streamOutputDeviceId,
+      });
     };
 
     const handler = () => {
@@ -208,7 +215,7 @@ export function AppLayout() {
           lastRealDevices = signature;
         } catch { /* enumeration failure: treat as a change, as before */ }
         await prune();
-        await reacquireLiveStream();
+        await recoverDevices();
         if (pendingDebounceTimer) clearTimeout(pendingDebounceTimer);
         pendingDebounceTimer = setTimeout(() => { handleNewDeviceToasts(); }, TOAST_DEBOUNCE_MS);
       }, HANDLER_DEBOUNCE_MS);
